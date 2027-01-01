@@ -1,17 +1,18 @@
 import type { ComponentProps } from "react";
 import type { LabKey, ScanRow } from "@caretook/data/domain";
 import type { LabFlag, LabResult } from "@caretook/data/schema";
-import type { ReviewQuestion, ReviewSaved } from "~/components/scan";
+import type { OnGrown, Read, ReviewQuestion, ReviewSaved } from "~/components/scan";
 import type { ReviewRules } from "~/lib/scan/reviewRows";
-import type { PagesRead, ScanPicture } from "~/lib/scan/scanFound";
+import type { ScanFrom } from "~/lib/scan/scanFound";
 import type { LabQuestionWords } from "~/lib/timeline/labQuestions";
+import type { NumberMarks } from "~/lib/timeline/labResultsForm";
 import type { LabSavePlan } from "~/lib/timeline/labScan";
 
 import { nearLabName, askedSpecimen, labDaySaid } from "@caretook/data/domain";
 import { common, entrySections, scan, vitalText } from "@caretook/data/i18n";
 import { LAB_FLAGS } from "@caretook/data/schema";
 import { useState } from "react";
-import { ScanReview } from "~/components/scan";
+import { ReadOn, ScanReview } from "~/components/scan";
 import { formatDate } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -36,11 +37,8 @@ import {
 } from "~/lib/timeline/labScan";
 
 /** A scanned report's rows, with what the group has already: each test on each day (`labsHere`). */
-export type ListedLabs = {
+export type ListedLabs = ScanFrom & {
   found: readonly ScanRow[];
-  pages?: PagesRead;
-  /** The photos its rows were read from, for the check's questions. In memory only. */
-  pictures?: readonly ScanPicture[];
   onDays: ReadonlySet<string>;
   /** What the group has couldn't be read: the review says nothing was checked against it. */
   unchecked?: boolean;
@@ -48,26 +46,7 @@ export type ListedLabs = {
 /** The entry the results go into: a new one, or a stored one with its own day and values. */
 export type LabsInto = { isNew: boolean; results: readonly LabResult[]; day: string };
 
-/**
- * What a scanned lab report held, checked row by row before anything is saved: on a Lab results entry (Scan
- * report), and from a line of Jot's, whose results make a new entry (`into` left out). A page with several dates
- * is a report a date. A page that gave no day is never saved on one nobody chose: its day is asked once (the
- * shared review's `day`), opening on a new entry's own day, and on none from Jot, where Add waits for it. A
- * date that reads two ways ("03/04/2026", nothing saying its order) is asked once over its own rows: which day
- * it is, of the two, unless one of them is still to come. `save` writes what the ticked rows come to; this only
- * reads and plans.
- */
-export function LabReportReview({
-  listed,
-  into,
-  today,
-  keptDay,
-  resultsNow,
-  save,
-  onSaved,
-  onCancel,
-  ...walk
-}: {
+type Props = {
   listed: ListedLabs;
   into?: LabsInto;
   /** The day results with none printed are saved under, where a new entry is made. */
@@ -79,20 +58,60 @@ export function LabReportReview({
   save: (plan: Extract<LabSavePlan, { mine: unknown }>, left: number) => Promise<ReviewSaved>;
   onSaved: (count: number) => void;
   onCancel: () => void;
-} & Pick<
-  ComponentProps<typeof ScanReview<LabKey>>,
-  "step" | "kept" | "keep" | "onSkip" | "readAs" | "extra"
->) {
+  onGrown?: OnGrown;
+} & Pick<ComponentProps<typeof ScanReview<LabKey>>, "step" | "kept" | "keep" | "onSkip" | "readAs" | "extra">;
+
+/**
+ * What a scanned lab report held, checked row by row before anything is saved: on a Lab results entry (Scan
+ * report), and from a line of Jot's, whose results make a new entry (`into` left out). A page with several dates
+ * is a report a date. A page that gave no day is never saved on one nobody chose: its day is asked once (the
+ * shared review's `day`), opening on a new entry's own day, and on none from Jot, where Add waits for it. A
+ * date that reads two ways ("03/04/2026", nothing saying its order) is asked once over its own rows: which day
+ * it is, of the two, unless one of them is still to come. `save` writes what the ticked rows come to; this only
+ * reads and plans.
+ */
+export function LabReportReview({ listed, kept, keptDay, keep, onGrown, ...check }: Props) {
+  const { locale } = useWords();
+  const [marks] = useState(() => numberMarks(locale));
+  const fit = (rows: readonly ScanRow[]) => checkLabRows(rows, marks);
+  return (
+    <ReadOn<LabKey>
+      kind="labResults"
+      name="name"
+      fit={fit}
+      found={fit(listed.found)}
+      pages={listed.pages}
+      files={listed.files}
+      kept={kept}
+      keptDay={keptDay}
+      keep={keep}
+      onGrown={onGrown}
+    >
+      {(read) => <LabCheck {...check} listed={listed} marks={marks} read={read} />}
+    </ReadOn>
+  );
+}
+
+function LabCheck({
+  listed,
+  read: now,
+  marks,
+  into,
+  today,
+  resultsNow,
+  save,
+  onSaved,
+  onCancel,
+  ...walk
+}: Omit<Props, "kept" | "keptDay" | "keep" | "onGrown"> & { read: Read<LabKey>; marks: NumberMarks }) {
   const said = useText(scan);
   const t = useText(entrySections);
   const kit = useText(common);
   const flags = useText(vitalText);
-  const { locale } = useWords();
-  const [marks] = useState(() => numberMarks(locale));
   // The latest day it can be anywhere: a reading after it is surely still to come. Never the entry's own day
   // (`today` on an entry), which may be set back.
   const [latest] = useState(() => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10));
-  const [found] = useState(() => labDaysAsked(checkLabRows(listed.found, marks), latest));
+  const [found] = useState(() => labDaysAsked(now.found, latest));
   // As the review opened: what it calls "already here" doesn't change under the person.
   const [results] = useState(() => into?.results ?? []);
   const isNew = into?.isNew ?? true;
@@ -203,19 +222,21 @@ export function LabReportReview({
               : said("labs.leadNoDay", { count });
   const whose = apart ? `${where} · ${said("labs.leadUndated", { count: undated })}` : where;
   const lead = listed.unchecked ? `${said("labs.unchecked")} ${whose}` : whose;
-  // Once every date asked about is answered, the line says where the results go, as a page that asked nothing.
+  // Once every date asked about is answered, the line says where the results go, as a page that asked nothing. An
+  // unread result the person filled in and ticked is one of them.
   const answered = (all: readonly Row[]) => {
     const rows = counted(all);
     const now = [...new Set(rows.flatMap(({ values }) => values.day ?? []))];
     const [day] = now;
+    const more = rows.length > count;
     // So once the page's one day is picked for the rows that had none.
-    if (onEntry || !day || rows.some(({ values }) => !values.day)) return lead;
-    // As it was read: nobody has said a day.
-    if (!dayless.length && now.join() === days.join()) return lead;
+    if (!day || rows.some(({ values }) => !values.day)) return lead;
+    // As it was read: nobody has said a day, or a stored entry's page asked none.
+    if (!more && (onEntry || (!dayless.length && now.join() === days.join()))) return lead;
     const line =
       now.length > 1
-        ? said("labs.leadDates", { count, dates: now.length })
-        : said("labs.leadDay", { count, day: dayWord(!into || fresh ? day : entryDay) });
+        ? said("labs.leadDates", { count: rows.length, dates: now.length })
+        : said("labs.leadDay", { count: rows.length, day: dayWord(!into || fresh ? day : entryDay) });
     return listed.unchecked ? `${said("labs.unchecked")} ${line}` : line;
   };
   // On a stored entry a page no day was proved for goes on the entry's day. A row of an undated page beside a
@@ -237,8 +258,8 @@ export function LabReportReview({
   return (
     <ScanReview
       {...walk}
+      {...now.walk}
       found={shown}
-      pages={listed.pages}
       rules={rules}
       fields={labReviewFields((field) => t(`labResults.${field}`), flagWord, said("labs.dayLabel"))}
       // A result a line, as the entry shows one: the value and its unit at the right, the range under the name.
@@ -314,7 +335,7 @@ export function LabReportReview({
           ? {
               ask: said("labs.askWhen"),
               label: said("labs.dayLabel"),
-              value: keptDay ?? null,
+              value: now.keptDay ?? null,
               settles: "day",
               isFor: ({ dayApart }) => !dayApart,
               // The report's one printed day, where its other rows have one and no date is still asked about:
@@ -333,6 +354,7 @@ export function LabReportReview({
           : undefined
       }
       save={async (rows, left, all) => {
+        if (now.waits) return { failed: now.waits };
         const plan = planLabSave({
           ticked: rows,
           ...daysOf(all),

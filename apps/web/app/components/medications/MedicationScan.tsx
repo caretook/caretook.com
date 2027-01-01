@@ -14,6 +14,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { readAnything } from "~/lib/medications/scanFill";
 import { pastedStill, readingsOf } from "~/lib/scan/readStill";
+import { scanFrom } from "~/lib/scan/scanFound";
 import { keepRows, keepScan, startScan } from "~/lib/scan/waitingScans";
 import { MedicationLabelCheck } from "./MedicationLabelCheck";
 import { listedMedications, MedicationListReview } from "./MedicationListReview";
@@ -96,7 +97,7 @@ export default function MedicationScan({
     try {
       if (reading.rows === "many") {
         // What the group has now, read before the rows are weighed against it.
-        const now = await listedMedications(groupId, reading.found, found);
+        const now = await listedMedications(groupId, reading.found, scanFrom(found, reading));
         setLabel(null);
         return setListed({ found, reading, listed: now });
       }
@@ -134,8 +135,10 @@ export default function MedicationScan({
         const reader = all.find(({ kind }) => kind === to);
         if (!reader) return;
         const held = leaving || holds(found, reader.kind);
-        // As the scan read it, where it did: a label's holds what the camera had, which the photo alone may not say.
-        const read = found.readings.find(({ kind }) => kind === to);
+        // As its check left it, with what was read on there, where its rows are held; else as the scan read it: a label's holds what the camera had, which the photo alone may not say.
+        const read =
+          leftOf(found).find(({ reading }) => reading.kind === to)?.reading ??
+          found.readings.find(({ kind }) => kind === to);
         const readings = read
           ? Promise.resolve([read])
           : readingsOf(found.still ?? pastedStill(found.text), [reader]);
@@ -208,6 +211,15 @@ export default function MedicationScan({
       held={holds(listed.found, "medicationList")}
       readers={readers}
       passes={passes}
+      onGrown={(rows, pages) =>
+        setListed(
+          (was) =>
+            was && {
+              ...was,
+              reading: { kind: "medicationList", rows: "many", found: rows, pages: pages ?? null },
+            },
+        )
+      }
       onSaved={onScanned}
       onCancel={onCancel}
     />

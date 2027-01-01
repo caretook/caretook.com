@@ -1,6 +1,6 @@
 import { fx, hoursAgo, TEST_GROUP, TEST_USER, allergy } from "../../../../../test/fixtures";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
-import { commands } from "vitest/browser";
+import { commands, page as screen } from "vitest/browser";
 import { afterEach, describe, expect, test } from "vitest";
 import * as booklet from "./route";
 import {
@@ -75,7 +75,7 @@ describe("as needed log page", () => {
   });
 
   describe("the booklet's as-needed dose log", () => {
-    test("its key words each current as-needed medication, leaving out scheduled, stopped and deleted ones; ticked alone it is the only page that prints, as a landscape page", async () => {
+    test("its key words each current as-needed medication, leaving out scheduled, stopped and deleted ones; ticked alone it is the only page that prints", async () => {
       await open();
       await expect.poll(() => keyLines().map((line) => line.dataset.asNeededMed)).toEqual([ONDANSETRON.id]);
       const line = keyLines()[0];
@@ -97,13 +97,6 @@ describe("as needed log page", () => {
           .filter((box) => box.checked)
           .map((box) => box.dataset.bookletPick),
       ).toEqual([logPage.id]);
-
-      expect(logPage.orientation).toBe("landscape");
-      await commands.media("print");
-      const wrapper = sheet() as HTMLElement | null;
-      await expect
-        .poll(() => (wrapper ? getComputedStyle(wrapper).getPropertyValue("page") : null))
-        .toBe("weekly");
     });
 
     test("with none, the key says so and the 12 rows still print, seven columns and three boxes each", async () => {
@@ -200,7 +193,7 @@ describe("medication pages", () => {
   });
 
   describe("the medication pages in the booklet", () => {
-    test("a member's booklet has the front page, the medication list and the weekly chart in order, all ticked; the list as on its own page; the chart from this Monday with G, S and R boxes; printed, the chart on the landscape weekly page and each on its own sheet", async () => {
+    test("a member's booklet has the front page, the medication list and the weekly chart in order, all ticked; the list as on its own page; the chart from this Monday with G, S and R boxes", async () => {
       await open();
       await expect.poll(ourPicks).toEqual(["front+", "medications+", "weekly+"]);
       expect(shownPages().filter((id) => id && OURS.includes(id))).toEqual(OURS);
@@ -213,27 +206,20 @@ describe("medication pages", () => {
         firstDay: THIS_MONDAY,
         marks: Array.from({ length: 7 }, () => DOSE_MARKS.map((m) => m.mark).join("")),
       });
+      // On paper (a landscape sheet's width) a medication's amount stands beside its name.
+      await commands.media("print");
+      await screen.viewport(960, 900);
+      const name = pageOf("weekly")?.querySelector(`tr[data-week-row="${METFORMIN.id}"] th`);
+      const lefts = [...(name?.querySelectorAll(":scope > span") ?? [])].map(
+        (el) => el.getBoundingClientRect().left,
+      );
+      expect(lefts).toHaveLength(2);
+      expect(new Set(lefts).size).toBe(2);
+      await commands.media(null);
       // The chart is printed alone: the week picker stays on its own page.
       expect(pageOf("weekly")?.querySelector("[data-week-next], input[data-week-start]")).toBeNull();
       // Allergies stay the list's alone.
       expect(pageOf("weekly")?.querySelector("[data-print-allergies]")).toBeNull();
-
-      // Printed, the weekly chart is on the landscape weekly page and the list on the usual one, each on its own sheet.
-      await commands.media("print");
-      const printed = () =>
-        Object.fromEntries(
-          ["front", "medications", "weekly"].map((id) => {
-            const el = pageOf(id);
-            const style = el ? getComputedStyle(el) : null;
-            return [id, { page: style?.getPropertyValue("page"), breaks: style?.breakBefore === "page" }];
-          }),
-        );
-      // The cover prints first, so each of these starts a new sheet.
-      await expect.poll(printed).toEqual({
-        front: { page: "auto", breaks: true },
-        medications: { page: "auto", breaks: true },
-        weekly: { page: "weekly", breaks: true },
-      });
     });
 
     test("a viewer gets both pages", async () => {
@@ -388,7 +374,6 @@ describe("routine page", () => {
           .filter((box) => box.checked)
           .map((box) => box.dataset.bookletPick),
       ).toEqual([routinePage.id]);
-      expect(routinePage.orientation).toBe("portrait");
       expect(routinePage.marks).toBeNull();
     });
 

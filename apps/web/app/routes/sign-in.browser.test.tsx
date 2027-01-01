@@ -5,6 +5,7 @@ import { createRoutesStub, useLocation } from "react-router";
 import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { authMessages } from "~/lib/auth/authMessages";
+import { tellSignedOut } from "~/lib/auth/signedOutTabs";
 import { SIGN_IN_ANSWER_MS } from "~/lib/auth/signInLimit";
 import { applyLanguage } from "~/lib/i18n/language";
 import { BACKUP_CODE_ASK, TWO_FACTOR_ASK } from "./account/TwoFactorStep";
@@ -743,6 +744,27 @@ describe("passkey sign-in", () => {
     server();
     await open(accountUrls.signIn("password", TO));
     await expect.element(getByCss("[data-landed]")).toHaveTextContent(TO);
+  });
+
+  test("a sign-out in another tab ends the autofill's sign-in on its way, and the page stays", async () => {
+    device({ autofill: true });
+    server();
+    const answer = window.fetch.bind(window);
+    let verify: Request | undefined;
+    window.fetch = (input, init) => {
+      const request = new Request(input, init);
+      if (!request.url.endsWith("/passkey/verify-authentication")) return answer(input, init);
+      verify = request;
+      return new Promise((_resolve, reject) =>
+        request.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))),
+      );
+    };
+    await open(accountUrls.signIn("password", TO));
+    await expect.poll(() => verify?.signal.aborted).toBe(false);
+    tellSignedOut("u-1");
+    await expect.poll(() => verify?.signal.aborted).toBe(true);
+    await expect.element(page.getByRole("button", { name: "Sign in with a passkey" })).toBeEnabled();
+    expect(document.querySelector("[data-landed]")).toBeNull();
   });
 
   // The autofill's passkey picked and its sign-in on the way, a press of the

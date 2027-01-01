@@ -8,6 +8,7 @@ import type { MaterializeInput } from "~/lib/live-notes/liveEntry.sync";
 import type { TimelineEntry } from "~/lib/core/rpc";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { EntryPageData } from "./loadEntry";
+import type { DraftTags } from "./useDraftTags";
 
 import { entryPage } from "@caretook/data/i18n";
 import { canHaveNoteDocument } from "@caretook/data/schema";
@@ -45,6 +46,8 @@ import { linkProvider, unlinkProvider } from "~/lib/providers/providers.sync";
 import { canWrite as writesIn, forbidden, toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
 import { canChangeEntry, canChangeEntryText, canLogEntry, noteHasContent } from "@caretook/data/domain";
 import { wordsKind } from "./entryPage";
+import { useDraftTags } from "./useDraftTags";
+import { fillPlaceFrom } from "./usePlaceFill";
 
 /** Where the page was opened from: the screen Back names, and the deleted notice says. */
 export type BackWhere = "timeline" | "planner" | "provider" | "todo";
@@ -170,6 +173,8 @@ export type LiveEntry = {
   dropProvider: (providerId: string) => void;
   /** Puts a dropped one back: with the draft, or linked when the draft was saved meanwhile. */
   restoreProvider: (providerId: string) => Promise<ActionResult>;
+  /** A new entry's tags, held until it's saved; null on an entry that was stored when the page opened. */
+  draftTags: DraftTags | null;
   /** A new entry's repeat, chosen but not saved yet (a draft saves it as a series); null for none. */
   repeat: { choice: RepeatChoice; rule: string } | null;
   /**
@@ -265,6 +270,8 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
   // What was changed on this page while it's a draft and isn't in the row its first save writes (its
   // entry's too, if it turns out to be stored already).
   const typedRef = useRef<Parameters<typeof updateEntry>[2]>({});
+  // Its tags go on with the first save.
+  const { put: putTags, ...draftTags } = useDraftTags(draft.id, groupId);
   const saving = useRef<Promise<boolean> | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   // A repeat picked on a draft: the draft is saved as a series, and becomes its first visit.
@@ -423,6 +430,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
   /** What was changed on this page goes to its stored entry, and then it's saved. Resolves to a refusal's message. */
   const catchUp = useCallback(async () => {
     const db = getSync();
+    await putTags();
     let error: string | null = null;
     // Until nothing is left: more can be typed while this writes.
     for (;;) {
@@ -456,7 +464,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     }
     saved.current = true;
     return error;
-  }, [draft, groupId, startSeries]);
+  }, [draft, groupId, putTags, startSeries]);
 
   /** The draft's entry is stored already: what was changed on this page goes to it, and it takes its URL. */
   const adopt = useCallback(async () => {
@@ -525,7 +533,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
       setRepeat(null);
       setRepeatLost((lost) => (lost === "no" ? "said" : lost));
     }
-    // A new appointment from a provider's page (or quick entry) is with them.
+    // A new appointment from a provider's page (or quick entry) is with them, at their office while it has no place.
     for (const providerId of providersRef.current) {
       // The role first: a provider deleted meanwhile is nothing to tell someone who can't link one.
       const mayLink = await writesIn(getSync(), groupId);
@@ -537,7 +545,8 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
         setProvidersLost((lost) => (lost === "no" ? "said" : lost));
         break;
       }
-      if (!linked.ok) setSaveError(linked.error);
+      if (linked.ok) await fillPlaceFrom(groupId, draft.id, providerId);
+      else setSaveError(linked.error);
     }
     return written();
   }, [draft, groupId, isNew, adopt, startSeries, writing, written]);
@@ -906,6 +915,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     dismissProvidersLost: () => setProvidersLost("away"),
     dropProvider,
     restoreProvider,
+    draftTags: isNew ? draftTags : null,
     repeat,
     repeatLost: repeatLost === "said" && canWrite && !canSetUp && !deleted,
     dismissRepeatLost: () => setRepeatLost("away"),

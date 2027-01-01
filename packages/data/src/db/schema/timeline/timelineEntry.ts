@@ -38,6 +38,8 @@ import { nutritionDetailsZSchema } from "./nutrition";
 import { paperworkDetailsZSchema } from "./paperwork";
 import { vitalDetailsZSchema } from "./vitals";
 
+export { isSystemWrittenKind, SYSTEM_WRITTEN_KINDS } from "./systemWrittenKinds";
+
 export const TIMELINE_ENTRY_KINDS = [
   "note",
   "symptom",
@@ -87,18 +89,6 @@ export const isPassMovedDetails = (d: TimelineEntryDetails | null | undefined): 
 export const isConditionChangeDetails = (
   d: TimelineEntryDetails | null | undefined,
 ): d is ConditionChangeDetails => !!d && "conditionId" in d && "change" in d;
-
-/**
- * Kinds written with a medication or a condition, never by hand:
- * `timelineEntryService` refuses to create or edit them (deleting one, as a
- * correction, is allowed).
- */
-export const SYSTEM_WRITTEN_KINDS = [
-  "medicationChange",
-  "conditionChange",
-] as const satisfies readonly TimelineEntryKind[];
-export const isSystemWrittenKind = (kind: string) =>
-  (SYSTEM_WRITTEN_KINDS as readonly string[]).includes(kind);
 
 const timestampColumn = (name: string) =>
   timestamp(name, { precision: 3, mode: "string", withTimezone: true });

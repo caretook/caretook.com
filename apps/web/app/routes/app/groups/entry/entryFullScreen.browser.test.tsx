@@ -95,6 +95,49 @@ describe("full screen", () => {
     expect(EDITOR()?.textContent).toBe("Slept well through the night");
   });
 
+  test("closed or opened again within a frame, it stays as last asked, and the button keeps the focus", async () => {
+    const entry = note();
+    await renderWithDevice({ route: ROUTE, url: entryPath(entry.id), fixtures: [SAM, entry] });
+    await waitUntil(() => !!EDITOR()?.textContent?.includes("Slept well"), "the note's text");
+    // What a press leaves for the next frame (a focus, the dialog's close event) has then come.
+    const framesLater = async () => {
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+    };
+    // Pressed from the page: a real click takes longer than a frame.
+    (await found(OPEN)).click();
+    (await found(EXIT)).click();
+    await found(OPEN);
+    await framesLater();
+    expect(document.activeElement).toBe(OPEN());
+
+    (await found(OPEN)).click();
+    (await found(EXIT)).click();
+    (await found(OPEN)).click();
+    await framesLater();
+    expect(FULL()?.open).toBe(true);
+    expect(editorFocused()).toBe(true);
+  });
+
+  test("a long note opens full screen with the cursor's line in view", async () => {
+    const text = Array.from({ length: 40 }, (_, i) => `Line ${i}`).join("\n");
+    const entry = fx.note({ title: "Night shift", text, occurredAt: hoursAgo(3) });
+    await renderWithDevice({ route: ROUTE, url: entryPath(entry.id), fixtures: [SAM, entry] });
+    await waitUntil(() => !!EDITOR()?.textContent?.includes("Line 39"), "the note's text");
+    const last = () => EDITOR()?.lastElementChild;
+    (await found(EDITOR)).focus();
+    document.getSelection()?.collapse(await found(last), 1);
+    // Typed there, so the editor knows where the cursor is.
+    await userEvent.keyboard("!");
+    await waitUntil(() => last()?.textContent === "Line 39!", "the cursor at the end");
+
+    (await found(OPEN)).click();
+    const dialog = await found(FULL);
+    await waitUntil(() => {
+      const line = last()!.getBoundingClientRect();
+      return line.top > BAR()!.getBoundingClientRect().bottom && line.bottom <= dialog.clientHeight;
+    }, "the cursor's line in view");
+  });
+
   test("a viewer's empty note says so, with no text box or full-screen button, until text arrives", async () => {
     const entry = fx.note({ title: "Night shift", text: "", occurredAt: hoursAgo(3) });
     const device = await renderWithDevice({

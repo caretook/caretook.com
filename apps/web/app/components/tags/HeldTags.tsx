@@ -1,7 +1,6 @@
 import type { TagTarget } from "@caretook/data/schema";
 import type { SyntheticEvent } from "react";
 import type { HeldTag } from "~/lib/tags/heldTags";
-import type { TagPicks } from "./TagPickerSheet";
 
 import { tags as tagText } from "@caretook/data/i18n";
 import { canTagRecord } from "@caretook/data/schema";
@@ -9,14 +8,13 @@ import { useState } from "react";
 import { FormRow } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
-import { HELD_TAGS_FIELD, heldTagsText, holdOf, shownHeldTags } from "~/lib/tags/heldTags";
+import { HELD_TAGS_FIELD, heldTagsText, holdOf } from "~/lib/tags/heldTags";
 import { AddTagButton } from "./AddTagButton";
 import { TagChips } from "./TagChips";
 import { TagPickerSheet } from "./TagPickerSheet";
-import { useGroupTags } from "./useTags";
+import { useHeldPicks } from "./useHeldPicks";
 
 const stop = (e: SyntheticEvent) => e.stopPropagation();
-const held = { ok: true } as const;
 
 /**
  * An add form's Tags row: `QuickTags`' `look="row"` for a record that isn't
@@ -30,27 +28,11 @@ const held = { ok: true } as const;
 export function HeldTags({ target }: { target: TagTarget }) {
   const group = useGroup();
   const t = useText(tagText);
-  const stored = useGroupTags(group.id);
   const [picked, setPicked] = useState<readonly HeldTag[]>([]);
+  const { shown, remove, picks } = useHeldPicks(picked, setPicked);
   const [open, setOpen] = useState(false);
   if (!canTagRecord(group.role, { target, createdBy: group.userId }, group.userId)) return null;
 
-  const shown = shownHeldTags(picked, stored);
-  const remove = (id: string) => setPicked(shown.filter((tag) => tag.id !== id).map(holdOf));
-  const hold = (tag: HeldTag) => setPicked([...shown.map(holdOf), tag]);
-  const picks: TagPicks = {
-    on: new Set(shown.map((tag) => tag.id)),
-    added: shown.filter((tag) => tag.isNew),
-    toggle: (id, checked) => {
-      if (checked) hold({ id });
-      else remove(id);
-      return Promise.resolve(held);
-    },
-    add: (name) => {
-      hold({ name });
-      return Promise.resolve(held);
-    },
-  };
   const pick = () => setOpen(true);
   return (
     <div className="pt-2" data-held-tags="">

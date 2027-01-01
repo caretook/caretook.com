@@ -58,6 +58,8 @@ describe("sharedIngredients", () => {
     expect(
       shared(of("Calcium with vitamin D (Caltrate, Os-Cal)"), [of("A", "calcium", "vitamin D")]),
     ).toEqual([["A", "Calcium", "Vitamin D"]]);
+    // A vitamin the medicines' list has as a brand.
+    expect(shared(of("Folbee"), [of("Vitamin B12")])).toHaveLength(1);
     expect(shared(of("Hydrochlorothiazide / telmisartan"), [of("Telmisartan")])).toHaveLength(1);
     expect(shared(of("Metoprolol succinate ER"), [of("Lopressor")])).toHaveLength(1);
   });
@@ -72,6 +74,7 @@ describe("sharedIngredients", () => {
       ["A", "P-hydroxyamphetamine"],
     ]);
     expect(shared(of("Senna-Time"), [{ ...of("Senna-Time"), id: "other" }])).toEqual([]);
+    expect(shared(of("Senokot-s"), [{ ...of("Senokot-s"), id: "other" }])).toEqual([]);
     expect(shared(of("Poly-Vi-Sol"), [of("Di-Dak-Sol")])).toEqual([]);
     // A brand the lists know nothing of but its name.
     expect(shared(of("Aquaphor"), [{ ...of("Aquaphor"), id: "other" }])).toEqual([]);

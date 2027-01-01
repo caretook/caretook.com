@@ -5,7 +5,8 @@ import type { OneReader, ScreenReader } from "./scanFound";
 import type { WebPdf } from "./webPdf";
 
 import { beforeEach, expect, it, vi } from "vitest";
-import { forOne, OWN_TEXT_WAIT_MS, pagesOf, readingsOf, readStill, rowsOf, stillFrom } from "./readStill";
+import { forOne, OWN_TEXT_WAIT_MS, pagesOf, readingsOf, readStill, stillFrom } from "./readStill";
+import { rowsOf } from "./rowsOf";
 
 const own =
   vi.fn<

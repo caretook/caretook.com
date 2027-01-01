@@ -41,7 +41,7 @@ export const homeContentEs = {
     heading: "Descarga la app",
     haveHeading: "Ya tienes la app",
     open: "Abrir la app",
-    body: "Para iPhone y Android.",
+    body: "Dilo o tómale una foto, y Jot lo completa.",
     code: "Apunta aquí la cámara de tu teléfono",
     codeAlt: "Un código que abre la página de la app en la tienda de tu teléfono",
   },

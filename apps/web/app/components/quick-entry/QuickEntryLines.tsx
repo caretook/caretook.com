@@ -5,7 +5,7 @@ import type { ListedContacts } from "~/components/providers/ContactsReview";
 import type { PassRow } from "~/lib/medications/passRows.sync";
 import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 import type { ReviewRow } from "~/lib/scan/reviewRows";
-import type { ScanFound, ScreenReader } from "~/lib/scan/scanFound";
+import type { PagesRead, ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 import type { Given, ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 
 import { deviceKindSaid, fileKind } from "@caretook/data/domain";
@@ -46,7 +46,7 @@ import { withoutDraft } from "~/lib/assistant/quickEntryDraft";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { localTimeZone } from "~/lib/core/format";
 import { holdText, textRead } from "~/lib/documents/fileText";
-import { keepPdf, pdfSaid } from "~/lib/documents/keepPdf";
+import { keepPdfs, pdfSaid } from "~/lib/documents/keepPdf";
 import { useText } from "~/lib/i18n/useText";
 import { useDrugNamesLoading } from "~/lib/medications/drugNames";
 import { SHEET_LINK_STATE } from "~/lib/timeline/timelineSheet";
@@ -68,7 +68,7 @@ import {
   type Still,
   type StillRefusal,
 } from "~/lib/scan/readStill";
-import { isOne } from "~/lib/scan/scanFound";
+import { isOne, scanFrom } from "~/lib/scan/scanFound";
 import { useDisplayMissing, useDisplayReads } from "~/lib/scan/displayRead";
 import { handScan } from "~/lib/scan/scanHandover";
 import {
@@ -83,10 +83,11 @@ import {
   keepScan,
   leaveForForm,
   markAdded,
-  pdfToKeep,
+  pdfsToKeep,
   pickedFile,
   readScanAs,
   refuseScan,
+  readOnIn,
   startNamed,
   startScan,
   takeAskedCheck,
@@ -549,7 +550,7 @@ function Lines({
   };
 
   /** What was read of a file, to store beside it: only where files are documents. */
-  const textOf = (file: File | undefined) => (papers && file ? textRead(file) : undefined);
+  const textOf = (file: File) => (papers ? textRead(file) : undefined);
   const addNote = (line: WaitingScan) =>
     void work(line.id, async () => {
       // The only thing in Jot: saved, there is nothing to come back to, so it closes as a typed line's Save does.
@@ -558,23 +559,17 @@ function Lines({
       const actions = plainParts(text, new Date()).flatMap((part) => part.readings[0]!.actions);
       const saved = await runActions(getSync(), group.id, actions);
       if (!saved.ok) return saved.issues[0]?.message ?? saved.error;
-      const pdf = pdfToKeep(line);
-      const file =
-        pdf &&
-        saved.ids[0] &&
-        (await keepPdf(getSync(), {
-          groupId: group.id,
-          entryId: saved.ids[0],
-          file: pdf,
-          text: textOf(pdf),
-        }));
+      const [entryId] = saved.ids;
+      const files =
+        entryId &&
+        (await keepPdfs(getSync(), { groupId: group.id, entryId, files: pdfsToKeep(line), textOf }));
       const action = recordAction({
         groupId: group.id,
-        label: [t("jot.noteAdded"), ...pdfSaid(file || undefined)].join(" · "),
+        label: [t("jot.noteAdded"), ...pdfSaid(files || undefined)].join(" · "),
         quiet: !last,
         undo: async () => {
           const removed = await removeEntries(getSync(), saved.ids);
-          if (removed.ok && file) await file.drop();
+          if (removed.ok && files) await files.drop();
           return removed;
         },
       });
@@ -599,7 +594,11 @@ function Lines({
       setChecking({ id: line.id, kind: "note" });
       return setWalk(on);
     }
-    const from = { pages: line.found?.pages, pictures: line.found?.pictures };
+    const from = scanFrom(
+      line.found ?? {},
+      match,
+      line.files?.map(({ file }) => file),
+    );
     return work(line.id, async () => {
       const contacts = async () =>
         toProviders(await readRows<ProviderRow>(getSync(), providersQuery(group.id)));
@@ -834,6 +833,8 @@ function Lines({
     step: walk && walk.steps.length > 1 ? { at: walk.at + 1, of: walk.steps.length } : undefined,
     keep: (rows: readonly ReviewRow<string>[], day?: string) =>
       checking.kind !== "note" && keepRows(checking.id, checking.kind, rows, day),
+    onGrown: (found: readonly ScanRow[], pages: PagesRead | undefined) =>
+      checking.kind !== "note" && readOnIn(checking.id, checking.kind, found, pages),
     shown: (action: { id: string; label: string }) => {
       offered.current = null;
       markAdded(checking.id, action);
@@ -1180,8 +1181,7 @@ function Lines({
               timeZone: checking.timeZone,
               today: checking.today,
               left,
-              file: pdfToKeep(inCheck),
-              text: textOf(pdfToKeep(inCheck)),
+              pdfs: { files: pdfsToKeep(inCheck), textOf },
               shown: review.shown,
             })
           }

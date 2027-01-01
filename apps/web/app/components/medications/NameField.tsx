@@ -2,7 +2,7 @@ import type { ScannedMedication } from "@caretook/data/domain";
 import type { MedicationType } from "@caretook/data/schema";
 import type { MedicationNameRow } from "~/lib/medications/medications.sync";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { medications, scan } from "@caretook/data/i18n";
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
 import { NamePicks } from "~/components/scan";
@@ -26,16 +26,19 @@ import { SuggestingNameBox } from "./SuggestingNameBox";
  * the medication form's, and the Dose sheet's quick add.
  */
 export function NameField({
-  defaultValue,
+  name,
+  onName,
   names,
   type,
   read,
   error,
   ingredientNames,
   onPick,
-  onName,
 }: {
-  defaultValue: string;
+  /** The name as it stands, which the form around it keeps. */
+  name: string;
+  /** Typed or picked. */
+  onName: (name: string) => void;
   names: readonly MedicationNameRow[];
   /** The type chosen in the form, null for none: any name may still be typed. */
   type: MedicationType | null;
@@ -46,13 +49,9 @@ export function NameField({
   ingredientNames?: readonly string[];
   /** Hears of a suggestion picked, not of typing. */
   onPick?: (label: string) => void;
-  /** Hears the name as it stands: at first, typed, picked or filled by a scan. */
-  onName?: (name: string) => void;
 }) {
   const t = useText(medications);
   const said = useText(scan);
-  const [name, setName] = useState(defaultValue);
-  useEffect(() => onName?.(name), [onName, name]);
   const { suggestedFor } = useDrugNames();
   const suggest = useCallback(
     (typed: string) => medicationNameSuggestions(typed, names, { ...suggestedFor(type), type }),
@@ -61,7 +60,7 @@ export function NameField({
   const warn = useAllergyWarning();
   const warning = useMemo(() => warn(name, ingredientNames) ?? undefined, [warn, name, ingredientNames]);
   const pick = (label: string) => {
-    setName(label);
+    onName(label);
     onPick?.(label);
   };
 
@@ -74,7 +73,7 @@ export function NameField({
               label={t("form.name")}
               placeholder={t("form.nameHint")}
               value={name}
-              onChange={setName}
+              onChange={onName}
               onPick={pick}
               suggest={suggest}
               control={{ ...control, name: "name", maxLength: MEDICATION_LIMITS.name }}

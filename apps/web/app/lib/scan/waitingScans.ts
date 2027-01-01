@@ -4,7 +4,7 @@ import type { PickedPaper } from "~/components/paperwork/PaperFiles";
 import type { PaperHead } from "~/lib/paperwork/paperCheck";
 import type { StillRefusal } from "./readStill";
 import type { ReviewRow } from "./reviewRows";
-import type { ScanFound, ScanMatch } from "./scanFound";
+import type { PagesRead, ScanFound, ScanMatch } from "./scanFound";
 
 import { specimensApart } from "@caretook/data/domain";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
@@ -51,10 +51,11 @@ export type WaitingScan = {
   /** The medicines a note's words name, asked for from that note's line (its id): read one way only. */
   of?: number;
   /**
-   * The one file it was read from, which the person picked: a PDF, and a photo too where files are documents
-   * (`keepScan`'s `document`). In memory only, unless it is kept (`keepPdf`).
+   * The files it was read from, which the person picked, in their order: a PDF, and a photo too where files are
+   * documents (`keepScan`'s `document`); a line that grew has each page's own. In memory only, unless they are
+   * kept (`keepPdf`).
    */
-  pdf?: File;
+  pdfs?: readonly File[];
   /** Every file it was made of, photos too: what a paper is kept with. In memory only, as the PDF. */
   files?: readonly PickedPaper[];
   /** The paper's own title, day and summary, as its check was left. */
@@ -64,7 +65,7 @@ export type WaitingScan = {
    * own, or `all` of it, the words its other readings are made of too (`rereadWords`).
    */
   reread?: "all" | "rows";
-  /** Whether the file is kept with the entry made of it: on at first where files are documents, else the person's to switch on. */
+  /** Whether the files are kept with the entry made of it: on at first where files are documents, else the person's to switch on. */
   keepPdf?: boolean;
   /** Why a file gave no words. */
   refused?: StillRefusal;
@@ -156,7 +157,7 @@ export const keepScan = (id: number, found: ScanFound<ScanKind>, { document }: {
       found: { ...found, readings },
       as: readings[0]?.kind ?? (one.saved ? "medicationList" : "note"),
       ...(files && { files }),
-      ...(file && (document || isPdf(found)) && { pdf: file }),
+      ...(file && (document || isPdf(found)) && { pdfs: [file] }),
       ...(document && !onDemo() && { keepPdf: true }),
     };
   });
@@ -164,13 +165,15 @@ export const keepScan = (id: number, found: ScanFound<ScanKind>, { document }: {
 export const pickedFile = (given: Given | undefined) =>
   given && "file" in given && given.file instanceof File ? given.file : undefined;
 /** Read from a PDF's pages: a file whose text isn't a picture's. */
-const isPdf = ({ still }: ScanFound<ScanKind>) => !!still && !still.photo;
-/** Whether the entry made of a line can keep its file: a note or lab results have Files; medicines and contacts don't. */
-export const canKeepPdf = ({ pdf, as }: WaitingScan) => !!pdf && (as === "note" || as === "labResults");
-/** The person's switch: the file is kept, or not. */
+export const isPdf = ({ still }: Pick<ScanFound, "still">) => !!still && !still.photo;
+/** Whether the entry made of a line can keep its files: a note or lab results have Files; medicines and contacts don't. */
+export const canKeepPdf = ({ pdfs, as }: WaitingScan) =>
+  !!pdfs?.length && (as === "note" || as === "labResults");
+/** The person's switch: the files are kept, or not. */
 export const tickPdf = (id: number, keepPdf: boolean) => change(id, (one) => ({ ...one, keepPdf }));
-/** The PDF to keep with what a line's save made: none where the switch is off. */
-export const pdfToKeep = (line: WaitingScan) => (line.keepPdf && canKeepPdf(line) ? line.pdf : undefined);
+/** The PDFs to keep with what a line's save made: none where the switch is off. */
+export const pdfsToKeep = (line: WaitingScan): readonly File[] =>
+  line.keepPdf && canKeepPdf(line) ? line.pdfs! : [];
 
 /** A scan's rows, each saying which photo it is from once there may be more than one: `before` it come others'. */
 const placed = ({ pictures }: ScanFound<ScanKind>, rows: readonly ScanRow[], before: number) =>
@@ -205,11 +208,20 @@ const joined = (was: ScanFound<ScanKind>, more: ScanFound<ScanKind>): ScanFound<
     ...(pictures.length > 0 && { pictures }),
   };
 };
-/** Another page of what a line holds (a report's second page): the line grows, and stays one. */
+/** Another page of what a line holds (a report's second page): the line grows, with that page's own file, and stays one. */
 export const growScan = (id: number, more: ScanFound<ScanKind>) =>
-  change(id, (one) =>
-    one.found ? { ...one, found: joined(one.found, more), kept: undefined, keptDay: undefined } : one,
-  );
+  change(id, (one) => {
+    if (!one.found) return one;
+    const { file } = more;
+    return {
+      ...one,
+      found: joined(one.found, more),
+      kept: undefined,
+      keptDay: undefined,
+      ...(file && isPdf(more) && { pdfs: [...(one.pdfs ?? []), file] }),
+      ...(file && one.files && { files: [...one.files, { id: crypto.randomUUID(), file }] }),
+    };
+  });
 
 /** Every line as it stands now, for a handler that can't wait for a render. */
 export const scansNow = () => scans;
@@ -238,6 +250,25 @@ export const readScanAs = (id: number, as: ReadAs, reading?: ScanMatch<ScanKind>
   }));
   return scans.find((one) => one.id === id);
 };
+
+/** More pages of a line's file were read in the check of this kind (`ReadOn`): its rows now, and how much they are from. */
+export const readOnIn = (
+  id: number,
+  kind: ScanKind,
+  found: readonly ScanRow[],
+  pages: PagesRead | undefined,
+) =>
+  change(id, (one) => ({
+    ...one,
+    found: one.found && {
+      ...one.found,
+      readings: one.found.readings.map((reading) =>
+        reading.kind === kind && reading.rows === "many"
+          ? { ...reading, found, pages: pages ?? null }
+          : reading,
+      ),
+    },
+  }));
 
 /** A check was left: its rows as they stand, and the day picked for its page, for the next look. */
 export const keepRows = (id: number, kind: ScanKind, rows: KeptRows, day?: string) =>

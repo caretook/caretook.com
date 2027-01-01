@@ -9,7 +9,6 @@ import {
   hoursAgo,
   contactShare,
   recipientDetails,
-  symptomType,
   medicationPass,
   pgJson,
 } from "../../../../../test/fixtures";
@@ -43,16 +42,14 @@ import { page as labResultsPage } from "./pages/labResults";
 import { page as providersPage } from "./pages/providers";
 import { providerTypes } from "@caretook/data/labels/providers";
 import { page as contactsPage } from "./pages/contacts";
-import { cacheSettings } from "~/lib/app-shell/me";
-import { HANDOFF_FIELDS, TIMELINE_COLUMNS, TIMELINE_ROWS, page as timelinePage } from "./pages/timeline";
 import { page as schedulePage } from "./pages/schedule";
 import { applyLanguage } from "~/lib/i18n/language";
 
 describe("todos page", () => {
   // The booklet's todo sheet: the open todos in the Todos tab's order (a
-  // subtask indented under its parent), each with a tick box, title, due,
-  // assignee and initials box, then eight blank rows to write in, under the
-  // page's marks line. Every role gets it.
+  // subtask indented under its parent), each with its title, who it's for,
+  // when it's due, a Done square and one per member who can do it, then
+  // boxes for new ones. Every role gets it.
 
   const URL = `/app/groups/${TEST_GROUP.id}/booklet?pages=todos`;
   const ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
@@ -94,10 +91,10 @@ describe("todos page", () => {
       due: row.querySelector("[data-todo-field=due]")?.textContent?.trim(),
       assignee: row.querySelector("[data-todo-field=assignee]")?.textContent?.trim(),
       depth: Number(row.dataset.todoDepth),
-      boxes:
-        row.querySelectorAll("[data-todo-box]").length + row.querySelectorAll("[data-todo-initials]").length,
+      boxes: row.querySelectorAll("[data-todo-done]").length,
+      doneBy: row.querySelectorAll("[data-todo-done-by]").length,
     }));
-  const writeIns = () => [...(sheet()?.querySelectorAll("[data-booklet-write-in]") ?? [])];
+  const newTodos = () => [...(sheet()?.querySelectorAll("[data-booklet-new-todo]") ?? [])];
 
   const CHAIN = [20, 21, 22, 23];
   const LONG = "Ask about the walker, the ramp for the porch and the rails by the stairs ".repeat(4).trim();
@@ -113,15 +110,11 @@ describe("todos page", () => {
     }),
   );
 
-  /** Where a row's tick box starts, and the left edge of each line of its title. */
+  /** The left edge of each line of a row's title. */
   const lefts = (row: Element) => {
-    const text = document.createTreeWalker(row, NodeFilter.SHOW_TEXT).nextNode();
     const range = document.createRange();
-    if (text) range.selectNodeContents(text);
-    return {
-      box: row.querySelector("[data-todo-box]")?.getBoundingClientRect().left ?? NaN,
-      lines: text ? [...range.getClientRects()].map((line) => line.left) : [],
-    };
+    range.selectNodeContents(row.querySelector("[data-todo-field=title]")!);
+    return [...range.getClientRects()].map((line) => line.left);
   };
 
   afterEach(() => commands.media(null));
@@ -129,9 +122,9 @@ describe("todos page", () => {
   describe("the booklet's todo sheet", () => {
     test.each([
       { media: "screen", width: 420 },
-      { media: "print", width: 816 }, // Letter paper
+      { media: "print", width: 960 }, // Letter paper, landscape, inside its margins
     ] as const)(
-      "every depth is one equal step further in, its box under its parent's text ($media, $width px)",
+      "every depth is one equal step further in, a long title's lines under each other ($media, $width px)",
       async ({ media, width }) => {
         await open("owner", DEEP);
         await browserPage.viewport(width, 900);
@@ -139,77 +132,68 @@ describe("todos page", () => {
         await expect.poll(() => rows().map((row) => row.depth)).toEqual([0, 1, 2, 3]);
 
         const all = [...(sheet()?.querySelectorAll("[data-booklet-todo]") ?? [])].map(lefts);
-        const boxes = all.map((row) => row.box);
-        const titles = all.map((row) => row.lines[0] ?? NaN);
-        // A subtask's box starts where its parent's title does, and its title as far along.
-        for (const depth of [1, 2, 3]) {
-          expect(boxes[depth]).toBeCloseTo(titles[depth - 1] ?? NaN, 0);
-          expect((boxes[depth] ?? NaN) - (boxes[depth - 1] ?? NaN)).toBeCloseTo(40, 0);
-          expect((titles[depth] ?? NaN) - (titles[depth - 1] ?? NaN)).toBeCloseTo(40, 0);
-        }
-        // A wrapped title's lines share one edge.
-        expect(all[2]?.lines.length).toBeGreaterThan(1);
-        for (const left of all[2]?.lines ?? []) expect(left).toBeCloseTo(titles[2] ?? NaN, 0);
-        // The write-in rows' boxes line up with the top level's.
-        expect(writeIns().length).toBe(8);
-        for (const row of writeIns()) expect(lefts(row).box).toBeCloseTo(boxes[0] ?? NaN, 0);
+        const first = all.map((lines) => lines[0] ?? NaN);
+        const step = (first[1] ?? NaN) - (first[0] ?? NaN);
+        expect(step).toBeGreaterThan(10);
+        for (const depth of [2, 3])
+          expect((first[depth] ?? NaN) - (first[depth - 1] ?? NaN)).toBeCloseTo(step, 0);
+        expect(all[2]?.length).toBeGreaterThan(1);
+        for (const left of all[2] ?? []) expect(left).toBeCloseTo(first[2] ?? NaN, 0);
         // Nothing pushes the page itself wider than the screen or the paper.
         expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
       },
     );
 
-    test("open todos only, overdue and today first, then by due, undated last, each with its boxes; a subtask under its parent; eight blank write-in rows follow, each with its boxes, under the marks line", async () => {
+    test("open todos only, overdue and today first, then by due, undated last, each with a square for done and one per member who can do it; a subtask under its parent; then boxes for three new ones", async () => {
       await open();
       await expect.element(getByCss("main [data-booklet-page=todos]")).toBeInTheDocument();
       await expect.poll(rows).toEqual([
         {
           title: "Refill the pill organizer",
           due: `Overdue · ${formatDate(addDays(today, -2))}`,
-          assignee: "",
+          assignee: undefined,
           depth: 0,
-          boxes: 2,
+          boxes: 1,
+          doneBy: 2,
         },
         {
           title: "Call the pharmacy",
           due: `${formatDate(today)} ${clockText("23:59", activeWords())}`,
           assignee: "Aunt Rosa",
           depth: 0,
-          boxes: 2,
+          boxes: 1,
+          doneBy: 2,
         },
         {
           title: "Book the eye exam",
           due: formatDate(addDays(today, 3)),
           assignee: "Sam Okafor",
           depth: 0,
-          boxes: 2,
+          boxes: 1,
+          doneBy: 2,
         },
-        { title: "Plan the birthday", due: "", assignee: "", depth: 0, boxes: 2 },
-        { title: "Order the cake", due: "", assignee: "", depth: 1, boxes: 2 },
+        { title: "Plan the birthday", due: "", assignee: undefined, depth: 0, boxes: 1, doneBy: 2 },
+        { title: "Order the cake", due: "", assignee: undefined, depth: 1, boxes: 1, doneBy: 2 },
       ]);
       const left = (n: number) =>
-        sheet()?.querySelector(`[data-booklet-todo="${id(n)}"] [data-todo-field=title]`) as HTMLElement;
-      const indent = (n: number) => parseFloat(getComputedStyle(left(n)).paddingLeft);
-      expect(indent(5)).toBeGreaterThan(indent(4));
+        sheet()
+          ?.querySelector(`[data-booklet-todo="${id(n)}"] [data-todo-field=title]`)
+          ?.getBoundingClientRect().left ?? NaN;
+      expect(left(5)).toBeGreaterThan(left(4));
 
-      // Eight blank write-in rows follow, each with a tick box and an initials box, and the header shows the marks line.
-      expect(writeIns()).toHaveLength(8);
-      for (const row of writeIns()) {
-        expect(row.querySelector("[data-todo-box]")).not.toBeNull();
-        expect(row.querySelector("[data-todo-initials]")).not.toBeNull();
-        expect(row.textContent?.trim()).toBe("");
-      }
-      // The write-ins come after the last todo.
-      const all = [...(sheet()?.querySelectorAll("tbody tr") ?? [])];
-      expect(all.slice(-8)).toEqual(writeIns());
+      expect(newTodos()).toHaveLength(3);
+      for (const line of newTodos())
+        expect(
+          [...line.querySelectorAll<HTMLElement>("[data-new-todo-box]")].map((box) => box.dataset.newTodoBox),
+        ).toEqual(["todo", "due"]);
       expect(sheet()?.querySelector("[data-booklet-field=title]")?.textContent?.trim()).toBe(todosPage.title);
-      expect(sheet()?.querySelector("[data-booklet-marks]")?.textContent?.trim()).toBe(todosPage.marks);
     });
 
-    test("a viewer gets the page; with no open todos it shows the write-in rows alone", async () => {
+    test("a viewer gets the page; with no open todos it has the boxes for new ones alone", async () => {
       await open("viewer", [
         todo({ title: "Pick up the walker", doneAt: at(new Date()), doneBy: TEST_USER.id }),
       ]);
-      await expect.poll(() => writeIns().length).toBe(8);
+      await expect.poll(() => newTodos().length).toBe(3);
       expect(rows()).toEqual([]);
       expect(document.querySelector<HTMLInputElement>("main [data-booklet-pick=todos]")?.checked).toBe(true);
     });
@@ -649,11 +633,19 @@ describe("providers page", () => {
     });
 
   const sheet = () => document.querySelector("main [data-booklet-page=providers]");
-  const groups = () =>
-    [...(sheet()?.querySelectorAll<HTMLElement>("[data-providers-group]") ?? [])].map((section) => ({
-      title: section.querySelector("h3")?.textContent?.trim(),
-      names: [...section.querySelectorAll("[data-providers-field=name]")].map((el) => el.textContent?.trim()),
-    }));
+  /** The groups in order; one that goes on in the next column is one still. */
+  const groups = () => {
+    const found: { title: string | undefined; names: (string | undefined)[] }[] = [];
+    for (const section of sheet()?.querySelectorAll<HTMLElement>("[data-providers-group]") ?? []) {
+      const title = section.querySelector("h3")?.textContent?.trim();
+      const names = [...section.querySelectorAll("[data-providers-field=name]")].map((el) =>
+        el.textContent?.trim(),
+      );
+      if (title) found.push({ title, names });
+      else found.at(-1)?.names.push(...names);
+    }
+    return found;
+  };
   const row = (id: string) => sheet()?.querySelector(`[data-providers-row="${id}"]`);
   const rowField = (id: string, f: string) =>
     row(id)?.querySelector(`[data-providers-field="${f}"]`)?.textContent?.trim();
@@ -818,12 +810,8 @@ describe("contacts page", () => {
     );
   const sectionEl = (id: string) => contacts()?.querySelector(`[data-contacts-section=${id}]`);
   /** Each row of a section as "Name · relationship-or-specialty | phones" with "*" for the primary. */
-  const rows = (id: string, rowSel = "li") =>
-    [
-      ...(sectionEl(id)?.querySelectorAll<HTMLElement>(
-        `:scope > ul > ${rowSel}, :scope > ol > ${rowSel}, :scope > div > ul > ${rowSel}`,
-      ) ?? []),
-    ].map(
+  const rows = (id: string) =>
+    [...(sectionEl(id)?.querySelectorAll<HTMLElement>("li:not([data-contacts-after-hours-line])") ?? [])].map(
       (li) =>
         [
           li.querySelector("[data-contacts-name]")?.textContent?.trim(),
@@ -919,7 +907,7 @@ describe("contacts page", () => {
         expect(cardLefts("careTeam")).toHaveLength(1);
       };
 
-      test("on a phone the care team sits below call first, and in print they are the two columns, even at a phone's width; from sm they are the two columns, Call first on the left, each list one column", async () => {
+      test("on a phone the care team sits below call first; in print, even at a phone's width, the two share the first column with the doctors beside them; from sm they are the two columns, Call first on the left, each list one column", async () => {
         await open();
         await expect.poll(sections).toEqual(["callFirst", "careTeam", "providers", "pharmacies"]);
         expect(box(sectionEl("careTeam")).top).toBeGreaterThanOrEqual(box(sectionEl("callFirst")).bottom);
@@ -927,7 +915,13 @@ describe("contacts page", () => {
           Math.round(box(sectionEl("callFirst")).left),
         );
         await commands.media("print");
-        sideBySide();
+        const callFirst = box(sectionEl("callFirst"));
+        const careTeam = box(sectionEl("careTeam"));
+        const providers = box(sectionEl("providers"));
+        expect(careTeam.top).toBeGreaterThanOrEqual(callFirst.bottom);
+        expect(Math.round(careTeam.left)).toBe(Math.round(callFirst.left));
+        expect(providers.left).toBeGreaterThanOrEqual(careTeam.right);
+        expect(Math.round(providers.top)).toBe(Math.round(callFirst.top));
         await commands.media(null);
         await browserPage.viewport(1024, 900);
         await expect
@@ -945,105 +939,8 @@ describe("contacts page", () => {
           world: [],
         });
         await expect.poll(sections).toEqual(["careTeam"]);
-        expect(contacts()?.querySelector("[data-contacts-columns]")).toBeNull();
         expect(box(sectionEl("careTeam")).width).toBeGreaterThan(box(contacts()).width * 0.75);
       });
-    });
-  });
-});
-
-describe("timeline page", () => {
-  // The booklet's Timeline sheet: a landscape write-in table under its header,
-  // marks line and key (the group's active symptom names, the pain scale, the
-  // account's temperature unit), a row per time with eight columns, then the
-  // Shift handoff box. Every role that opens the booklet gets it.
-
-  const BASE = `/app/groups/${TEST_GROUP.id}/booklet`;
-  const ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
-
-  const open = (role: GroupRole = "owner", url = `${BASE}?pages=${timelinePage.id}`) =>
-    renderWithDevice({
-      route: ROUTE,
-      url,
-      role,
-      bareDevice: true,
-      fixtures: [
-        fx.group(),
-        fx.recipient(),
-        fx.member({ userId: TEST_USER.id, role }),
-        symptomType("Nausea"),
-        symptomType("dizziness"),
-        symptomType("Sore knee", { archivedAt: at(new Date(Date.now() - 3_600_000)) }),
-        symptomType("Head ache", { replacedById: symptomType("Headache").id }),
-        symptomType("Headache"),
-      ],
-    });
-
-  const sheet = () => document.querySelector(`main [data-booklet-page="${timelinePage.id}"]`);
-  const symptoms = () =>
-    [...(sheet()?.querySelectorAll("[data-timeline-symptom]") ?? [])].map((s) =>
-      s.textContent?.replace(/^, /, ""),
-    );
-  const rows = () => [...(sheet()?.querySelectorAll<HTMLElement>("[data-timeline-row]") ?? [])];
-
-  afterEach(async () => {
-    await commands.media(null);
-  });
-
-  describe("the booklet's Timeline sheet", () => {
-    test("its key lists the group's active symptom names A to Z, not an archived or merged one; its header, marks line, rows of the eight columns and the handoff box; printed, it is a landscape page", async () => {
-      await open();
-      await expect.poll(symptoms).toEqual(["dizziness", "Headache", "Nausea"]);
-      expect(sheet()?.querySelector("[data-timeline-scale]")?.textContent).toMatch(/0.*10/);
-      await expect.element(getByCss(`main [data-booklet-page="${timelinePage.id}"]`)).toBeInTheDocument();
-      expect(sheet()?.querySelector("[data-booklet-field=title]")?.textContent?.trim()).toBe(
-        timelinePage.title,
-      );
-      expect(sheet()?.querySelector("[data-booklet-marks]")?.textContent?.trim()).toBe(timelinePage.marks);
-      expect(timelinePage.marks).not.toBeNull();
-
-      expect(rows()).toHaveLength(TIMELINE_ROWS);
-      const ids = TIMELINE_COLUMNS.map((c) => c.id);
-      expect(ids).toHaveLength(8);
-      for (const row of rows()) {
-        const cells = [...row.querySelectorAll<HTMLElement>("[data-timeline-cell]")];
-        expect(cells.map((c) => c.dataset.timelineCell)).toEqual(ids);
-        for (const cell of cells) expect(cell.textContent).toBe("");
-      }
-      const heads = [...(sheet()?.querySelectorAll("[data-timeline-table] thead th") ?? [])].map((th) =>
-        th.textContent?.trim(),
-      );
-      expect(heads).toHaveLength(8);
-      expect(heads[0]).toBe("Time");
-      expect(heads.at(-1)).toBe("Initials");
-
-      const handoff = sheet()?.querySelector("[data-timeline-handoff]");
-      expect(handoff).not.toBeNull();
-      expect(
-        [...(handoff?.querySelectorAll<HTMLElement>("[data-timeline-handoff-field]") ?? [])].map(
-          (f) => f.dataset.timelineHandoffField,
-        ),
-      ).toEqual(HANDOFF_FIELDS.map((f) => f.id));
-      expect(handoff?.querySelectorAll("[data-booklet-write-line]").length).toBeGreaterThan(0);
-
-      expect(timelinePage.orientation).toBe("landscape");
-      await commands.media("print");
-      const wrapper = sheet() as HTMLElement | null;
-      await expect
-        .poll(() => (wrapper ? getComputedStyle(wrapper).getPropertyValue("page") : null))
-        .toBe("weekly");
-    });
-
-    test("temperature reads in the account's unit", async () => {
-      cacheSettings(TEST_USER.id, { units: { temperature: "c" } });
-      await open();
-      await expect
-        .poll(() => sheet()?.querySelector("[data-timeline-unit]")?.getAttribute("data-timeline-unit"))
-        .toBe("c");
-      expect(sheet()?.querySelector("[data-timeline-unit]")?.textContent).toContain("°C");
-      expect(sheet()?.querySelector("[data-timeline-table] thead")?.textContent).toContain(
-        "Temperature (°C)",
-      );
     });
   });
 });

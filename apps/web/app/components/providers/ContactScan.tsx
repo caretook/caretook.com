@@ -7,6 +7,7 @@ import { useScanDoor } from "~/components/quick-entry/useScanDoor";
 import { ScanScreen } from "~/components/scan";
 import { useText } from "~/lib/i18n/useText";
 import { contactReader } from "~/lib/providers/contactReader";
+import { scanFrom } from "~/lib/scan/scanFound";
 import { ContactsReview, listedContacts } from "./ContactsReview";
 
 /**
@@ -28,10 +29,10 @@ export default function ContactScan({
   const said = useText(scan);
   const [listed, setListed] = useState<ListedContacts | null>(null);
   const door = useScanDoor<"contacts">({
-    onOne: ({ readings, ...from }) => {
-      const first = readings[0];
+    onOne: (found) => {
+      const first = found.readings[0];
       if (first?.rows !== "many") return onCancel();
-      setListed(listedContacts(first.found, from));
+      setListed(listedContacts(first.found, scanFrom(found, first)));
     },
     onMany: onCancel,
     onCancel,

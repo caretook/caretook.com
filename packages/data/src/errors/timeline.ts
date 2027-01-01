@@ -207,4 +207,26 @@ export const TIMELINE_ERRORS = {
     message: "A link's entry and medication must be in its care group",
     statusCode: 400,
   },
+  "timelineEntryModel:badCursor": {
+    message: "Invalid page cursor",
+    statusCode: 400,
+  },
+  "timelineEntryModel:list": {
+    message: "Failed to list timeline entries",
+  },
+  "timelineEntryModel:latestReadings": {
+    message: "Failed to load the latest vitals",
+  },
+  "timelineEntryModel:remove": {
+    message: "Failed to delete the timeline entry",
+  },
+  "timelineEntryModel:mayChange": {
+    message: "Failed to check access to the timeline entry",
+  },
+  "timelineEntryModel:restore": {
+    message: "Failed to restore the timeline entry",
+  },
+  "timelineEntryModel:lock": {
+    message: "Failed to lock the timeline entry",
+  },
 } as const;

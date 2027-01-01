@@ -119,7 +119,7 @@ describe("the care booklet", () => {
     await open({ width: 375 });
     await expect.poll(() => ticked().front).toBe(true);
     await expect
-      .poll(() => document.querySelector(`main [data-booklet-page="${timelinePage.id}"] table`))
+      .poll(() => document.querySelector(`main [data-booklet-page="${timelinePage.id}"]`))
       .not.toBeNull();
     expect(document.documentElement.scrollWidth).toBe(document.documentElement.clientWidth);
     // Every sheet's table, the wide write-in ones included, sits in a box that scrolls sideways.
@@ -143,6 +143,9 @@ describe("the care booklet", () => {
 
     await userEvent.click(printButton());
     await expect.poll(() => dialog.mock.calls.length).toBe(1);
+    // The phone ignores a page's own size: the app asks for landscape paper, and nobody is told to choose it.
+    expect(dialog.mock.calls[0]?.[0]).toMatchObject({ landscape: true });
+    expect(document.querySelector("[data-booklet-landscape-hint]")).toBeNull();
     // Working until the dialog is up.
     await expect.element(printButton()).toBeDisabled();
     // Every kind of page the styles name (a new one too), by the margin its last rule gives it.
@@ -165,6 +168,24 @@ describe("the care booklet", () => {
     await expect.poll(alertText).toContain("caretook.com");
     await expect.element(printButton()).toBeEnabled();
     expect(inBrowser).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [
+      "Safari on a Mac",
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15",
+      true,
+    ],
+    [
+      "Chrome on a computer",
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+      false,
+    ],
+  ])("the line about choosing landscape, in %s", async (_browser, agent, shown) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
+    await open();
+    await expect.poll(() => ticked().front).toBe(true);
+    expect(document.querySelector("[data-booklet-landscape-hint]") !== null).toBe(shown);
   });
 
   test("in the Android app Print opens the phone's dialog with the page's own margins kept, and says so when it can't open", async () => {
@@ -394,6 +415,7 @@ describe("the care booklet", () => {
         pickAll: shown(pickAll()),
         controls: [...document.querySelectorAll("button, a, input")].filter(shown).length,
         pages: pages.filter(shown).length,
+        papers: [...new Set(pages.map((p) => getComputedStyle(p).getPropertyValue("page")))],
         breaks: pages.map((p, i) => (getComputedStyle(p).breakBefore === "page") === i > 0),
         background: getComputedStyle(document.body).backgroundColor,
       };
@@ -407,6 +429,8 @@ describe("the care booklet", () => {
       controls: 0,
       // Every ticked page prints; the first starts the paper, each later one a new sheet.
       pages: count,
+      // All on the one landscape paper.
+      papers: ["weekly"],
       breaks: Array.from({ length: count }, () => true),
       background: "rgb(255, 255, 255)",
     });
@@ -416,6 +440,18 @@ describe("the care booklet", () => {
   // The owner's is the first test's (every page ticked); the pages ask nothing of the role, so a viewer stands for the rest.
   const sharedPages = () =>
     [asNeededLogPage, routinePage, timelinePage, visitNotesPage].every((p) => ticked()[p.id] === true);
+  // Print opens the dialog at once, so a page's size is settled before the button is pressed, and follows its list.
+  test("a page's type size is set while it is on the screen and grows smaller as its list grows", async () => {
+    const device = await open({ url: `${URL}?pages=front` });
+    await expect.poll(front).not.toBeNull();
+    const step = () => Number(front()?.querySelector<HTMLElement>("[data-type-step]")?.dataset.typeStep);
+    const before = step();
+    expect(before).toBeGreaterThan(1);
+    await device.sync(Array.from({ length: 40 }, (_, n) => allergy({ substance: `Example ${n}` })));
+    await device.settle();
+    await expect.poll(step).toBeLessThan(before);
+  });
+
   test("a viewer gets the front page, the log pages, the daily routine and the visit notes in the checklist", async () => {
     await open({ role: "viewer" });
     await expect.poll(sharedPages).toBe(true);

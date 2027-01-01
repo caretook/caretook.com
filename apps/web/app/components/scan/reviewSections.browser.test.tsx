@@ -94,6 +94,7 @@ const press = async (selector: string) =>
   userEvent.click(page.elementLocator(await found(() => document.querySelector<HTMLElement>(selector))));
 const ticks = () =>
   [...document.querySelectorAll("[data-scan-row]")].map((one) => one.getAttribute("data-scan-row"));
+const lead = () => document.querySelector("[data-scan-lead]")?.textContent;
 const primary = () => document.querySelector("[data-scan-save]")?.textContent;
 /** The sections but Checked, each with its count: of what is to check, how much is left. */
 const parts = () =>
@@ -429,6 +430,7 @@ test("an unread line on a page with no date goes where the page's rows go: the d
     const read = readLabReport({ lines: [HEAD, ONE, UNREAD].map((text) => ({ text })), barcodes: [] });
     const save = await openLabs(read, stored ? ["Albumin"] : []);
     if (!stored) await typeDay("scan-day", "2026-06-15");
+    await expect.poll(lead).toContain("· 1 result");
     await press("[data-scan-part=others] summary");
     await userEvent.click(page.getByRole("checkbox", { name: /Potassium/ }));
     await press("[data-scan-add=result]");
@@ -437,6 +439,8 @@ test("an unread line on a page with no date goes where the page's rows go: the d
       "4.1",
     );
     await press("[data-scan-done]");
+    // The title's line counts it with the page's own.
+    await expect.poll(lead).toContain("· 2 results");
     await press("[data-scan-save]");
     await expect
       .poll(() => save.mock.calls[0]?.[0])
@@ -464,6 +468,7 @@ test("an unread line of another day than the entry's is offered, though the entr
     );
   await press("[data-scan-done]");
   await expect.element(tick).toBeChecked();
+  expect(lead()).toBe("2 results on 2 dates");
 });
 
 test("another day said brings back a row the group had under the day in doubt, under its question; the day as read folds it again", async () => {

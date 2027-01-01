@@ -3,7 +3,14 @@ export type { EntryCancelActions } from "./EntryActions";
 export { CancelEventDialog } from "./CancelEventDialog";
 export { EntryActions } from "./EntryActions";
 export { EntryBody, PeopleLine } from "./EntryBody";
-export { AuthorCircle, AuthorFilterLink, KindFilterLink, KindIcon, ShowOnlyContext } from "./KindIcon";
+export {
+  AuthorCircle,
+  AuthorFilterLink,
+  KindFilterLink,
+  KindIcon,
+  ShowOnlyContext,
+  timelineShowOnly,
+} from "./KindIcon";
 export type { ShowOnlyLinks } from "./KindIcon";
 export { OlderEntries } from "./OlderEntries";
 export { RepeatMark } from "./RepeatMark";

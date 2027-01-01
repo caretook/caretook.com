@@ -53,4 +53,21 @@ export const AUTH_ERRORS = {
   "legalAcceptanceService:query": {
     message: "Failed to read the legal acceptances",
   },
+  "userModel:notFound": {
+    message: "User not found",
+    statusCode: 404,
+  },
+  "userModel:notWhole": {
+    message: "Only the user's public profile is readable",
+    statusCode: 403,
+  },
+  "userModel:getAuthFacts": {
+    message: "Failed to look up the signed-in user",
+  },
+  "accessCodeModel:getByCode": {
+    message: "Failed to look up the access code",
+  },
+  "accessCodeModel:countUse": {
+    message: "Failed to count the access code's use",
+  },
 } as const;

@@ -68,6 +68,8 @@ export const medicationPrint = defineNamespace("medicationPrint", {
   // The medication list.
   list: {
     title: "Medication list",
+    // Over a next sheet, and over a kind of medication that goes on there.
+    continued: "{{title}}, continued",
     back: "Medications",
     current: {
       title: "Current medications",

@@ -1,5 +1,5 @@
-import { DateTimeField } from "~/components/ui/date";
-import { Example } from "@caretook/ui/gallery";
+import { DateTimeField } from "../../date";
+import { Example } from "../Example";
 
 export function DateTimeFieldSection() {
   return (

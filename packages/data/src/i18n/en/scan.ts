@@ -847,6 +847,8 @@ export const scan = defineNamespace("scan", {
     aboutNone: "No contact by that name",
     // "Keep this document" switched off: only what is ticked is saved.
     notKept: "The file and its text aren't saved. Only what you tick is.",
+    // The same with nothing to tick.
+    notKeptFile: "The file and its text aren't saved.",
     hereNothing: "You have this one. Nothing to add.",
     nothingTicked: "Nothing is ticked to add. Tick something, or keep the document.",
     // On the demo, which keeps no documents.

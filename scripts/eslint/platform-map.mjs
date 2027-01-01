@@ -14,8 +14,6 @@
 // - `careRecipient.ts` holds health details; the core is only the name, preferred name and time zone.
 // - `careGroup.ts`, `careGroupMember.ts` and `userPreferences.ts` hold product columns.
 // - `constants/roles.ts` holds the product's lower roles and what they may do.
-// - `errors/constants.ts` joins every area's errors, but also defines messages of its own, product
-//   ones among them (`MODEL_ERRORS`). A new message goes in its area's `errors/<area>.ts`.
 // Each waits for its own plan. Nobody adds another product column, role or meaning to a platform file.
 //
 // This module imports nothing: a test loads an earlier commit's copy of it on its own.
@@ -206,8 +204,7 @@ export const ASSEMBLY = [
   { path: "packages/data/src/domain/index.ts", reason: RE_EXPORTS },
   {
     path: "packages/data/src/errors/constants.ts",
-    reason:
-      "joins every area's errors; a known mix, as it also defines database, model, permission and notification messages of both sides",
+    reason: "joins every area's errors",
   },
   { path: "packages/data/src/errors/index.ts", reason: RE_EXPORTS },
   { path: "packages/data/src/i18n/en/", reason: "the catalogs hold every area's words" },

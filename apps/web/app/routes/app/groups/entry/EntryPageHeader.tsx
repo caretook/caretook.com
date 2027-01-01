@@ -323,8 +323,14 @@ export function EntryPageHeader({
                 )}
                 <EntryPeopleSections {...people} />
                 {/* A paper's tags come last on its page, after its to-dos (the route's). */}
-                {stored && !paper && (
-                  <EntryTagsSection entryId={entry.id} createdBy={entry.createdBy} label={heading} />
+                {!paper && (
+                  <EntryTagsSection
+                    entryId={entry.id}
+                    createdBy={entry.createdBy}
+                    label={heading}
+                    stored={stored}
+                    draft={live.draftTags}
+                  />
                 )}
                 {/* Events before Files: the Files band stays last, right above the editor. */}
                 {!paper && events}

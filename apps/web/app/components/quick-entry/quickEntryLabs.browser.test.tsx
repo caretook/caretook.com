@@ -1,3 +1,5 @@
+import type { PagesToSort } from "~/lib/paperwork/pagesSorted";
+
 import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
 import { OTHER_PAGES } from "@caretook/data/scan-pages";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -6,7 +8,7 @@ import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
-import { dropWaitingScans } from "~/lib/scan/waitingScans";
+import { dropWaitingScans, growScan, scansNow } from "~/lib/scan/waitingScans";
 import { LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
 import { postedDay, typeDay } from "../../../test/dayField";
 import { renderWithDevice } from "../../../test/device";
@@ -15,6 +17,14 @@ import { found, waitUntil } from "../../../test/found";
 import { madeUpLabPdf } from "../../../test/madeUpLabPdf";
 import { madeUpPdf } from "../../../test/madeUpPdf";
 import { pasteText } from "../../../test/pasteText";
+
+// A long file is sorted here, not in its worker (that is sortPaper's own test): unbuilt, a worker loads every module anew.
+vi.mock("~/lib/paperwork/askWorker", () => ({
+  askWorker: async (worker: Worker, question: PagesToSort) => {
+    worker.terminate();
+    return (await import("~/lib/paperwork/pagesSorted")).pagesSorted(question);
+  },
+}));
 
 // A lab report put into Jot on the website: told from a list, contacts and a note by itself, checked over Jot
 // and saved as Lab results entries; anything read as something else; and a file kept while its switch is on. What each
@@ -95,6 +105,54 @@ afterEach(async () => {
   closeQuickEntry();
   dropWaitingScans();
   await forgetDeviceFiles();
+});
+
+describe("a file of more pages than are read at first", () => {
+  /** A made-up list: a medicine on the first page, and on the 22nd that one at another strength, and a new one. */
+  const LISTED: Record<number, string[]> = {
+    0: [
+      "Current medications",
+      "Gabapentin 300 mg capsule - 1 capsule daily",
+      "Metformin 500 mg tablet - 1 tablet daily",
+    ],
+    21: [
+      "Current medications",
+      "Amlodipine 5 mg tablet - 1 tablet daily",
+      "Senna 8.6 mg tablet - 1 tablet daily",
+    ],
+  };
+  const list = () =>
+    madeUpPdf(
+      Array.from({ length: 22 }, (_, i) =>
+        (LISTED[i] ?? [`Page ${i + 1} of 22`]).map((text, down) => ({
+          x: 40,
+          top: 40 + down * 30,
+          text,
+        })),
+      ),
+    );
+  const lead = () => review()?.querySelector("[data-scan-lead]")?.textContent;
+  const readOn = () => document.querySelector<HTMLElement>("[data-paper-read-on]");
+
+  test("a medication list is read on from its check, and the line holds all of it when the check is left", async () => {
+    setFlagOverride("paperwork", false);
+    await open();
+    await pick(list());
+    await expect.poll(lines).toEqual(["medicationList"]);
+    await check();
+    await expect.poll(lead).toBe("2 medications");
+    await userEvent.click(page.elementLocator(await found(readOn)));
+    await expect.poll(lead).toBe("4 medications");
+    expect(review()?.textContent).toMatch(/Amlodipine|Senna/);
+    await userEvent.click(await inReview("Cancel"));
+    await waitUntil(() => !review(), "the check closed");
+    await check();
+    await expect.poll(lead).toBe("4 medications");
+    expect(review()?.textContent).toMatch(/Amlodipine|Senna/);
+    expect(readOn()).toBeNull();
+    // What a note of the same line would store stays the first pages'.
+    expect(scansNow()[0]?.found?.text).not.toContain("Amlodipine");
+  });
 });
 
 describe("a lab report in Jot", () => {
@@ -291,6 +349,25 @@ describe("the document a line was read from", () => {
     expect(await filesHeld()).toBe(1);
     await userEvent.click(inLine("Undo"));
     await expect.poll(lines).toEqual(["labResults"]);
+    await expect.poll(filesHeld).toBe(0);
+  });
+
+  test("a second PDF read onto the line is kept with the entry too, and Undo drops both", async () => {
+    await open();
+    await pick(madeUpLabPdf("L01TablePdf"));
+    await expect.poll(lines).toEqual(["labResults"]);
+    const line = scansNow().find((one) => one.found)!;
+    const second = new File([madeUpLabPdf("L01TablePdf")], "page-two.pdf", { type: "application/pdf" });
+    growScan(line.id, { ...line.found!, readings: [], file: second });
+    await expect.poll(lines).toEqual(["labResults"]);
+    await check();
+    expect((await found(keepPdf)).checked).toBe(true);
+    await userEvent.click(await inReview(/^Add \d+ results$/));
+    await expect.poll(lines).toEqual(["added"]);
+    await expect
+      .poll(async () => (await waiting(TEST_USER.id)).map(({ name }) => name).sort())
+      .toEqual(["page-two.pdf", "report.pdf"]);
+    await userEvent.click(inLine("Undo"));
     await expect.poll(filesHeld).toBe(0);
   });
 

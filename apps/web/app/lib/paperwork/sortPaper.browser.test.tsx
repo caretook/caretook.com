@@ -5,7 +5,8 @@ import { PAPER_DRUGS } from "@caretook/data/scan-papers";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { medicationReaders } from "../medications/medicationReaders";
 import { paperSorted } from "./paperSorted";
-import { sortPaper } from "./sortPaper";
+import { pagesSorted } from "./pagesSorted";
+import { sortPages, sortPaper } from "./sortPaper";
 
 // A long paper is sorted beside the screen, by the same rules. The paper and everybody on it are made up.
 
@@ -70,6 +71,15 @@ test("a long paper gives the rows the rules give, and the page goes on meanwhile
     expect.arrayContaining(["Lisinopril", "Metoprolol"]),
   );
   expect(sorted).toEqual(paperSorted(long, readers.paperOf));
+});
+
+test("a long file's contacts, read as one kind of page, are the rows the rules give, from the worker", async () => {
+  const { text, photo } = paperOf(5);
+  const workers = started();
+  const rows = await sortPages({ text, photo }, "contacts");
+  expect(workers).toHaveBeenCalledOnce();
+  expect(rows.length).toBeGreaterThan(0);
+  expect(rows).toEqual(pagesSorted({ still: { text, photo }, kind: "contacts" }));
 });
 
 test("a paper of the first pages alone starts no worker", async () => {

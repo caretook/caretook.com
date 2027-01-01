@@ -24,38 +24,85 @@ export const bookletLogs = defineNamespace("bookletLogs", {
     questions: "Questions",
   },
   todos: {
-    title: "Todos",
-    purpose: "The open todos to tick off by hand, with blank lines for new ones.",
-    marks: "Tick the box when it's done and add your initials. Write new todos on the blank lines.",
-    columns: { todo: "Todo", due: "Due", who: "Who" },
+    title: "To-do list",
+    purpose: "The open to-dos to mark off by hand, with boxes for new ones.",
+    marks:
+      "Did one? Fill in its Done square, then the square under your initials. Write new to-dos in the boxes at the foot, each with when it's due.",
+    // The sheet's own lines, at its top.
+    guide: {
+      done: "Did one? <strong>Fill in its Done square</strong>, then the square under your initials. Not done: leave it empty.",
+      new: "A new to-do: write it in a To-do box at the foot, and when it is due in the Due box beside it.",
+    },
+    columns: { todo: "To-do", due: "Due", done: "Done", doneBy: "Done by" },
+    doneByLegend: "Done by:",
     // A due day and its time.
     dueAt: "{{day}} {{time}}",
     overdue: "Overdue · {{when}}",
     formerMember: "Former member",
   },
+  // Said by every sheet to fill in with squares.
+  sheet: {
+    someoneElse: "Someone else: leave it empty",
+  },
+  // Boxes for new to-dos, on the to-do list and the Timeline sheet.
+  newTodos: {
+    title: "New to-dos",
+    hint: "one on each line",
+    todo: "To-do",
+    due: "Due",
+    dueHint: "a date, or leave it empty",
+  },
   timeline: {
     title: "Timeline",
+    back: "back",
     purpose:
-      "A sheet to write down pain, readings, meals, fluids and symptoms through the day, and shift handoffs.",
+      "A sheet to write down symptoms, pain, readings, food, drink and notes through the day, and shift handoffs.",
     marks:
-      "Write one row each time you check in: the time, pain from 0 to 10, any readings, what was eaten and drunk, symptoms and notes, and your initials. Fill in the handoff box at the end of a shift.",
-    columns: {
-      pain: "Pain (0–10)",
-      temperature: "Temperature",
-      "blood-pressure": "Blood pressure",
-      meals: "Meals",
-      fluids: "Fluids",
-      notes: "Symptoms and notes",
+      "Use one row each time you check in: the date and time, then only the parts you need. Fill in the small squares, write one digit in each tall box, and fill the square for whoever wrote it. At the end of a shift, fill in the handoff box.",
+    // The sheet's own lines, at its top. Each prints on one line.
+    guide: {
+      front:
+        "One row each time you check in: the date and time, then only the parts you need. A small square: <strong>fill it in</strong>. A tall box: one digit. A wide box: write in it.",
+      back: "The back of the same sheet: fill it in like the front.",
+      mistake: "Made a mistake? Fill in that row's Void this row square and use the next row.",
     },
-    temperatureIn: "{{label}} ({{unit}})",
-    key: {
-      symptoms: "Symptoms",
-      noSymptoms: "None yet: write any symptom in the notes.",
-      pain: "Pain",
-      painScale: "0 is no pain, 10 is the worst pain imaginable.",
-      temperature: "Temperature",
-      unit: "In {{unit}}.",
+    // Labels in the sheet's small boxes: each has little room.
+    date: "Date",
+    dateHint: "month / day",
+    needed: "needed",
+    time: "Time",
+    am: "AM",
+    pm: "PM",
+    writtenBy: "Written by",
+    writtenByLegend: "Written by:",
+    symptoms: "Symptoms",
+    // The symptoms a sheet has squares for until the person's own are logged.
+    drawnSymptoms: {
+      dizziness: "Dizziness",
+      nausea: "Nausea",
+      breath: "Shortness of breath",
+      swelling: "Swelling",
     },
+    otherSymptom: "Other symptom",
+    pain: "Pain",
+    painScale: "Pain: 0 is no pain, 10 is the worst pain imaginable.",
+    vitals: "Vitals",
+    bloodPressure: "Blood pressure",
+    bloodPressureHint: "top / bottom",
+    temperature: "Temperature",
+    oxygen: "Oxygen",
+    sleep: "Sleep",
+    sleepHint: "hours",
+    other: "Other",
+    otherHint: "what, number",
+    nutrition: "Nutrition",
+    food: "Food or drink",
+    amount: "How much they had",
+    amounts: { none: "None", all: "All" },
+    calories: "Calories",
+    caloriesHint: "best guess",
+    notes: "Notes",
+    void: "Void this row",
     handoff: {
       title: "Shift handoff",
       from: "From",

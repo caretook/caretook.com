@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Link, useFetcher } from "react-router";
 import { IconButton, LINK, ListRow, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { addSymptom } from "~/lib/timeline/timelineFilters";
+import { showOnlyChoice, SYMPTOM_SECTION } from "~/lib/timeline/timelineFilterSet";
 import { timelineUrls } from "~/lib/timeline/urls";
 import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { DeleteSymptomDialog } from "./DeleteSymptomDialog";
@@ -66,7 +66,7 @@ export function SymptomCatalogRow({
           </span>
           {row.entries > 0 ? (
             <Link
-              to={timelineUrls.timeline(groupId, addSymptom("", row.id))}
+              to={timelineUrls.timeline(groupId, showOnlyChoice("", SYMPTOM_SECTION, row.id))}
               className={`${LINK} link-hover text-sm`}
               aria-label={t("symptoms.entriesLink", { count: row.entries, name })}
               data-symptom-entries=""
