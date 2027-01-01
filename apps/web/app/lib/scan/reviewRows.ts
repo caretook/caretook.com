@@ -406,7 +406,9 @@ export function settleAll<Key extends string>(
     const isClear = clear({ ...now, twice: isTwin }, rules);
     const ticked = !now.unticked && (isClear || (now.ticked && !now.here && !isTwin));
     const { waits, ...one } = { ...now, ticked };
-    const isWaiting = second[i]! && (waits || losesTo(row, true));
+    // A tick it would have now, but for that earlier row, waits for it as one it had.
+    const isHeld = !now.unticked && !row.twice && row.id < before && clear({ ...now, twice: false }, rules);
+    const isWaiting = second[i]! && (waits || losesTo(row, true) || isHeld);
     return settledAs(isWaiting ? { ...one, waits: true } : one);
   });
 }
