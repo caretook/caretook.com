@@ -260,16 +260,26 @@ private object Listeners {
 
 /**
  * One language of the page's as the phone's listener offers it: in the phone's own region where the phone speaks it
- * and the listener has that, else in the first of `regions`.
+ * and the listener offers that, else in the first of `regions`.
  */
 private class Speech private constructor(private val language: String, private val regions: List<String>) {
     /** What the listener has: `region` is null where it has none, and `installed` false where it is to fetch. */
     class Offer(val region: String?, val installed: Boolean)
 
-    private fun List<String>.pick(): String? {
+    /** The phone's own region is worth a fetch; without it, one already here comes before one to fetch. */
+    private fun offer(here: List<String>, toFetch: List<String>): Offer {
+        val own = Locale.getDefault().stripExtensions().takeIf { it.language == language }?.toLanguageTag()
+        for (wanted in listOf(listOfNotNull(own), regions)) {
+            here.firstOf(wanted)?.let { return Offer(it, true) }
+            toFetch.firstOf(wanted)?.let { return Offer(it, false) }
+        }
+        return Offer(null, false)
+    }
+
+    /** The first of `wanted` that is in the list, as the list writes it. */
+    private fun List<String>.firstOf(wanted: List<String>): String? {
         val tags = associateBy { it.replace('_', '-').lowercase(Locale.ROOT) }
-        val own = Locale.getDefault().takeIf { it.language == language }?.toLanguageTag()
-        return (listOfNotNull(own) + regions).firstNotNullOfOrNull { tags[it.lowercase(Locale.ROOT)] }
+        return wanted.firstNotNullOfOrNull { tags[it.replace('_', '-').lowercase(Locale.ROOT)] }
     }
 
     /** Asks the phone. `done` once, on the main thread, with null when it can't say in time. */
@@ -277,9 +287,9 @@ private class Speech private constructor(private val language: String, private v
     fun ask(context: Context, patience: Long, done: (Offer?) -> Unit) =
         once(context, patience, done) { listener, _, answer ->
             support(context, listener) { has ->
-                val here = has?.installedOnDeviceLanguages?.pick()
-                val toFetch = has?.run { pendingOnDeviceLanguages + supportedOnDeviceLanguages }?.pick()
-                answer(has?.let { Offer(here ?: toFetch, here != null) })
+                answer(
+                    has?.run { offer(installedOnDeviceLanguages, pendingOnDeviceLanguages + supportedOnDeviceLanguages) },
+                )
             }
         }
 
@@ -323,7 +333,7 @@ private class Speech private constructor(private val language: String, private v
                     override fun run() {
                         main.postDelayed(this, AGAIN_MS)
                         support(context, listener) { has ->
-                            has?.installedOnDeviceLanguages?.pick()?.let(answer)
+                            has?.installedOnDeviceLanguages?.firstOf(listOf(region))?.let(answer)
                         }
                     }
                 }
