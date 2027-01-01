@@ -44,6 +44,7 @@ import { useWords } from "~/lib/i18n/useWords";
 import { listedAsSaid, printedDirections } from "~/lib/medications/listQuestions";
 import { acceptListed, isOtherStrength, sameMedication } from "~/lib/medications/scannedMedications";
 import { dosingUpdate } from "~/lib/medications/listedUpdate";
+import { onDemo } from "~/lib/marketing/noindex";
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import {
   actAsSaid,
@@ -298,7 +299,8 @@ export function PaperReview({
         tagged: true,
         about: null,
         event: null,
-        keep: true,
+        // The demo's server refuses files: only what is ticked is saved there. A stored paper stays one.
+        keep: !!onto || !onDemo(),
       },
   );
   /** What the person set of the paper itself: a page read after it fills only the rest. */
@@ -809,21 +811,23 @@ export function PaperReview({
   const first = (
     <div className="space-y-3 pb-2">
       <section aria-label={t("paper.files")} className="space-y-1.5" data-paper-kept={String(picked.length)}>
-        <PaperFiles
-          files={picked}
-          onChange={change}
-          undoHere={fileSaid}
-          beside={
-            mayLeave &&
-            !onto && (
-              <KeepDocument
-                keep={head.keep}
-                help={head.keep ? undefined : t("paper.notKept")}
-                onChange={(keep) => say({ keep })}
-              />
-            )
-          }
-        />
+        {!onDemo() && (
+          <PaperFiles
+            files={picked}
+            onChange={change}
+            undoHere={fileSaid}
+            beside={
+              mayLeave &&
+              !onto && (
+                <KeepDocument
+                  keep={head.keep}
+                  help={head.keep ? undefined : t("paper.notKept")}
+                  onChange={(keep) => say({ keep })}
+                />
+              )
+            }
+          />
+        )}
         {!reading && checked.still && (
           <PaperPages
             text={checked.still.text}

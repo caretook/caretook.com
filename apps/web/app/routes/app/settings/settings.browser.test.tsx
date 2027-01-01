@@ -174,6 +174,8 @@ describe("the settings pages", () => {
       await expect.element(link).toHaveAttribute("target", "_blank");
       await expect.element(link).toHaveAttribute("rel", "noreferrer");
     }
+    // The credit RxNorm's terms ask for.
+    await expect.element(page.getByText(/courtesy of the U\.S\. National Library of Medicine/)).toBeVisible();
   });
 });
 

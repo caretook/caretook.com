@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { abandoned, isBlank, newestPhone, startedIn, untilFirstScreen } from "./startFirst.mjs";
+import { abandoned, isBlank, limits, newestPhone, startedIn, untilFirstScreen } from "./startFirst.mjs";
 
 /** A 24-bit BMP, 8 by 16, whose pixels `at(x, y)` gives as grey. */
 const bmp = (at) => {
@@ -51,11 +51,19 @@ describe("a build is started before it goes on a phone", () => {
   });
 
   // Time is the fake's own: each wait and each picture moves it on.
-  const start = ({ blank = () => false, took = 1_000, endsAt = Infinity, says = "To Native ->  App getLaunchUrl 1\n" } = {}) => {
+  const start = ({
+    blank = () => false,
+    took = 1_000,
+    endsAt = Infinity,
+    says = "To Native ->  App getLaunchUrl 1\n",
+    readyAt = 0,
+    env = {},
+  } = {}) => {
     let time = 0;
     let looks = 0;
     const run = untilFirstScreen({
-      app: { log: () => says, ended: () => time >= endsAt },
+      within: limits(env).firstScreen,
+      app: { log: () => (time >= readyAt ? says : ""), ended: () => time >= endsAt },
       look: () => {
         time += took;
         return blank(++looks);
@@ -77,6 +85,14 @@ describe("a build is started before it goes on a phone", () => {
     // The second look starts at 7.5 s and ends at 8.5 s.
     await expect(start({ endsAt: 8_000 })).rejects.toThrow(/ended by itself/);
     await expect(start({ took: 28_000 })).rejects.toThrow(/never got to its first screen/);
+  });
+
+  it("waits longer on GitHub's slow machine alone, where an error or a blank page still fails it", async () => {
+    const env = { GITHUB_ACTIONS: "true" };
+    await expect(start({ readyAt: 180_000 })).rejects.toThrow(/never got to its first screen/);
+    expect(await start({ readyAt: 180_000, env })).toBeGreaterThan(2);
+    await expect(start({ blank: () => true, env })).rejects.toThrow(/never got to its first screen/);
+    await expect(start({ says: "⚡️  [error] - TypeError: x\n", env })).rejects.toThrow(/failed as it started/);
   });
 
   it("clears only the simulators whose run is gone", () => {

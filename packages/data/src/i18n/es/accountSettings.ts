@@ -89,7 +89,13 @@ export default {
           "Un archivo con todo lo que puedes ver en este grupo de cuidado. Las fotos y los documentos aparecen en una lista, pero no se incluyen. Contiene información privada de salud, así que guárdalo en un lugar seguro.",
       },
     },
-    legal: { title: "Aviso legal" },
+    legal: {
+      title: "Aviso legal",
+      medicineNames:
+        "Este producto usa datos de acceso público por cortesía de la Biblioteca Nacional de Medicina de EE. UU. (NLM), los Institutos Nacionales de la Salud, el Departamento de Salud y Servicios Humanos; la NLM no es responsable del producto y no respalda ni recomienda este ni ningún otro producto.",
+      listsAge:
+        "Los nombres de los suplementos provienen de la base de datos de etiquetas de suplementos dietéticos (DSLD) de los Institutos Nacionales de la Salud. Es posible que nuestras copias de estas listas no sean las más recientes.",
+    },
     passkeys: {
       title: "Llaves de acceso",
       intro:

@@ -86,7 +86,15 @@ export const accountSettings = defineNamespace("accountSettings", {
         "A file with everything you can see in this care group. Photos and documents are listed, not included. It holds private health information, so keep it somewhere safe.",
     },
   },
-  legal: { title: "Legal" },
+  legal: {
+    title: "Legal",
+    // Word for word as RxNorm's terms of service ask (nlm.nih.gov, read 2026-12-31): never reword it.
+    medicineNames:
+      "This product uses publicly available data courtesy of the U.S. National Library of Medicine (NLM), National Institutes of Health, Department of Health and Human Services; NLM is not responsible for the product and does not endorse or recommend this or any other product.",
+    // The same terms: say so where the data may not be NLM's latest.
+    listsAge:
+      "Supplement names come from the National Institutes of Health's Dietary Supplement Label Database. Our copies of these lists may not be the latest.",
+  },
   passkeys: {
     title: "Passkeys",
     intro:
