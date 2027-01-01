@@ -7,7 +7,8 @@ import { APPLE_APP_ID, PLAY_LISTED, storeUrl } from "./storeLinks";
 const COPY = fileURLToPath(new URL("../../../../docs/src/data/stores.json", import.meta.url));
 const REFRESH =
   "apps/docs/src/data/stores.json is out of date with storeLinks.ts. Refresh it, then read the help site's " +
-  "home-screen page: pnpm exec vitest run -u --project web:unit apps/web/app/lib/app-shell/helpStores.test.ts";
+  "three pages whose words change with it (start/home-screen, step 5 of start/setup, the end of start/invited): " +
+  "pnpm exec vitest run -u --project web:unit apps/web/app/lib/app-shell/helpStores.test.ts";
 
 it("the help site offers the stores that list the app, and no other", async () => {
   const listed = { appleId: APPLE_APP_ID, play: PLAY_LISTED };
