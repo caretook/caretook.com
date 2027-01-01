@@ -34,7 +34,12 @@ const LOOK_EVERY_MS = 3_000;
 const SETTLE_MS = 500;
 
 const answer = (command, args, timeout = limits().setup) => {
-  const { status, stdout, stderr, error } = spawnSync(command, args, { encoding: "utf8", timeout });
+  // Killed outright: `spawnSync` waits for the end of one that is only asked to stop, past its time.
+  const { status, stdout, stderr, error } = spawnSync(command, args, {
+    encoding: "utf8",
+    timeout,
+    killSignal: "SIGKILL",
+  });
   if (error) throw new Error(`${command} ${args.slice(0, 2).join(" ")} failed: ${error.message}`);
   if (status !== 0) throw new Error(`${command} ${args.slice(0, 2).join(" ")} failed: ${(stderr ?? "").trim()}`);
   return stdout;
