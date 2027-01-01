@@ -301,6 +301,9 @@ const isUpper = (n: number) => Number.isInteger(n) && n >= 60 && n <= 260;
 const GIVEN = new Set(["given", "gave", "gvn", "taken", "took"]);
 /** Words that make a dose one more, never the same one said again ("gave another Tylenol", "one more Tylenol"). */
 const ONE_MORE = new Set(["another", "more", "also", "too", "second", "extra", "again"]);
+/** Words that say when a dose was, which no clock does: "after lunch", "with dinner", "before bed". */
+const SAYS_WHEN =
+  /^(?:after|before|with|at|by|during|when|while|until|since|once|then|later|earlier|first|last|next|this|ago|upon|morning|noon|afternoon|evening|night|midnight|bed|bedtime|breakfast|brunch|lunch|lunchtime|dinner|dinnertime|supper|snack|meals?|food|nap|sleep|shower|waking|(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tonight|yesterday)$/;
 const isNegation = (w: string) => w === "no" || w === "not" || w === "never" || w.endsWith("n't");
 
 /** How many words from `i` are a whole blood pressure ("130/80", "130 over 80"); 0 for none. */
@@ -762,7 +765,8 @@ const meridiemStep = (
 
 /**
  * "Gave two Tylenol, wait, gave one Tylenol": one dose, said again with how it went. Only where the one medication
- * said before is the same one, both were given, neither has its own time and the new one isn't one more: the words
+ * said before is the same one, both were given, nothing says when of either ("after lunch" too), nothing else was
+ * said between them ("she threw it up") and the new one isn't one more: the words
  * of each, for the new ones to take the old ones' place. Null otherwise, for both to stay: a dose too many is seen,
  * one lost isn't. `dose`: the clause after the pause that names it; `how`: that and, past a comma, how it went;
  * `rest`: all that follows the pause.
@@ -785,7 +789,8 @@ const sameDoseAgain = (
       !run.words.some(isNegation)
     );
   };
-  const timed = (run: Run) => valuesOf(run).some((v) => v.kind === "time");
+  const timed = (run: Run) =>
+    run.words.some((w) => SAYS_WHEN.test(w)) || valuesOf(run).some((v) => v.kind === "time");
   if (!given(before) || !given(how) || timed(before) || timed(rest)) return null;
   if (rest.words.some((w) => ONE_MORE.has(w))) return null;
   /** From its first word to its last, all in one clause. */
@@ -799,8 +804,9 @@ const sameDoseAgain = (
   };
   const was = spanOf(before);
   const now = spanOf(dose);
+  if (!was || before.words.slice(was.to).some((w) => !FILLERS.has(w))) return null;
   // "Gave two Tylenol, wait, Tylenol given": how much isn't said again.
-  return was && now && (now.amount || !was.amount) ? { was, now } : null;
+  return now && (now.amount || !was.amount) ? { was, now } : null;
 };
 
 /**
@@ -901,7 +907,9 @@ const correctAt = (
     value = { kind: "time", from: value.from, to, clock: true, hour24: true };
   }
   // "BP 130/80. Pulse 72. Wait, 138/82": the pressure said before, past the other vitals.
-  if (marker.pause && value.kind === "pressure")
+  // One with its own time ("138/82 at 9") may be another reading.
+  const ownTime = valuesIn(afterRun, isMedication, isSymptom).some((v) => v.kind === "time");
+  if (marker.pause && value.kind === "pressure" && !ownTime)
     reach = pressureReach(text.slice(0, markerStart), reach, chunkStart);
   const before = beforeFrom(reach);
   const beforeRun = runOf(text, before);

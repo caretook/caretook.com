@@ -66,7 +66,7 @@ describe("a value put right in speech", () => {
     // One dose, said again with how it went, in any order.
     ["Gave two Tylenol, wait, one Tylenol given", "dose 2 one tablet 2:00 PM"],
     ["Gave two Tylenol, wait, gave one Tylenol", "dose 2 one tablet 2:00 PM"],
-    ["Gave two Tylenol with breakfast. Wait, I gave one Tylenol.", "dose 2 one tablet 2:00 PM"],
+    ["Gave her two Tylenol. Wait, I gave her one Tylenol.", "dose 2 one tablet 2:00 PM"],
     [
       "Gave two Tylenol, wait, gave one Tylenol and metformin",
       "dose 2 one tablet 2:00 PM,dose 0 1 tablet 2:00 PM",
@@ -119,6 +119,7 @@ describe("a blood pressure put right leaves every other vital as said", () => {
     ["BP 130/80. Pulse 72 bpm. Oxygen is 97. Hang on, 138 over 82", ["bp 138/82", "heartRate 72", "spo2 97"]],
     // Past a sentence of anything else, both stay to choose from.
     ["BP 130/80. Gave metformin. Pulse 72. Wait, 138/82", ["bp 130/80", "heartRate 72", "bp 138/82"]],
+    ["BP 130/80 at 8. Pulse 72. Wait, 138/82 at 9", ["bp 130/80", "heartRate 72", "bp 138/82"]],
     ["Pulse 72. Wait, 138 over 82", ["heartRate 72", "bp 138/82"]],
     ["Oxygen 97, wait, 138 over 82", ["spo2 97", "bp 138/82"]],
   ])("%s", (line, said) => {
@@ -148,6 +149,14 @@ describe("a medicine with its own status after a pause costs no dose said before
     ["Gave Tylenol at 8, wait, at 9 gave Tylenol", ["2 given 8:00 AM", "2 given 9:00 AM"]],
     ["Gave two Tylenol, wait, gave one more Tylenol", ["2 given 2:00 PM", "2 given 2:00 PM"]],
     ["Gave Tylenol, wait, gave Tylenol, another one", ["2 given 2:00 PM", "2 given 2:00 PM"]],
+    // Told apart by a meal, or by what happened between.
+    ...[
+      "Gave Tylenol with breakfast. Wait, gave Tylenol with dinner",
+      "Gave two Tylenol after lunch. Wait, gave one Tylenol after dinner",
+      "At lunch gave two Tylenol, wait, gave one Tylenol",
+      "Gave two Tylenol, wait, gave one Tylenol before bed",
+      "Gave Tylenol, she threw it up, wait, gave Tylenol",
+    ].map((line): [string, string[]] => [line, ["2 given 2:00 PM", "2 given 2:00 PM"]]),
     ["Gave two Tylenol, wait, one Tylenol refused", ["2 given 2:00 PM", "2 refused 2:00 PM"]],
     // How it went said past a comma.
     [
