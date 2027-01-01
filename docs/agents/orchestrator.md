@@ -1,5 +1,5 @@
 - **Waiting on another PRD:** ask its orchestrator (ListAgents, SendMessage) to message you when it lands in `dev`; watch `pnpm log dev` or `risa backlog list` in the background; then `risa sync --force`. **Unsure, or a choice past your topic:** ask the backlog session (SendMessage).
-- **Run-through sessions never ask in the terminal:** `risa ask` (a question, or a report at each landing). A fresh [skeptic](machinery.md#the-skeptic) reads each question first. A recommended one takes `--defaults` (the tool takes it after 30 minutes) or `--waits` (never list (`risa backlog prefs show`, _Planning and slices_)). Then a PushNotification with its line and `risa ask --wait <id>` in the background; carry on. **Only a question's line is pushed.**
+- **Run-through sessions never ask in the terminal:** `risa ask` (a question, or a report at each landing). A fresh [skeptic](machinery.md#the-skeptic) reads each question first. A recommended one takes `--defaults` (the tool takes it after 30 minutes) or `--waits` (never list (`risa backlog prefs show`, _Planning and slices_)). Then `risa ask --wait <id>` in the background; carry on. **No session sends a push** (a hook refuses it): risa-console rings the phone.
 
 ## Branches and protection
 
