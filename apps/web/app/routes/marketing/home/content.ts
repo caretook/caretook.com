@@ -114,7 +114,9 @@ export const homeContent = {
       {
         id: "jot",
         label: "Jot",
-        body: ["Say it like you'd text it. Jot files each part where it belongs, once you've checked it."],
+        body: [
+          "Type it, snap a photo, or add a PDF. Jot sorts out the medications, readings, and lab results, and you check it all before it’s saved.",
+        ],
         image: {
           name: "quick-entry",
           alt: "Jot with one typed line, read as two entries to save: a note about walking to the mailbox with the walker and a blood pressure reading of 128/76.",
