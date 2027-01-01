@@ -309,7 +309,7 @@ It takes no other address, and never prints the password.
 
 ## The screenshots
 
-Five, from the real app in an iPhone 17 Pro Max simulator, 1320 x 2868, light, with the fictional sample group: the Timeline, today's medications, the planner, todos, and Jot with a typed line. An open event isn't one, since it opens as a form to edit: the planner shows events instead. The care booklet isn't one: it was chosen before the app could print it. Apple takes that size for every iPhone. The command and what it needs are in the head of `scripts/browser-checks/app-store-screenshots.mjs`:
+Five, from the real app in an iPhone 17 Pro Max simulator, 1320 x 2868, light, with the fictional sample group: the Timeline, today's medications, the planner, todos, and Jot with a typed line. An open event isn't one, since it opens as a form to edit: the planner shows events instead. The care booklet isn't one: it was chosen before the app could print it. Apple takes that size for every iPhone. The timeline is in card view, which says that a note has a photo, and shows who added each entry. The planner shows its events alone, the todos out of sight. A simulator has no camera, so the script says there is one, and Jot shows Scan as a real iPhone does. The files are on the owner's Mac, in `~/.caretook/store-pictures-2026-12-31/iphone/`. Google Play's are the same five (`store-pictures.mjs`). The command and what it needs are in the head of `scripts/browser-checks/app-store-screenshots.mjs`:
 
 ```sh
 node scripts/browser-checks/app-store-screenshots.mjs
