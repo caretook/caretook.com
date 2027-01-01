@@ -48,7 +48,7 @@ export function BarTitle() {
 
   // Before the paint, so a name that doesn't fit never shows.
   useLayoutEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the room is known only once the bar is laid out with a name
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- forgotten once the name has gone, however it went
     if (!named) return setTight(null);
     if (!slot || tight === width) return;
     if (slot.clientWidth < leastRoom()) setTight(width);
