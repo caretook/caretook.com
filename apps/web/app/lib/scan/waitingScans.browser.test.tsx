@@ -15,11 +15,13 @@ import {
   keepScan,
   leaveForForm,
   markAdded,
+  pdfsToKeep,
   readScanAs,
   removeScan,
   rereadWords,
   scansNow,
   startScan,
+  tickPdf,
   useWaitingScans,
 } from "./waitingScans";
 
@@ -149,6 +151,34 @@ it("grows a line by another page: rows of a kind join, and a kind only the later
       { kind: "medications", rows: "many", found: ["examplol"] },
     ],
   });
+});
+
+it("keeps each PDF of a grown line, in the order scanned, and a photo's file only among its files", () => {
+  const pdf = (name: string) => new File([name], `${name}.pdf`, { type: "application/pdf" });
+  const page = (file?: File, photo?: Blob) =>
+    ({
+      text: "Sodium 140",
+      readings: [],
+      still: { text: "", ...(photo && { photo }) },
+      file,
+    }) as unknown as ScanFound<ScanKind>;
+  const [one, two, picked] = [pdf("one"), pdf("two"), new File(["p"], "photo.jpg")];
+  const line = (id: number) => scansNow().find((scan) => scan.id === id)!;
+  const id = startScan("ours", "ana");
+  keepScan(id, page(one));
+  growScan(id, page(two));
+  growScan(id, page(picked, picked));
+  expect(line(id).pdfs).toEqual([one, two]);
+  expect(line(id).files?.map(({ file }) => file)).toEqual([one, two, picked]);
+  // None is kept but by the person's switch, which is for them all.
+  expect(pdfsToKeep(line(id))).toEqual([]);
+  tickPdf(id, true);
+  expect(pdfsToKeep(line(id))).toEqual([one, two]);
+  // The camera's own page first, which has no file: the PDF after it is kept all the same.
+  const camera = startScan("ours", "ana");
+  keepScan(camera, page(undefined, new Blob(["p"])));
+  growScan(camera, page(two));
+  expect(line(camera).pdfs).toEqual([two]);
 });
 
 it("keeps both photos of a grown line, each row saying which it is from, until the line or its person goes", async () => {
