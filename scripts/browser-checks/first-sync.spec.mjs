@@ -20,7 +20,8 @@
 //    second device gets only the first one's cookies, so no localStorage, service
 //    worker or local database, and opens /app as an iPhone: never sign-in, and
 //    synced by the time its timeline shows, with the service worker registered only
-//    after that sync. It guards that order of things only.
+//    after that sync. It guards that order of things only. Synced is the part the
+//    screens need, as the app counts it (`careSynced.ts`), not the files' read text.
 // 7. Two pages of one phone, where only one can sync: the first is asleep (its script paused) and
 //    the second, in front, takes the sync over, and sends this device's changes alone.
 // 8. A stream that went silent while the app was away is replaced on coming back.
@@ -33,6 +34,7 @@
 // Times are from pressing "Sign in", and in 6 from the page starting to load. Each
 // slow run is a new device (a new context: its own PowerSync database and shared worker).
 import { readFileSync } from "node:fs";
+import { CARE_PRIORITY } from "../../apps/web/app/lib/sync/careSynced.ts";
 import {
   DEV_FAMILY,
   PASSWORD,
@@ -68,19 +70,28 @@ const IPHONE_UA =
 // run as an init script, before the body exists.
 const RECORDER = `(() => {
   const t0 = performance.now(); const m = (window.__m = { seenPending: false, seenNoGroup: false, seen404: false });
-  let asking = false, askedAt = -Infinity;
+  const since = () => Math.round(performance.now() - t0);
+  const readSynced = (t) => {
+    const status = window.caretookSync?.powersync.currentStatus;
+    if (m.hasSynced == null && status?.statusForPriority(${CARE_PRIORITY})?.hasSynced) m.hasSynced = t;
+  };
+  // The worker's time is when the app registers it, and the sync is read at that very moment:
+  // a frame's reading may come after both.
+  const workers = navigator.serviceWorker;
+  if (workers) {
+    const register = workers.register.bind(workers);
+    workers.register = async (...args) => {
+      const t = since(); readSynced(t);
+      const registration = await register(...args);
+      m.worker ??= t;
+      return registration;
+    };
+  }
   const tick = () => {
-    const t = m.now = Math.round(performance.now() - t0);
-    if (m.worker == null && !asking && t - askedAt >= 100 && navigator.serviceWorker) {
-      asking = true; askedAt = t;
-      navigator.serviceWorker.getRegistration()
-        .then((r) => { if (r) m.worker = Math.round(performance.now() - t0); })
-        .catch(() => {})
-        .finally(() => { asking = false; });
-    }
+    const t = m.now = since();
     const text = document.body?.innerText ?? "";
     if (window.caretookSync && m.dbOpen == null) m.dbOpen = t;
-    if (window.caretookSync?.powersync.currentStatus.hasSynced && m.hasSynced == null) m.hasSynced = t;
+    readSynced(t);
     if (location.pathname !== "/sign-in" && m.leftSignIn == null) m.leftSignIn = t;
     if (document.querySelector("[data-first-sync-pending]")) { m.seenPending = true; m.pending ??= t; }
     if (text.includes("not in a care group")) m.seenNoGroup = true;
