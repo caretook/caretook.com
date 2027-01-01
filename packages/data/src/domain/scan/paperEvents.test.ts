@@ -854,6 +854,19 @@ describe("a visit under its own heading is never lost, and no day is made up", (
     expect(visits[0]).not.toHaveProperty("doubt");
   });
 
+  it.each([
+    "Nurse visit - Home",
+    "Lab results review - Example Clinic",
+    "Medical records visit - Example Clinic",
+  ])("%s may be a page's head: it asks", (words) =>
+    expect(under(`01/05/2027, 10:30 AM ${words}`)).toMatchObject([{ doubt: "unsure" }]),
+  );
+  it("takes no clinic's name for a page's", () => {
+    const visits = under("01/05/2027, 10:30 AM Cardiology - Charter Oak Clinic");
+    expect(visits).toMatchObject([{ when: "2027-01-05T10:30" }]);
+    expect(visits[0]).not.toHaveProperty("doubt");
+  });
+
   it("asks about a page's head that doesn't say what it is", () => {
     expect(under("01/05/2027, 10:30 AM Evergreen - Overview")).toMatchObject([{ doubt: "unsure" }]);
     expect(under("01/05/2027, 10:30 AM Evergreen Portal - Overview")).toEqual([]);
@@ -868,10 +881,18 @@ describe("a visit under its own heading is never lost, and no day is made up", (
     "Wound care in 1 week",
     "Pediatrics in 2 weeks",
     "Call your dentist in 2 weeks",
+    "Call your surgeon in 2 weeks",
+    "Pain management in 4 weeks",
+    "Complete blood count in 2 weeks",
+    "Exercise stress test in 2 weeks",
+    "Dressing change in 3 days",
+    "Cardiology in 2 wks",
+    "Primary care in October",
+    "Podiatry in ten days",
   ])("%s is one with no day", (line) => {
     const visits = under(line);
     expect(visits).toHaveLength(1);
-    expect(visits[0]).toMatchObject({ part: "visit", soon: line.slice(line.indexOf("in ")) });
+    expect(visits[0]).toMatchObject({ part: "visit", soon: line.slice(line.lastIndexOf(" in ") + 1) });
     expect(visits[0]).not.toHaveProperty("when");
   });
 
@@ -882,12 +903,28 @@ describe("a visit under its own heading is never lost, and no day is made up", (
     "Swelling should go away in 3 days",
     "Results will be ready in 3 days",
     "Call us in 2 days with your readings",
+    "Pain for 2 weeks",
+    "No lifting for 6 weeks",
+    "Complete the form in 2 days",
+    "Stent placed 2 years ago",
+    "Cancel at least 24 hours before",
+    "Please arrive 10-15 minutes early",
   ])("%s is none", (line) => expect(under(line)).toEqual([]));
 
   it.each([
     ["See Cardiology in 1-2 weeks", "Cardiology", "in 1-2 weeks"],
     ["Follow up with Dr. Ada Sample in 3-4 weeks.", "Dr. Ada Sample", "in 3-4 weeks"],
     ["Cardiology in 7–10 days", "Cardiology", "in 7–10 days"],
+    ["See Cardiology in 6-8 wks", "Cardiology", "in 6-8 wks"],
+    ["Primary care 1 week", "Primary care", "1 week"],
+    ["Primary care, 1-2 weeks", "Primary care", "1-2 weeks"],
+    ["Orthopedics: 2 weeks", "Orthopedics", "2 weeks"],
+    ["Surgeon - 2 weeks", "Surgeon", "2 weeks"],
+    ["Primary care next week", "Primary care", "next week"],
+    ["Primary care within 7 days of discharge", "Primary care", "within 7 days of discharge"],
+    ["Wound clinic (2 weeks)", "Wound clinic", "2 weeks"],
+    ["Plan to see Cardiology in 2 weeks", "Cardiology", "in 2 weeks"],
+    ["Remove stitches in 10 days", "Remove stitches", "in 10 days"],
   ])("%s has no day", (line, name, soon) => {
     const visits = under(line);
     expect(visits).toMatchObject([{ name, soon }]);

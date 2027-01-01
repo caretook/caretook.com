@@ -587,12 +587,12 @@ function told(part: PaperPart, lists: PaperLists): Found[] {
         .flatMap((said) => (said.length >= 4 ? (lists.matchName(said) ?? []) : []))[0];
       if (name) names.add(name);
     });
-    const at = mentionsIn(source, lists)[0]?.from ?? source.length;
-    if (isNobodys(governing(source.slice(0, at), source))) return [];
+    const to = mentionsIn(source, lists)[0]?.to ?? source.length;
+    if (isNobodys(source, to)) return [];
     // A sentence that names two medicines says nobody knows what of which.
     if (names.size !== 1) return [];
     const [name] = [...names];
-    const said = saidBy(source);
+    const said = saidOf(source, to);
     const fromTo = FROM_TO.exec(source);
     const strength = fromTo?.[2] ?? strengthIn(source);
     return [
@@ -1188,7 +1188,10 @@ const STOPPED_AFTER =
   /^(?:[^.]{0,60}\s)?(?:(?:was|were|is|are|has been|have been|should be|fue|fueron|ha sido|queda|esta)\s+(?:now\s+|also\s+|being\s+)?(?:stopped|discontinued|held|paused|on hold|put on hold|suspendid[oa]s?|descontinuad[oa]s?)|on hold)\b/;
 /** Medicines spoken of in general, as an example of their kind: nobody's own. */
 const IN_GENERAL =
-  /\b(?:(?:some|many|most|other) (?:people|patients|adults)|(?:algunas|muchas) personas|such as|like|includ\w+|for example|sometimes|can (?:cause|raise|make|lower)|may (?:cause|raise|make|lower|help)|tales como|por ejemplo|incluy\w+|a veces|pued\w+ (?:causar|subir|bajar|ayudar))\b/;
+  /\b(?:(?:some|many|most|other) (?:people|patients|adults)|(?:algunas|muchas) personas|such as|like|includ\w+|for example|sometimes|tales como|por ejemplo|incluy\w+|a veces)\b/;
+/** What a medicine may do to anybody: of no one's own, unless the sentence says what to do with it. */
+const MAY_DO =
+  /\b(?:can (?:cause|raise|make|lower|increase|decrease)|may (?:cause|raise|make|lower|help|increase|decrease)|pued\w+ (?:causar|subir|bajar|ayudar))\b/;
 /** What may be taken one day: "Consider metformin if the A1c stays high". */
 const MAY_COME =
   /\b(?:consider(?:ing|ar)?|(?:may|might|could|can) (?:start|try|add|need|begin)|(?:was|were) discussed|(?<!as )(?<!as we )(?<!as you )discussed (?!with\b)[a-z]+|podria\w* (?:empezar|probar|necesitar))\b/;
@@ -1197,15 +1200,37 @@ const THEIRS =
   /\b(?:mother|father|mom|dad|brother|sister|son|daughter|aunt|uncle|grand(?:mother|father)|husband|wife|spouse|cousin|madre|padre|herman[oa]|hij[oa]|ti[oa]|abuel[oa]|espos[oa]) (?:also |too |tambien )?(?:takes?|took|is (?:on|taking)|was (?:on|taking)|uses?|has|had|toma|tomaba|usa)\b/;
 /** A line of what somebody reacts to. */
 const ALLERGY = /\b(?:allerg\w*|reacted to|alergi\w*|hives|anaphyl\w*)\b/;
-/** Whether what it says is of nobody's own medicine: anybody's, a relative's, or one they can't take. */
-const isNobodys = (folded: string) =>
-  [MAY_COME, IN_GENERAL, THEIRS, ALLERGY].some((words) => words.test(folded));
+/** A reason or a remark behind a medicine, which says nothing of whose it is: "for seasonal allergies", ", as discussed". */
+const REMARK =
+  /(?:[,;(–—]\s*(?:it|this|that|they|as|which|can|may|discussed|esto|lo que)(?!\p{L})|(?<!\p{L})(?:because|porque|ya que|(?:for|para)\s+(?:\p{L}+\s+){0,3}(?:allerg|alergi)\p{L}*)).*$/isu;
+/** What a medicine does to somebody, in words that are orders too: "it can raise your potassium". */
+const MAY_RAISE =
+  /(?<!\p{L})(?:can|may|could|might|pued\p{L}+)\s+(?:raise|lower|increase|decrease|reduce|change|subir|bajar|aumentar|cambiar)(?!\p{L})/giu;
+/** What a sentence says to do with the medicine whose name ends at `to`, and not what that may do. */
+const saidOf = (sentence: string, to: number) =>
+  saidBy(sentence.slice(0, to) + sentence.slice(to).replace(MAY_RAISE, " "));
+/** How far behind its name a medicine's order is looked for. */
+const ORDER_WITHIN = 200;
 /**
- * The words that say whose a medicine is: all of them, but where an order leads to its name only those up to it. What
- * follows an order is its reason or a remark ("Stop naproxen because it can raise your blood pressure").
+ * Whether a sentence speaks of nobody's own medicine: anybody's, a relative's, or one they can't take. `to`: where the
+ * medicine's name ends in it. Where the sentence says what to do with it ("Stop naproxen …", "Your lisinopril was
+ * stopped …", "New: loratadine …"), only the words up to both tell whose it is: what follows is the reason or a remark.
  */
-const governing = (ahead: string, whole: string) =>
-  foldHead(saidBy(ahead) && !/[.;:,]\s*$/.test(ahead) ? ahead : whole);
+function isNobodys(sentence: string, to: number): boolean {
+  const ends = [
+    to,
+    ...[...sentence.slice(to, to + ORDER_WITHIN).matchAll(/(?<=\S)(?=\s|$)/gu)].map((one) => to + one.index),
+  ];
+  const until = ends.find((end) => !!saidOf(sentence.slice(0, end), to));
+  const tells = foldHead(until === undefined ? sentence.replace(REMARK, "") : sentence.slice(0, until));
+  // "Do not take levofloxacin, you had hives" is an allergy, and no change.
+  if (ADVICE.test(tells) && ALLERGY.test(foldHead(sentence))) return true;
+  // "Avoid ibuprofen, it can raise your blood pressure" is told to everybody.
+  if (until === undefined && ADVICE.test(tells) && MAY_DO.test(foldHead(sentence))) return true;
+  return [MAY_COME, IN_GENERAL, THEIRS, ALLERGY, ...(until === undefined ? [MAY_DO] : [])].some((words) =>
+    words.test(tells),
+  );
+}
 /** Food, by what one serving of it holds. */
 const FOOD = /\b(?:per serving|servings?|porcion(?:es)?)\b/;
 /** A course that is over: "Completed amoxicillin 500 mg for 10 days". */
@@ -1213,7 +1238,9 @@ const COURSE_OVER = /^(?:\W*\b)?(?:completed|finished|completo|termino)\b/;
 /** Whether a printed line names a medicine nobody here takes: one to consider, a relative's, a course over, a food. */
 export const isNobodysLine = (source: string) => {
   const folded = foldHead(source);
-  return [MAY_COME, THEIRS, FOOD, COURSE_OVER].some((words) => words.test(folded));
+  // Behind a medicine and its dose, what may come or was discussed is a remark on it.
+  const first = opensOne(source) ? foldHead(source.split(/(?<=\p{L})[,.;(]|\s[–—-]\s/u)[0]!) : folded;
+  return MAY_COME.test(first) || [THEIRS, FOOD, COURSE_OVER].some((words) => words.test(folded));
 };
 /** A sentence of something given that day, which is none of the line's own medicine's. */
 const GIVEN_THEN = /\b(?:injection|shot|vaccine|vacuna|inyeccion)\b.*\b(?:today|given|hoy)\b/;
@@ -1287,7 +1314,7 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists): Found[] {
         )
           return;
         // "Do not take ibuprofen": advice, unless it is a medicine the paper lists.
-        if (isNobodys(governing(ahead, source.slice(0, until)))) return;
+        if (isNobodys(source.slice(0, until), mention.to)) return;
         const advice = (said === "stop" && !ended && (mentions.length > 1 || ADVICE.test(lead))) || undefined;
         const conditional = said === "stop" && CONDITION.test(foldHead(`${ahead} ${after}`));
         const fromTo = FROM_TO.exec(after);
@@ -1383,7 +1410,8 @@ function leftOver(parts: readonly PaperPart[], lists: PaperLists): Found[] {
           const folded = foldHead(row.source);
           if (GIVING.test(folded)) return [];
           // A line that is the medicine and its dose is a list's, whatever it goes on to say ("… (was 5 mg)").
-          if (!opensOne(row.source) && (HISTORY.test(folded) || IN_GENERAL.test(folded))) return [];
+          if (!opensOne(row.source) && [HISTORY, IN_GENERAL, MAY_DO].some((words) => words.test(folded)))
+            return [];
           if (isNobodysLine(row.source)) return [];
           const stopped = row.doubt === "stopped" || saysStop(row.source);
           const { byField: _, ...plain } = row;

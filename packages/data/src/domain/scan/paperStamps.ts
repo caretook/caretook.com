@@ -21,14 +21,20 @@ const HEAD_LIKE = new RegExp(
   "iu",
 );
 
-/** Words of a website or a print, which no visit's line has. */
-const OF_A_PAGE =
-  /(?<!\p{L})(?:portal|my ?chart|chart|home ?page|home$|print(?:ed|out)?|records?|documents?|summary|results|messages?|www\.|https?:)|\.(?:com|org|net|gov)(?!\p{L})|\d+\/\d+$/iu;
+/** Words of a website or a print alone. */
+const SURELY_A_PAGE =
+  /(?<!\p{L})(?:portal|my ?chart|home ?page|print(?:ed|out)?|(?:after[- ])?visit summary)(?!\p{L})|www\.|https?:|\.(?:com|org|net|gov)(?!\p{L})|\d+\/\d+$/iu;
+/** Words of a page that a visit's line may have too: "Lab results review", "Nurse visit - Home". */
+const OF_A_PAGE = /(?<!\p{L})(?:chart|home$|records?|documents?|summary|results|messages?)(?!\p{L})/iu;
+const OF_A_VISIT =
+  /(?<!\p{L})(?:visits?|appointments?|follow[- ]?up|review|check(?:[- ]?up)?|exam|therapy|clinic|hospital|cent(?:er|re)|\p{L}+olog(?:y|ist)|cita|consulta|cl[ií]nica)(?!\p{L})/iu;
 /** Somebody to see: by a title, or a clinician's letters. */
 const SOMEBODY = /(?<!\p{L})(?:Dra?\.?\s+\p{Lu}|(?:MD|DO|NP|PA|DDS|DPM|PT|RN)(?!\p{L}))/u;
 /** Whether a line may be a page's head, though nothing in it says so for sure. */
 export const isHeadLike = (line: string) => HEAD_LIKE.test(line.trim()) && !SOMEBODY.test(line);
-const isPageHead = (line: string) => isHeadLike(line) && OF_A_PAGE.test(line);
+export const isOfAPage = (line: string) => OF_A_PAGE.test(line.trim());
+const isPageHead = (line: string) =>
+  isHeadLike(line) && (SURELY_A_PAGE.test(line.trim()) || (isOfAPage(line) && !OF_A_VISIT.test(line)));
 
 /** Whether a line's day is a stamp of the paper's own. */
 export const isStamp = (line: string) =>
@@ -49,24 +55,36 @@ export function providerCell(line: string): string | undefined {
 
 /** The provider by a title, or the surname first and then the name and its letters: nothing of it is a condition's. */
 const TITLED = new RegExp(
-  String.raw`\s+(?:Dra?\.?\s+(${NAME})(?:\s+${NAME})*(?:,?\s+[\p{Lu}][\p{L}.-]{1,7})?|${NAME},\s+(${NAME})\s+([\p{Lu}][\p{L}.-]{1,7}))$`,
+  String.raw`\s+(?:Dra?\.?\s+(${NAME})(?:\s+(?:${NAME}|\p{Lu}\.))*(?:,?\s+[\p{Lu}][\p{L}.-]{1,7})?|${NAME},\s+(${NAME})\s+([\p{Lu}][\p{L}.-]{1,7}))$`,
   "u",
 );
+/** The name in its usual order, or the surname alone, with or without a comma: "Lena B. Okafor MD". */
+const NAMED = new RegExp(String.raw`\s+(${NAME}),?\s+([\p{Lu}][\p{L}.-]{1,7})$`, "u");
+/** The last word of an illness's name, and nobody's surname. */
+const ILLNESS =
+  /(?:itis|osis|[ae]mia|pathy|algia|ension|tion|sion|plegia|trophy|rrhea|phagia|pnea|uria|ism|oma|sclerosis)$|^(?:diseases?|disorders?|syndrome|failure|injur(?:y|ies)|pain|fractures?|diabetes|cancer|gout|asthma|deficiency|allerg(?:y|ies)|stroke|an?gina|epilepsy|dementia|insomnia|obesity|reflux|edema|ulcers?|palsy|attack|insufficiency|pneumonia|anxiety|hernia|migraines?|psoriasis|eczema|seizures?|fever|cough|dyslipidemia|enfermedad|asma|gota|dolor|c[aá]ncer)$/iu;
 
 /**
  * A line without the provider printed after it, and that provider's first name where it is printed. `unsure`: letters
- * stand at its end, but whose the words before them are can't be told ("Hypertension Lena Okafor, MD", "Peripheral
- * Artery Disease, PA"): it is left whole.
+ * stand at its end, but whose the words before them are can't be told ("Peripheral Artery Disease, PA"): it is left
+ * whole.
  */
 export function withoutSigner(line: string): { text: string; first?: string; unsure?: true } {
   const titled = TITLED.exec(line);
   if (titled && (!titled[3] || isCredential(titled[3])))
     return { text: line.slice(0, titled.index).trim(), first: (titled[1] ?? titled[2])! };
-  const found = SIGNER.exec(line);
-  if (!found || !isCredential(found[2]!)) return { text: line };
-  const text = line.slice(0, found.index).trim();
-  const words = text.split(/\s+/);
-  const isSure =
-    !!found[3] || !/^\p{Lu}/u.test(words.at(-1)!) || (words.length === 1 && found[2]!.length > 2);
-  return isSure ? { text, ...(found[3] && { first: found[3] }) } : { text: line, unsure: true };
+  const cell = SIGNER.exec(line);
+  if (cell?.[3] && isCredential(cell[2]!)) return { text: line.slice(0, cell.index).trim(), first: cell[3] };
+  const named = NAMED.exec(line);
+  if (!named || !isCredential(named[2]!)) return { text: line };
+  const words = line.slice(0, named.index).trim().split(/\s+/);
+  /** Whether a condition may end here: at an illness, or at a word no name has. */
+  const ends = (word = "") => !!word && (ILLNESS.test(word) || !/^\p{Lu}[\p{L}.'’-]*$/u.test(word));
+  if (!ILLNESS.test(named[1]!)) {
+    if (ends(words.at(-1))) return { text: words.join(" ") };
+    const names = /^\p{Lu}\.$/u.test(words.at(-1)!) ? 2 : 1;
+    if (ends(words.at(-1 - names)))
+      return { text: words.slice(0, -names).join(" "), first: words.at(-names)! };
+  }
+  return { text: line, unsure: true };
 }

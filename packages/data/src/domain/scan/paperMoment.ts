@@ -261,10 +261,15 @@ export function clockTimes(words: string, how: Omit<Reading, "bare"> = {}): numb
   return moments.filter(({ time }) => time).length + [...rest.matchAll(MAY_BE_TIME)].length;
 }
 
+/** What a length of time is counted in, as printed: "weeks", "wks". */
+export const SPAN_UNITS =
+  "(?:hours?|hrs?|days?|weeks?|wks?|months?|years?|yrs?|horas?|d[ií]as?|semanas?|mes(?:es)?|años?)";
 /** "in 1-2 weeks" is how long, and no January 2; its dash is hidden while days are looked for. */
 const DASH = "\u0002";
-const SPAN_OF_TWO =
-  /(?<![\d/.-])(\d{1,3})[-–](\d{1,3})(?=\s*(?:hours?|hrs?|days?|weeks?|wks?|months?|years?|horas?|d[ií]as?|semanas?|mes(?:es)?|años?)(?!\p{L}))/giu;
+const SPAN_OF_TWO = new RegExp(
+  String.raw`(?<![\d/.-])(\d{1,3})[-–](\d{1,3})(?=\s*(?:${SPAN_UNITS}|min(?:ute|uto)?s?)(?!\p{L}))`,
+  "giu",
+);
 
 /**
  * … and the words without what those moments were read from: a number still in them is one nobody read. `days`: each

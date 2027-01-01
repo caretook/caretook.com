@@ -103,7 +103,12 @@ describe("somebody else's medicine", () => {
     ["Stop naproxen because it can raise your blood pressure.", "Naproxen", "stop"],
     ["Stop lisinopril, it can raise your potassium.", "Lisinopril", "stop"],
     ["Increase metformin to 1,000 mg twice a day, as discussed.", "Metformin", "change"],
-  ])("is none of it where an order leads to the name: %s", (line, name, said) => {
+    ["Your lisinopril was stopped because it can raise your potassium.", "Lisinopril", "stop"],
+    ["Lisinopril was stopped, it can raise your potassium.", "Lisinopril", "stop"],
+    ["Lisinopril: stop, it can raise your potassium.", "Lisinopril", "stop"],
+    ["Lisinopril can raise your potassium, so it was stopped.", "Lisinopril", "stop"],
+    ["New: metformin 500 mg daily for seasonal allergies", "Metformin", "new"],
+  ])("is none of it where the paper says what to do with it: %s", (line, name, said) => {
     expect(changes(line)).toMatchObject([{ name, said }]);
   });
 
@@ -112,7 +117,14 @@ describe("somebody else's medicine", () => {
       { name: "Lisinopril" },
     ]);
     expect(changes("We discussed metformin 500 mg.")).toEqual([]);
-    expect(changes("Warfarin was discussed.")).toEqual([]);
+    for (const line of [
+      "Warfarin was discussed.",
+      "Naproxen can raise your blood pressure.",
+      "Do not take levofloxacin, you had hives.",
+      "We discussed stopping metformin.",
+      "Avoid ibuprofen, it can raise your blood pressure.",
+    ])
+      expect(changes(line), line).toEqual([]);
   });
 
   it("gives its form and its way to no other", () => {

@@ -7,11 +7,11 @@ import { STRENGTH_UNITS } from "../medications/medicationWords";
 import { foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
 import { isAbout, isKnownHeading } from "./paperParts";
-import { isHeadLike, isStamp } from "./paperStamps";
+import { isHeadLike, isOfAPage, isStamp } from "./paperStamps";
 import { byBox } from "./paperTables";
 import { momentsAndRest, momentText, paperMoments, stayEnds } from "./paperMoment";
 import { plannedVisits } from "./paperPlanned";
-import { booksItsOwn, MONTH_NAMES, NOT_YET, plainName, SPAN, undatedVisit } from "./paperUndated";
+import { booksItsOwn, MONTH_NAMES, NOT_YET, plainName, SPAN, undatedVisit, soonIn } from "./paperUndated";
 
 // What a paper says of where somebody was and what comes next: the stay it is about, and the visits, with the day it
 // prints for each. Only what is printed is read: a visit "in 1 to 2 weeks" has those words and no day.
@@ -314,9 +314,10 @@ const visitsIn = (
   }));
 };
 
-/** A line printed as a page's head is, with nothing that says it is a visit: it asks. */
+/** A line printed as a page's head is, that may be one: nothing in it says it is a visit, or a word is a page's too. */
 const isUnclearHead = (sentence: string) =>
-  isHeadLike(sentence) && ![TO_KEEP, GOES_TO, PLACE].some((words) => words.test(sentence));
+  isHeadLike(sentence) &&
+  (isOfAPage(sentence) || ![TO_KEEP, GOES_TO, PLACE].some((words) => words.test(sentence)));
 /** What a sentence speaks of when its day is somebody's to keep: a visit, a test, a person to see. */
 const TO_KEEP =
   /\b(?:appointments?|visits?|check[- ]?ups?|re-?checks?|checks?|exams?|evaluations?|assessments?|tests?|blood (?:work|draw)|labs?|scans?|ultrasound|x-?rays?|mri|ct|ekg|ecg|echocardiogram|mammogram|colonoscopy|biopsy|mapping|(?:yearly|annual) physical|sessions?|fitting|surgery|operation|procedure|therapy|shots?|vaccines?|vacunas?|booked|scheduled|^see|see (?:you|him|her|them)|(?:eye|heart|family|own) doctor|dentist|citas?|consultas?|controles|control|ex[aá]men(?:es)?|an[aá]lisis|pruebas?|cirug[ií]a|ecograf[ií]a|radiograf[ií]a)(?!\p{L})|(?<!\p{L})(?:Dra?)\.\s/iu;
@@ -363,20 +364,40 @@ const GOES_TO =
 /** What somebody has or had, told as a story: nothing to come. */
 const STORY =
   /^(?:(?:the|this) )?(?:patient|pt|resident|paciente)(?!\p{L})|^(?:he|she) (?:is|has|reports|presents)\b|^(?:reports?|presents?|presenting|denies|complains?|states|endorses|pmhx?|hpi|history)(?!\p{L})/iu;
-/** Something else that comes in so long, or is done till then: no visit, even under a heading of visits. */
-const OTHER_THING =
-  /^(?:(?:please|you (?:may|can|should|will)|also)\s+)?(?:walk|drink|eat|change|remove|wash|shower|bathe|wear|keep|rest|avoid|ice|elevate|weigh|measure|write|bring|pick up|refill|fill|finish|complete|send|log|record|use|apply|limit|drive|lift|exercise|increase|decrease|resume|results?|bandages?|dressings?|pain|swelling|bruising|healing|recovery|camine|beba|coma|cambie|lave|evite|use|descanse|resultados?)(?!\p{L})|(?<!\p{L})(?:should|may|can|will|puede|debe) (?:get better|improve|go away|fall off|heal|feel|be (?:ready|back|able|better)|return to|last|take|mejorar|sanar)(?!\p{L})/iu;
+/** An order to do something else, or how somebody is to feel: no visit, even under a heading of visits. */
+const OTHER_THING = new RegExp(
+  [
+    String.raw`^(?:(?:please|you (?:may|can|should|will)|also)\s+)?(?:walk|drink|eat|change(?! of)|remove(?=.*(?:bandage|dressing|tape|patch))|wash|shower|bathe|wear|keep|avoid|elevate|weigh|measure|write|bring|pick up|refill|fill|finish|send|use|apply|limit|drive|lift|increase|decrease|resume|cancel|arrive|plan|allow|camine|beba|coma|cambie|lave|evite|use|descanse|llegue|cancele)(?!\p{L})`,
+    // Words that open a visit's name too: "Complete blood count", "Exercise stress test", "Pain management".
+    String.raw`^(?:please\s+)?complete\s+(?:the|your|this|all|any|an?)(?!\p{L})`,
+    String.raw`^(?:please\s+)?(?:rest|ice|log|record|exercise)(?!\s+(?:\p{L}+\s+){0,2}(?:tests?|testing|clinic|ecg|ekg|review))(?!\p{L})`,
+    String.raw`^(?:pain|swelling|bruising|healing|recovery)(?!\s+(?:management|clinic|medicine|specialist|doctor|center|service|team|consult\p{L}*|check|visit))(?!\p{L})`,
+    String.raw`^(?:bandages?|dressings?)(?!\s+(?:change|removal|check))(?!\p{L})`,
+    String.raw`^(?:(?:your|test|lab)\s+)*(?:results?|resultados?)(?!\s+(?:review|visit))(?!\p{L})`,
+    String.raw`^(?:no|nothing|not|open|office hours|hours|off work|light duty|nada)(?!\p{L})`,
+    String.raw`(?<!\p{L})(?:should|may|can|will|puede|debe) (?:get better|improve|go away|fall off|heal|feel|be (?:ready|back|able|better)|return to|last|take|mejorar|sanar)(?!\p{L})`,
+  ].join("|"),
+  "iu",
+);
+/** So long ago, for so long, so often or so long ahead: a length of time that isn't when something comes. */
+const NOT_WHEN = new RegExp(
+  String.raw`(?<!\p{L})(?:for|during|over|past|last|durante|hace)\s+(?:(?:the|about|at least)\s+)*${SPAN.source}|${SPAN.source}\s+(?:ago|old|notice|early|ahead|in advance|before|prior|an?|antes)(?!\p{L})`,
+  "giu",
+);
 /** Back to what they did before, and to no office. */
 const BACK_TO = /^(?:return|go back) to (?:work|school|normal|sports?|driving|exercise|daily)(?!\p{L})/iu;
-/** A call to an office that is a visit's: not one with news, or for it. */
-const CALL_FOR_NEWS = /(?<!\p{L})(?:results?|readings?|numbers|questions?|with|resultados?)(?!\p{L})/iu;
+/** A call with news, or for it, or to nobody they would see: no visit. */
+const CALL_FOR_NEWS =
+  /(?<!\p{L})(?:results?|readings?|numbers|questions?|with|resultados?)(?!\p{L})|^(?:please )?(?:call|llame)(?: al?)?\s+(?:us|me|our|(?:the |your )?(?:office|clinic|pharmacy|insurance)|nos)(?!\p{L})/iu;
 /** Under a heading of visits, whatever comes in so long is one, but for what is plainly another thing to do. */
-const isListedVisit = (sentence: string) =>
-  [COMES_IN, COMES_IN_MONTH].some((words) => words.test(sentence)) &&
-  !STORY.test(sentence) &&
-  !BACK_TO.test(sentence) &&
-  !OTHER_THING.test(sentence) &&
-  !(CALLS.test(sentence) && (!TO_KEEP.test(sentence) || CALL_FOR_NEWS.test(sentence)));
+const isListedVisit = (printed: string) => {
+  const sentence = printed.replace(BULLET, "");
+  return (
+    !!soonIn(sentence.replace(NOT_WHEN, " ")) &&
+    ![STORY, BACK_TO, OTHER_THING].some((words) => words.test(sentence)) &&
+    !(CALLS.test(sentence) && CALL_FOR_NEWS.test(sentence))
+  );
+};
 /** Whether a sentence of something to book or to come speaks of a visit, and not of another thing to do. */
 const isVisit = (sentence: string) =>
   !STORY.test(sentence) &&
@@ -699,7 +720,8 @@ function nextRows(
           sentence.length <= LONGEST &&
           (part.loose
             ? isToCome(sentence)
-            : [SPAN, TO_BOOK, CALLS, CALL_TO_BOOK].some((words) => words.test(sentence))) &&
+            : isListedVisit(sentence) ||
+              [SPAN, TO_BOOK, CALLS, CALL_TO_BOOK].some((words) => words.test(sentence))) &&
           (isVisit(sentence) || (!part.loose && isListedVisit(sentence)))
         ) {
           if (box === null) empty = emptyUnder(empty, over);

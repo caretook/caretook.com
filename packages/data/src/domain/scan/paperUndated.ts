@@ -1,13 +1,16 @@
 import type { Reading } from "./target";
 import type { PaperFindField } from "./paperEvents";
 
+import { SPAN_UNITS } from "./paperMoment";
+
 // A visit a paper says is to come with no day for it ("See Cardiology in 1 to 2 weeks"): what it is, and the paper's
 // own words for when. No day is made up.
 
-const NUMBER = "(?:\\d{1,3}|an?|one|two|three|four|five|six|una?|dos|tres|cuatro|cinco|seis|few|unas?|unos)";
+const NUMBER =
+  "(?:\\d{1,3}|(?:a )?couple(?: of)?|an?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|una?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|doce|few|unas?|unos)";
 /** A length of time that says by when: "in 1 to 2 weeks", "within 48 hours", "una semana antes". */
 export const SPAN = new RegExp(
-  `(?<!\\p{L})${NUMBER}(?:\\s*(?:-|–|to|or|a|o)\\s*${NUMBER})?\\s+(?:hours?|days?|weeks?|months?|years?|horas?|d[ií]as?|semanas?|mes(?:es)?|años?)(?!\\p{L})`,
+  `(?<!\\p{L})${NUMBER}(?:\\s*(?:-|–|to|or|a|o)\\s*${NUMBER})?(?:\\s+|(?<=\\d))${SPAN_UNITS}(?!\\p{L})`,
   "iu",
 );
 export const MONTH_NAMES =
@@ -16,7 +19,7 @@ export const MONTH_NAMES =
 /** The words that say when, with what they count from and the last day they give. */
 const SOON = new RegExp(
   [
-    String.raw`(?:(?<!\p{L})(?:in|within|for|every|en|dentro de|por|cada)\s+)?(?:(?:the next|los pr[oó]ximos|las pr[oó]ximas)\s+)?(?:(?:about|around|unos|unas|aproximadamente)\s+)?${SPAN.source}(?:\s+(?:after|before|from|antes|despu[eé]s)(?!\p{L})[^,.;]*)?`,
+    String.raw`(?:(?<!\p{L})(?:in|within|for|every|en|dentro de|por|cada)\s+)?(?:(?:the next|los pr[oó]ximos|las pr[oó]ximas)\s+)?(?:(?:about|around|unos|unas|aproximadamente)\s+)?${SPAN.source}(?:\s+(?:after|before|from|of|antes|despu[eé]s)(?!\p{L})[^,.;]*)?`,
     String.raw`(?<!\p{L})(?:in|en)\s+(?:${MONTH_NAMES})(?!\p{L})`,
     String.raw`(?<!\p{L})(?:next (?:week|month|year)|la pr[oó]xima semana|el pr[oó]ximo mes)(?!\p{L})`,
   ].join("|"),
@@ -24,7 +27,7 @@ const SOON = new RegExp(
 );
 /** How often, and not when: "2 times a week". */
 const HOW_OFTEN = /(?:times|veces|once|twice|vez)\s*$/iu;
-const soonIn = (text: string) =>
+export const soonIn = (text: string) =>
   [...text.matchAll(new RegExp(SOON, "giu"))].find(({ index }) => !HOW_OFTEN.test(text.slice(0, index)));
 /** That nothing is settled: "not booked yet", "it has no date yet". */
 export const NOT_YET =
@@ -49,6 +52,7 @@ export const booksItsOwn = (sentence: string) => BOOKS_OWN.test(sentence);
 const LEADS: readonly RegExp[] = [
   /^(?:comments?|notes?)\s*:\s*/iu,
   /^please\s+/iu,
+  /^(?:plan|remember|be sure)\s+to\s+/iu,
   /^(?:you|he|she|we|they)\s+(?:(?:will )?also need|will need|will|should|must|needs? to|would like to|have to|has to|(?:is|are) to)\s+/iu,
   /^(?:return|come back|regrese|vuelva)(?!\p{L})(?:\s+to (?:the )?(?:clinic|office)(?!\p{L}))?(?:\s+(?:to see|for|to|a ver|para)(?!\p{L}))?\s*/iu,
   /^(?:re-?check|follow[- ]?up|seguimiento)\s+(?:for|with|in|at|con|en)\s+/iu,
@@ -78,6 +82,7 @@ export const plainName = (text: string) => {
     text
       .replace(PHONE, "")
       .replace(/\s*\((?:you|to be|not|they|call)(?!\p{L})[^)]*\)?/giu, " ")
+      .replace(/\(\s*\)/gu, " ")
       .replace(/\([^)]*$/u, ""),
   );
   return (name.charAt(0).toUpperCase() + name.slice(1)).slice(0, 200);

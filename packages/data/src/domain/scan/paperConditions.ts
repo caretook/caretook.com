@@ -111,7 +111,11 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
         // What a comma follows on from something denied may be denied with it, a code of its own or not.
         const unsure = after && !goesOn && { unsure: true as const };
         if (goesOn || (after && !coded && !/^\p{Ll}/u.test(before!.text)))
-          Object.assign(before!, { text: `${before!.text} ${text}`, ...unsure });
+          Object.assign(before!, {
+            text: `${before!.text} ${text}`,
+            ...unsure,
+            ...(signed && { unsure: true as const }),
+          });
         else
           lines.push({
             text,

@@ -28,13 +28,18 @@ test.each([
   ["Anemia Dr. Ola Fenn", "Anemia"],
   ["Gout Okafor, Lena MD", "Gout"],
   ["Anemia Varga, ARNP", "Anemia"],
+  ["Anemia Dr. Ola B. Fenn", "Anemia"],
+  ["Hypertension Lena Okafor, MD", "Hypertension"],
+  ["Hypertension Lena B. Okafor MD", "Hypertension"],
+  ["Hypertension Okafor, MD", "Hypertension"],
+  ["Type 2 Diabetes Okafor, MD", "Type 2 Diabetes"],
 ])("%s is %s alone", (line, text) => {
   const signed = withoutSigner(line);
   expect(signed.text).toBe(text);
   expect(signed.unsure).toBeUndefined();
 });
 
-test.each(["Hypertension Lena Okafor, MD", "Peripheral Artery Disease, PA", "Acute Otitis, OD"])(
+test.each(["Peripheral Artery Disease, PA", "Acute Otitis, OD", "Dry Eye Lena Okafor, MD"])(
   "%s is left whole, in doubt",
   (line) => expect(withoutSigner(line)).toEqual({ text: line, unsure: true }),
 );
