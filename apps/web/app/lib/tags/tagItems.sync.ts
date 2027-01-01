@@ -6,6 +6,7 @@ import type { TagRow } from "./tags.sync";
 
 import { TAG_TARGET_COLUMNS, TAG_TARGETS } from "@caretook/data/schema";
 import { TAGGED_SOURCES } from "../search/search.sync";
+import { byTagName } from "./tagPicker";
 
 // What each of a group's tags is on: every link to a live record, read in
 // one query for the whole group (never one per tag or record), then grouped
@@ -54,9 +55,7 @@ export const groupTagItems = <T extends Pick<TagRow, "id" | "name_key">>(
   rows: readonly Pick<TagItemRow, "tag_id" | "id" | "type">[],
   { limit = TAG_TAB_ITEMS }: { limit?: number } = {},
 ): TagItems<T>[] => {
-  const sorted = [...tags].sort((a, b) =>
-    a.name_key === b.name_key ? (a.id < b.id ? -1 : 1) : a.name_key < b.name_key ? -1 : 1,
-  );
+  const sorted = [...tags].sort(byTagName);
   const byTag = new Map(sorted.map((tag): [string, TagItems<T>] => [tag.id, { tag, total: 0, items: [] }]));
   for (const row of rows) {
     const group = byTag.get(row.tag_id);
