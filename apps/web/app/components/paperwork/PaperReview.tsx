@@ -999,13 +999,23 @@ export function PaperReview({
       draft: draftOf(isGiven(row.values) ? row : { ...row, values: { ...listedAsSaid(row) } }),
     }));
     const { added, updated } = tally(rows, all, logged);
-    if (!head.keep && !added && !updated)
+    if (!head.keep && !added && !updated) {
+      /** Whether a tick would save something: not on a row the group has already. */
+      const isToTick = (row: ReviewRow<CheckField>) => {
+        const one = tally([row], all, logged);
+        return one.added + one.updated > 0 || actOf(row, all)?.act === "pick";
+      };
       return {
         // The demo has no switch to keep the document with.
         failed: t(
-          !onDemo() ? "paper.nothingTicked" : all.length ? "paper.nothingTickedDemo" : "paper.nothingToTick",
+          !onDemo()
+            ? "paper.nothingTicked"
+            : all.some(isToTick)
+              ? "paper.nothingTickedDemo"
+              : "paper.nothingToTick",
         ),
       };
+    }
     const title = head.title.trim();
     const plan = planPaper(ticked, {
       canWrite,
