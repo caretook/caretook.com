@@ -101,7 +101,7 @@ export const todaysDoses = defineTool({
       ...(rounds.length ? rounds.map(roundLine) : ["No scheduled doses today."]),
       ...(missed.length
         ? [
-            `Missed yesterday: ${missed.map(missedLabel).join(", ")}.${doseIds(missed.map((s) => ({ ...s, label: missedLabel(s) })))}`,
+            `Not recorded yesterday: ${missed.map(missedLabel).join(", ")}.${doseIds(missed.map((s) => ({ ...s, label: missedLabel(s) })))}`,
           ]
         : []),
       ...(asNeeded.length
