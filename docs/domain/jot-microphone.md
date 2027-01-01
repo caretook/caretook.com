@@ -16,6 +16,8 @@ Jot's own microphone in the phone apps: speak a line, the phone's dictation writ
 - **`floor`:** the level a tenth of the microphone's buffers were under, dBFS, on the raw input, the tail and any wait before speaking included.
 - **Checked:** the Swift by compiling (`xcodebuild build`, as `codeql.yml`'s swift job); the hearing by hand in an iOS 26.3 simulator on made-up clips; the microphone only on a phone.
 
+- **Spanish, measured** (1 Jan 2027, iOS 26.3 simulator, made-up lines, two clear Mac voices, es-US, names as hints): 34 of 46 medicine names right, near a Mac voice's English (16 of 21). es-ES won on the first lines, lost on the next (20 of 40 to 30, four voices): it is last. No person's voice yet. Apple's files took 34 to 62 s: a first take is `unready`, a later tap works.
+
 ## Android's listener (`DictationPlugin.kt`)
 
 The iPhone's calls, events, failure kinds, tail, limits and one rule, but:
@@ -32,14 +34,14 @@ The iPhone's calls, events, failure kinds, tail, limits and one rule, but:
 
 2026-12-31, Android 17's Google Play image, 12 made-up lines, the Mac's voice.
 
-1. **Is it there? Seen:** Android System Intelligence, English fetched in 35 s after the phone's own question. Google's speech app, there too, can't say what it supports: a phone using it gets no button.
+1. **Is it there? Seen:** Android System Intelligence, English fetched in 35 s after the phone's own question. A phone using Google's speech app gets no button: it can't say what it supports.
 2. **Does it hear? Seen,** through the pipe. Without the tail the last word was cut.
-3. **Do the names help? Not seen:** it takes the hints, but each line came out the same without them, 3 of 12 names right. For 8 of the other 9 the box asked "Did you say …?" with the right name.
-4. **Who holds the microphone? Only the app** (`dumpsys audio`), closed at Stop, on closing the box, at 60 s, as the app is left or the page loads anew.
-5. **Does a pause end the take** if the listener opens the microphone? **Can't be told here:** the emulator's fed microphone loses half the sound.
-6. **What may be said of it?** It hears with the network off: seen. What it reports of its use **isn't known**.
+3. **Do the names help? Not seen:** the same with and without, 3 of 12 names right. The box asked about 8 of the other 9.
+4. **Who holds the microphone? Only the app,** closed at every end of a take.
+5. **Does a pause end the take** if the listener opens the microphone? **Can't be told here.**
+6. **What may be said of it?** It hears with the network off: seen.
 
-**Chosen: the app opens the microphone** (2 and 4). **The button:** steps 1 to 4 and 6 below are right, a clip in place of the microphone's samples; refused, Open Settings. **Not seen:** step 5; a phone too old (Android 12's web view here can't open the app).
+**Chosen: the app opens the microphone** (2 and 4). **The button:** steps 1 to 4 and 6 below are right with a clip for the microphone. **Not seen:** step 5.
 
 ## The box (`components/quick-entry/`)
 

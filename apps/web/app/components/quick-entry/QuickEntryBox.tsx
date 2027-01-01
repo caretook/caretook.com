@@ -401,7 +401,7 @@ function QuickEntryForm({
           {[plain ? undefined : quickEntryRules(examples, words), hint].filter(Boolean).join(" ")}
         </p>
         {!inSheet && <QuickEntryHelpRow line={dictationLine && canDictate ? dictation : undefined} />}
-        {mic.able && <QuickEntryHeard mic={mic} size={size} />}
+        {mic.able && <QuickEntryHeard mic={mic} large={size === "lg" || dictationLine} />}
         {!toSave && flowTips}
         {q.command && <QuickEntryCommandCard command={q.command} />}
         {count > 0 && !plain && (
