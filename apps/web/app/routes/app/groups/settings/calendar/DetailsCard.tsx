@@ -1,3 +1,4 @@
+import type { GoogleNamed } from "~/lib/calendars/useGoogleStatus";
 import type { CalendarCardProps } from "./calendarPage";
 
 import { connections, consents } from "@caretook/data/i18n";
@@ -24,8 +25,8 @@ export function DetailsCard({
   settings,
   allowed,
   recipient,
-  googleSoon,
-}: CalendarCardProps & { allowed: boolean | null; recipient: string; googleSoon: boolean }) {
+  google,
+}: CalendarCardProps & { allowed: boolean | null; recipient: string; google: GoogleNamed }) {
   const t = useText(connections);
   const consent = useText(consents);
   const words = useWords();
@@ -36,7 +37,7 @@ export function DetailsCard({
 
   return (
     <SettingsCard id="details-outside" title={t("calendar.details.title")}>
-      <p className="text-muted text-sm">{detailsExplained(recipient, googleSoon, words)}</p>
+      <p className="text-muted text-sm">{detailsExplained(recipient, google, words)}</p>
       {state.kind === "unknown" ? (
         <p className="text-sm" data-details-unknown="">
           {t("calendar.details.unknown")}

@@ -1,20 +1,21 @@
-# Archives the iPhone app for TestFlight UNSIGNED with Xcode 27 (ops/native-apps.md, "A TestFlight file with the
-# device reader"): the Mac that signs it has an older Xcode, which can't compile the phone's own model reading a
+# Archives the iPhone app for TestFlight or the App Store UNSIGNED with Xcode 27 (ops/native-apps.md, "A TestFlight or App Store
+# file with the device reader"): the Mac that signs it has an older Xcode, which can't compile the phone's own model reading a
 # photo of a device's screen (IMAGE_MODEL, apps/web/ios/App/App/DisplayPhoto.swift). Code only: no secret,
 # certificate, profile or sync address is read here, and nothing is sent to Apple. That Mac lays in the web part
 # with the real address and signs (scripts/build/testflight.mjs).
 #
-# It runs by hand, or on a push to a `testflight/` branch: push the commit to build there, then delete the branch.
+# It runs on a push to `testflight/staging/<name>` (for testers) or `testflight/production/<name>` (for the store):
+# the branch names the server, and no other branch archives. Push the commit to build there, then delete the branch.
 # Never for a pull request. The runner is the standard `xcode-27`, free for a public repo: never a larger one.
 #
 # Secrets: none.
 name: TestFlight archive
 
 on:
-  workflow_dispatch:
   push:
     branches:
-      - testflight/**
+      - testflight/staging/**
+      - testflight/production/**
 
 permissions:
   contents: read
@@ -27,6 +28,8 @@ jobs:
   archive:
     runs-on: xcode-27
     timeout-minutes: 60
+    env:
+      SERVER: ${{ startsWith(github.ref_name, 'testflight/production/') && 'production' || 'staging' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,11 +42,12 @@ jobs:
       - name: Archive, unsigned
         env:
           VITE_POWERSYNC_URL: https://placeholder.invalid
-        run: node scripts/build/native.mjs ios --release --unsigned-archive --server staging
+        run: node scripts/build/native.mjs ios --release --unsigned-archive --server "$SERVER"
       - name: Pack
         run: |
           mkdir "$RUNNER_TEMP/archive"
           echo "$GITHUB_SHA" > "$RUNNER_TEMP/archive/archive-commit.txt"
+          echo "$SERVER" > "$RUNNER_TEMP/archive/archive-server.txt"
           cd apps/web/build/release
           ditto -c -k --keepParent ios-*.xcarchive "$RUNNER_TEMP/archive/archive.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

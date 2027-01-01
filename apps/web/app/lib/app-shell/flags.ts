@@ -53,10 +53,12 @@ export const FLAGS = {
     description: "Jot's own microphone in the iPhone app",
     production: true,
   },
+  // store-build(ios):
   jotMicAndroid: {
     description: "Jot's own microphone in the Android app (off until a try on a phone passes)",
     production: false,
   },
+  // store-build end
   // A photo of a device's screen into a vital, on iPhones with Apple's own model: one a kind of device, so a
   // kind that fails its photos can be switched off without the others (lib/scan/displayRead.ts).
   cuffScan: {

@@ -112,8 +112,8 @@ Staging only:
 | `FCM_SERVICE_ACCOUNT`    | optional: event reminders on Android phones; the Firebase service account's JSON key file, base64; sensitive                                                                                             |
 | `ADMIN_PASSKEY_ONLY`     | **leave unset**, never on the demo; `1`: staff with a passkey sign in with nothing else ([when](#staff-sign-in-with-a-passkey-alone))                                                                    |
 | `OPENAI_APPS_CHALLENGE`  | the code from OpenAI's plugin dashboard, not a secret: production only and only in Vercel, redeploy after setting it; unset, `/.well-known/openai-apps-challenge` answers 404                            |
-| `APPLE_TEAM_ID`          | optional, with `ANDROID_CERT_SHA256` (both or neither): the Apple Developer team id, not a secret; serves `/.well-known/apple-app-site-association` ([native apps](native-apps.md))                      |
-| `ANDROID_CERT_SHA256`    | the Android signing keys' SHA-256 fingerprints, comma-separated, not secret; serves `/.well-known/assetlinks.json`                                                                                       |
+| `APPLE_TEAM_ID`          | optional, also without `ANDROID_CERT_SHA256`: the Apple Developer team id, not a secret; serves `/.well-known/apple-app-site-association` ([native apps](native-apps.md))                                |
+| `ANDROID_CERT_SHA256`    | optional: the Android signing keys' SHA-256 fingerprints, comma-separated, not secret; serves `/.well-known/assetlinks.json`                                                                             |
 
 - **Build-time values must not be Vercel "sensitive" variables.** `vercel pull` leaves sensitive values empty, and the build reads `APP_ENV`, `APP_URL` and `VITE_POWERSYNC_URL` (prerendered pages and the client bundle). Mark the real secrets sensitive; leave those plain.
 - Never set in Vercel: `FIRST_ACCOUNT_EMAIL` (GitHub only, set for the [first account](#7-first-deploy-staff-seed) and deleted after), `MIGRATIONS_DATABASE_URL`, `SEED_USER_PASSWORD`, `VERCEL_TOKEN`, `POWERSYNC_ADMIN_TOKEN`.

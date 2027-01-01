@@ -7,7 +7,7 @@ import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { loadCalendarSettings, useCalendarSettings } from "~/lib/calendars/calendarSettings";
 import { loadDetailsAllowed, useDetailsAllowed } from "~/lib/calendars/detailsAllowed.sync";
-import { googleComingSoon, useGoogleStatus } from "~/lib/calendars/useGoogleStatus";
+import { googleNamed, useGoogleStatus } from "~/lib/calendars/useGoogleStatus";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { formString } from "~/lib/core/form";
 import { textOf } from "~/lib/i18n/text";
@@ -91,7 +91,7 @@ export default function CalendarSettingsPage({ loaderData }: Route.ComponentProp
         {...card}
         allowed={allowed}
         recipient={group.recipient?.displayName ?? group.displayName}
-        googleSoon={googleComingSoon(google.status)}
+        google={googleNamed(google.status)}
       />
     </SettingsPage>
   );

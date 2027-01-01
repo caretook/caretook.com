@@ -1,8 +1,10 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { parseYaml } from "../../packages/data/src/db/roles/syncConfig.ts";
-import { appFiles, exportOptions, exportStep, faults, parseArgs, PLACEHOLDER, pushHostsOf } from "./testflight.mjs";
+import { appFiles, exportOptions, exportStep, faults, parseArgs, PLACEHOLDER, pushHostsOf, serversIn } from "./testflight.mjs";
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const domains = ["applinks:caretook.com", "webcredentials:caretook.com"];
@@ -23,6 +25,8 @@ const good = {
   placeholders: [],
   holdsSync: true,
   holdsServer: true,
+  otherServer: [],
+  leftIn: [],
   pushHosts: { production: true, sandbox: false },
 };
 
@@ -30,13 +34,16 @@ describe("the TestFlight file", () => {
   it("is archived by GitHub on the free runner, with no secret and no real address, never for a pull request", () => {
     const text = read(".github/workflows/testflight-archive.yml");
     const doc = parseYaml(text);
-    expect(Object.keys(doc.on).sort()).toEqual(["push", "workflow_dispatch"]);
-    expect(doc.on.push).toEqual({ branches: ["testflight/**"] });
+    // The branch names the server, and none is taken for granted.
+    expect(doc.on).toEqual({ push: { branches: ["testflight/staging/**", "testflight/production/**"] } });
+    expect(doc.jobs.archive.env.SERVER).toBe(
+      "${{ startsWith(github.ref_name, 'testflight/production/') && 'production' || 'staging' }}",
+    );
     expect(Object.values(doc.jobs).map((job) => job["runs-on"])).toEqual(["xcode-27"]);
     expect(doc.permissions).toEqual({ contents: "read" });
     expect(text).not.toMatch(/secrets\./);
     expect(text.match(/VITE_POWERSYNC_URL: (.+)/g)).toEqual([`VITE_POWERSYNC_URL: https://${PLACEHOLDER}`]);
-    expect(text).toMatch(/native\.mjs ios --release --unsigned-archive /);
+    expect(text).toMatch(/native\.mjs ios --release --unsigned-archive --server "\$SERVER"/);
   });
 
   it("is never sent anywhere, and never lets Xcode change the Apple account", () => {
@@ -52,10 +59,26 @@ describe("the TestFlight file", () => {
     );
   });
 
-  it("asks which signing: a profile by name, or the trial", () => {
-    expect(parseArgs(["in", "--debugging"])).toEqual({ folder: "in", method: "debugging" });
-    expect(parseArgs(["in", "--profile", "P"])).toEqual({ folder: "in", method: "app-store-connect", profile: "P" });
-    for (const argv of [[], ["in"], ["--debugging"], ["in", "--profile"], ["in", "--debugging", "x"]])
+  it("asks which server, and which signing: a profile by name or UUID, or the trial", () => {
+    const staging = ["--server", "staging"];
+    const trial = { folder: "in", server: "staging", method: "debugging" };
+    expect(parseArgs(["in", ...staging, "--debugging"])).toEqual(trial);
+    expect(parseArgs(["in", "--profile", "P", "--server", "production"])).toEqual({
+      folder: "in",
+      server: "production",
+      method: "app-store-connect",
+      profile: "P",
+    });
+    for (const argv of [
+      [],
+      ["in", ...staging],
+      [...staging, "--debugging"],
+      ["in", ...staging, "--profile"],
+      ["in", ...staging, "--debugging", "x"],
+      ["in", ...staging, "--debugging", "--profile", "P"],
+      ["in", "--debugging"],
+      ["in", "--server", "dev", "--debugging"],
+    ])
       expect(() => parseArgs(argv)).toThrow("usage");
   });
 
@@ -85,9 +108,22 @@ describe("the TestFlight file", () => {
       [{ entitlements: { ...good.entitlements, "com.apple.developer.declared-age-range": undefined } }, /age group/],
       [{ placeholders: ["public/a.js"] }, /public\/a\.js/],
       [{ holdsSync: false }, /sync address/],
+      [{ holdsServer: false }, /the server's address/],
+      [{ otherServer: ["assets/b.js"] }, /other server's address in assets\/b\.js/],
+      [{ leftIn: ["assets/c.js: listAsk"] }, /leave out.*assets\/c\.js: listAsk/],
       [{ pushHosts: { production: false, sandbox: true } }, /push tokens/],
     ])
       expect(faults({ ...good, ...change })).toEqual([expect.stringMatching(why)]);
+  });
+
+  it("tells production's web part from staging's, whose address ends in the same words", () => {
+    const dir = mkdtempSync(join(tmpdir(), "testflight-"));
+    writeFileSync(join(dir, "a.js"), 'api="https://staging.caretook.com"');
+    expect(serversIn(dir, "staging")).toEqual({ holdsServer: true, otherServer: [] });
+    expect(serversIn(dir, "production")).toEqual({ holdsServer: false, otherServer: ["a.js"] });
+    writeFileSync(join(dir, "a.js"), 'api="https://caretook.com"');
+    expect(serversIn(dir, "staging")).toEqual({ holdsServer: false, otherServer: [] });
+    expect(serversIn(dir, "production")).toEqual({ holdsServer: true, otherServer: [] });
   });
 
   it("reads the push host out of built scripts", () => {

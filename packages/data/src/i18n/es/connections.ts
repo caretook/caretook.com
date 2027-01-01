@@ -81,7 +81,9 @@ export default {
         explained:
           "Caretook crea un calendario propio en tu cuenta de Google y lo mantiene al día. Tus otros calendarios nunca se leen ni se modifican.",
         offline: "Se necesita conexión para mostrar Google Calendar.",
+        // store-build:
         unavailable: "Google Calendar estará disponible próximamente.",
+        // store-build end
         loadFailed: "No se pudo cargar Google Calendar. Vuelve a intentarlo más tarde.",
         loading: "Cargando…",
         connect: "Conectar Google Calendar",
@@ -112,8 +114,12 @@ export default {
         title: "Detalles fuera de Caretook",
         explained:
           'Los correos, tu suscripción de calendario y Google Calendar dicen solo "Evento para {{recipient}}", la hora y un enlace de vuelta a Caretook.',
+        // store-build:
         explainedGoogleSoon:
           'Los correos, tu suscripción de calendario y Google Calendar (próximamente) dicen solo "Evento para {{recipient}}", la hora y un enlace de vuelta a Caretook.',
+        // store-build end
+        explainedNoGoogle:
+          'Los correos y tu suscripción de calendario dicen solo "Evento para {{recipient}}", la hora y un enlace de vuelta a Caretook.',
         unknown: "Se necesita conexión para mostrar tu elección.",
         toggle: "Incluir detalles",
         forbidden: "Los propietarios de tu grupo mantienen los detalles privados.",

@@ -52,7 +52,7 @@
 import { spawnSync } from "node:child_process";
 import { closeSync, constants, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { isStoreBuild, stillThere } from "./leftOut.mjs";
+import { isStoreBuild, leftOutWords, stillThere } from "./leftOut.mjs";
 import { startFirst } from "./startFirst.mjs";
 
 export const PLATFORMS = ["ios", "android"];
@@ -283,7 +283,8 @@ export async function startInSimulator({ phone, id, web, env, run, use = () => {
  */
 export function nativeEnv({ platform, server, port, release, labelCheck }, env = process.env) {
   // NATIVE_SERVER: for capacitor.config.ts (`cap sync` reads it), which lets only a dev build call plain http.
-  // NATIVE_PLATFORM: for it too, whose error page is Android's alone.
+  // NATIVE_PLATFORM: for it too, whose error page is Android's alone; and what a store build leaves out goes by it
+  // (leftOut.mjs: the Vite plugin and the check of the finished files).
   const build = { ...env, BUILD_TARGET: "native", NATIVE_SERVER: server, NATIVE_PLATFORM: platform };
   // Only a release says production (below): a stray one would send Xcode's tokens to the wrong host.
   delete build.VITE_APNS_ENVIRONMENT;
@@ -348,7 +349,7 @@ export const holdingBuild = (kind) => [kind, kind, kind, ...(hold === undefined 
  * `cap sync`, for the build here and for the one laid into GitHub's archive (scripts/build/testflight.mjs).
  * A production one that still holds what the store apps leave out (leftOut.mjs) is refused: `read` lists that.
  */
-export function buildWebPart({ web, env, run, read = stillThere }) {
+export function buildWebPart({ web, env, run, read = (client) => stillThere(client, leftOutWords(env.NATIVE_PLATFORM)) }) {
   const client = `${web}build/native/client`;
   run(...webTool(web, "@react-router/dev/bin.cjs", "build"), { cwd: web, env });
   if (isStoreBuild(env)) {
