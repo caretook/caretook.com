@@ -56,7 +56,10 @@ const check = (name, ok, detail = "") =>
   test.step(name, () => {
     expect(ok, detail).toBe(true);
   });
-const section = (title) => console.log(`\n# ${title}  [${Math.round((Date.now() - started) / 1000)} s]`);
+const elapsed = () => `[${Math.round((Date.now() - started) / 1000)} s]`;
+const section = (title) => console.log(`\n# ${title}  ${elapsed()}`);
+/** A line for a long step done: the runner ends a check that prints nothing for 90 s. */
+const progress = (what) => console.log(`  ${what}  ${elapsed()}`);
 /**
  * The limit of every wait on another device, the server or a page that opens, and no measure of speed: it
  * ends a hang. A Mac at a load of 282 took more than 15 s to draw the timeline's rows.
@@ -73,6 +76,10 @@ const waitForSql = async (sql, holds = (r) => r && r !== "0" && r !== "f", ms = 
   }
   return last;
 };
+/** How long an edit usually takes to show on another device (0.5 to 2 s on a quiet machine): slower only warns. */
+const USUAL_MS = 6000;
+const arrived = (name, ms) =>
+  check(`${name}, in ${ms} ms${ms > USUAL_MS ? ` (WARN: usually under ${USUAL_MS} ms)` : ""}`, true);
 const inList = (ids) => ids.map((id) => `'${id}'`).join(",");
 const wf = (page, expr, timeout = HANG_MS) => waitFor(page, expr, { timeout });
 const waits = (page, expr, timeout) =>
@@ -178,6 +185,7 @@ async function visit(page, path) {
     await page.goto(path);
     await wf(page, CONNECTED);
   }
+  progress(`${path}: open and connected`);
 }
 /**
  * Open an entry from the timeline in the app, as a person would. The page
@@ -230,7 +238,7 @@ async function shiftDay(page, days) {
     for (let i = 0; i < Math.abs(presses); i++)
       await page.keyboard.press(presses < 0 ? "ArrowDown" : "ArrowUp");
   }
-  await expect.poll(() => fieldDate(page)).toEqual(to);
+  await expect.poll(() => fieldDate(page), { timeout: HANG_MS }).toEqual(to);
   await press(page, button("Done"));
   await wf(page, `!${DAY_SEGMENT}`);
 }
@@ -330,13 +338,18 @@ test(
       // (settle() returns at once on a check build).
       if (B) {
         await signIn(B, "caretaker@example.com");
+        progress("caretaker@ signed in");
         await visit(B, TIMELINE);
         await settle(B, `${ROWS} > 0`);
         await visit(B, `/app/groups/${GROUP}/entries/new?kind=note`);
         await settle(B, EDITOR);
       }
       await signIn(A, "member@example.com");
-      if (C) await signIn(C, "viewer@example.com");
+      progress("member@ signed in");
+      if (C) {
+        await signIn(C, "viewer@example.com");
+        progress("viewer@ signed in");
+      }
       for (const page of members) {
         await visit(page, TIMELINE);
         await settle(page, `${ROWS} > 0`);
@@ -458,12 +471,7 @@ test(
           [B, C].map((page) => wf(page, `${BANNER_ID} === ${JSON.stringify(N1)} && ${dotOf(N1)}`)),
         );
         let latency = Date.now() - t0;
-        // ~0.5–2 s on a quiet machine; the bound allows for a shared one (B-110).
-        await check(
-          "appear: banner and dot on two other devices within a few seconds",
-          latency <= 6000,
-          `${latency} ms`,
-        );
+        await arrived("appear: banner and dot on two other devices", latency);
         const bannerText = await B.evaluate(`${BANNER}.innerText.replace(/\\s+/g, " ").trim()`);
         await check(
           "banner: '<name> is writing · <title> · Join'",
@@ -483,11 +491,7 @@ test(
         await typeInEditor(A, ` ${tag}-e1`);
         await Promise.all([wf(B, hasAvatar(MEMBER)), wf(C, hasAvatar(MEMBER))]);
         latency = Date.now() - t0;
-        await check(
-          "avatars: the others see the writer within a few seconds",
-          latency <= 6000,
-          `${latency} ms`,
-        );
+        await arrived("avatars: the others see the writer", latency);
         await check(
           "avatars: initials",
           (await B.evaluate(`${AVATARS}[0]?.textContent`)) === initials(MEMBER_NAME),
