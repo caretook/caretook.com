@@ -21,7 +21,7 @@ import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { isFirstLoad } from "~/lib/core/revalidate";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { sessionContext } from "~/lib/auth/session";
-import { useMemberNames } from "~/lib/care-groups/memberNames.sync";
+import { loadMemberRows, useMemberNames } from "~/lib/care-groups/memberNames.sync";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { loadDueDoses } from "~/lib/medications/dueDoses.sync";
@@ -54,8 +54,12 @@ export const meta = () => {
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
   getGroup(context);
   const { db } = context.get(sessionContext);
-  const [passes, due] = await Promise.all([loadPasses(db, params.groupId), loadDueDoses(db, params.groupId)]);
-  return { ...passes, due };
+  const [passes, due, memberRows] = await Promise.all([
+    loadPasses(db, params.groupId),
+    loadDueDoses(db, params.groupId),
+    loadMemberRows(db, params.groupId),
+  ]);
+  return { ...passes, due, memberRows };
 }
 
 export async function clientAction({ request, context }: Route.ClientActionArgs): Promise<ActionResult> {
@@ -154,7 +158,7 @@ export default function MedicationPasses({ loaderData, params }: Route.Component
   const group = useGroup();
   const passes = usePasses(params.groupId, loaderData);
   const { today, timeZone, anchorsOf } = useTodayPasses(params.groupId, loaderData.due);
-  const nameOf = useMemberNames(params.groupId, group.userId);
+  const nameOf = useMemberNames(params.groupId, group.userId, loaderData.memberRows);
   // The edit sheet's pass (adding is the `new` route's sheet), with its anchors
   // as of when it opened, so a tick changes no default under the user's hands.
   const [editing, setEditing] = useState<{ pass: LocalPass; anchors: IntervalAnchors } | null>(null);

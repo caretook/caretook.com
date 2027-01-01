@@ -459,6 +459,25 @@ describe("as-needed rows", () => {
 });
 
 describe("medications of unknown schedule", () => {
+  it("go by the name alone where it doesn't say what is in them, told apart where two share it", () => {
+    const many = (strength: string) => ({
+      per: "One tablet",
+      lines: ["calcium", "chromium", "copper", "iodine", "iron"].map((name) => ({ name, strength })),
+    });
+    const titles = (...strengths: string[]) =>
+      sheet(
+        strengths.map((s) =>
+          med({ name: "Daily Multi", ingredients: many(s), schedule: { type: "unknown" } }),
+        ),
+      ).unknown.map(({ title }) => title);
+    expect(titles("1 mg")).toEqual(["Daily Multi"]);
+    expect(new Set(titles("1 mg", "2 mg")).size).toBe(2);
+    const one = { lines: [{ name: "acetaminophen", strength: "500 mg" }] };
+    expect(sheet([med({ name: "Tylenol", ingredients: one })]).asNeeded[0]?.title).toBe(
+      "Tylenol (Acetaminophen 500 mg)",
+    );
+  });
+
   it("get blank rows of their own, with no limit, and none of the as-needed or timed ones", () => {
     const s = sheet([med({ name: "Melatonin", dose: "1 tablet", schedule: { type: "unknown" } })]);
     expect(s.unknown.map(({ medicationId: _id, ...row }) => row)).toEqual([

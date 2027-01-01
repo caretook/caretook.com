@@ -9,6 +9,7 @@ import { NOTE_DOCUMENT_KINDS } from "@caretook/data/schema";
 import { useMemo } from "react";
 import { redirect, useLocation } from "react-router";
 import { Sheet, toast } from "~/components/ui";
+import { loadMemberRows } from "~/lib/care-groups/memberNames.sync";
 import { todoDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { TODO_PREFILL_PARAMS } from "~/lib/todos/urls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -23,13 +24,7 @@ import { createTodo, prefillEntryQuery } from "~/lib/todos/todos.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { TodoForm } from "../TodoForm";
 import { newPersonFromForm, todoFromForm } from "../todoFormData";
-import {
-  loadLinkChoices,
-  loadMembers,
-  useAssigneeMembers,
-  useCloseTodoSheet,
-  useLinkChoices,
-} from "../todoSheet";
+import { loadLinkChoices, useAssigneeMembers, useCloseTodoSheet, useLinkChoices } from "../todoSheet";
 import { newTodoGuard } from "~/lib/todos/todoSheets";
 
 // Shared by web + native. `todos/new`: the add sheet, over the list. It can
@@ -73,7 +68,7 @@ export async function clientLoader({ request, context }: Route.ClientLoaderArgs)
   const { db } = context.get(sessionContext);
   const entry = await entryPrefill(db, group.id, prefillQuery(new URL(request.url).search));
   const [memberRows, linkRows] = await Promise.all([
-    loadMembers(db, group.id),
+    loadMemberRows(db, group.id),
     loadLinkChoices(db, group.id, entry.eventId),
   ]);
   return { memberRows, linkRows, entry };

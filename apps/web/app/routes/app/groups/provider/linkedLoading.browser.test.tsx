@@ -1,46 +1,12 @@
-import { PowerSyncDatabase } from "@powersync/web";
-import { describe, expect, onTestFinished, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, todo, TEST_GROUP } from "../../../../../test/fixtures";
+import { holdAnswers } from "../../../../../test/holdAnswers";
 import * as providerRoute from "./route";
 
 // The provider page's linked lists before their first answer (B-319): "not
 // answered yet" shows neither the empty line nor the fallback name.
-
-type Handler = { onResult: (result: unknown) => void; onError?: (error: unknown) => void };
-type Watch = (sql: string, params: unknown[], handler: Handler, options: unknown) => unknown;
-
-/**
- * Keeps the answers of watches whose SQL contains `sqlPart` from the screen
- * until the returned function is called. It sits above the test device's
- * tracking, so `settle` still sees those queries as answered.
- */
-const holdAnswers = (sqlPart: string) => {
-  const proto = PowerSyncDatabase.prototype as unknown as { watch: Watch };
-  const real = proto.watch;
-  let held: (() => void)[] | null = [];
-  const spy = vi.spyOn(proto, "watch").mockImplementation(function (
-    this: unknown,
-    sql,
-    params,
-    handler,
-    options,
-  ) {
-    if (!sql.includes(sqlPart)) return real.call(this, sql, params, handler, options);
-    const onResult = (result: unknown) => {
-      if (held) held.push(() => handler.onResult(result));
-      else handler.onResult(result);
-    };
-    return real.call(this, sql, params, { ...handler, onResult }, options);
-  });
-  onTestFinished(() => spy.mockRestore());
-  return () => {
-    const answers = held ?? [];
-    held = null;
-    for (const answer of answers) answer();
-  };
-};
 
 const LARK = fx.provider({ id: "8f2d0b51-3c7e-4a4f-9b26-1daf5e3ab101", name: "Dr. Mira Lark" });
 const SAM_ID = "8f2d0b51-3c7e-4a4f-9b26-1daf5e3ab002";

@@ -164,7 +164,7 @@ describe("Jot's microphone", () => {
   });
 
   test("a heard line's questions: a name a little off, a dose with no medicine, a loud room; typed words are never asked about", async () => {
-    await open();
+    await open({ fixtures: [...GROUP, fx.medication({ name: "Digoxin 125 mcg" })] });
     await expect.element(speak()).toBeVisible();
     await say("Gave metforman at 8");
     await expect.poll(doubts).toEqual(["otherMedicine"]);
@@ -195,6 +195,19 @@ describe("Jot's microphone", () => {
     await expect.poll(value).toBe("Gave 500 mg at 8 Lisinopril\ntodo: buy groceries");
     await clear();
     expect(page.getByText(words.loud).query()).toBeNull();
+
+    // A medicine the group doesn't have is said to be none of theirs, and no other is offered for it.
+    await say("Gave her Tylenol at eight");
+    await expect.element(page.getByText(words.notOurs.replace("{{heard}}", "Tylenol"))).toBeVisible();
+    expect(doubts()).toEqual(["otherMedicine"]);
+    expect(button("Lisinopril").query()).toBeNull();
+    await clear();
+    // A brand of one they have isn't said to be none of theirs: nothing is asked. The cut-off end shows it was read.
+    for (const brand of ["Zestril", "Lanoxin"]) {
+      await say(`Gave her ${brand} at`);
+      await expect.poll(doubts).toEqual(["cutOff"]);
+      await clear();
+    }
 
     // A half said after a reading: the answer writes it into the number, and there is no keeping it unread.
     await say("She weighs 172 and a half");

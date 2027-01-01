@@ -13,6 +13,7 @@ import { LayoutMenu } from "~/components/settings";
 import { EmptyState, Page } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { loadMemberRows } from "~/lib/care-groups/memberNames.sync";
 import { saveSettings, useCachedSettings } from "~/lib/app-shell/me";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sessionContext } from "~/lib/auth/session";
@@ -54,7 +55,11 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   const { db } = context.get(sessionContext);
   const { search } = new URL(request.url);
   const { kind } = parseTagsTabFilters(search);
-  return { kind, ...(await loadTagsTab(db, groupId, { q: plannerQueryOf(search), kind })) };
+  const [tab, memberRows] = await Promise.all([
+    loadTagsTab(db, groupId, { q: plannerQueryOf(search), kind }),
+    loadMemberRows(db, groupId),
+  ]);
+  return { kind, memberRows, ...tab };
 }
 
 /** The live reads follow every change and the text; only a new kind reruns the loader. */
@@ -70,7 +75,6 @@ export function shouldRevalidate({
 }
 
 const NO_TAGS: GroupTagRow[] = [];
-const NO_MEMBERS: MemberRow[] = [];
 
 export default function PlannerTags({ loaderData, params }: Route.ComponentProps) {
   const { groupId } = params;
@@ -82,7 +86,7 @@ export default function PlannerTags({ loaderData, params }: Route.ComponentProps
   const urlQuery = plannerQueryOf(useLocation().search);
   const [text, setText] = useState(urlQuery);
   const { groups, rows } = useTagsTab(groupId, loaderData, { q: text, kind });
-  const context = useItemsContext(groupId, group);
+  const context = useItemsContext(groupId, group, loaderData.memberRows);
   const [view, setView] = useTagsView(group.userId);
   const listed = groups.reduce((sum, group) => sum + group.items.length, 0);
   const bar = tagsFilterBar({ value: text, urlQuery, onChange: setText }, kind, listed, words);
@@ -125,6 +129,7 @@ function useTagsView(userId: string) {
 function useItemsContext(
   groupId: string,
   group: ReturnType<typeof useGroup>,
+  initialMembers: MemberRow[],
 ): Omit<TagItemsContext, "rows" | "view"> {
   const byKind: Record<TagTarget, Map<string, GroupTagRow[]>> = {
     entry: useGroupRecordTags(groupId, "entry"),
@@ -134,7 +139,7 @@ function useItemsContext(
   };
   const former = useText(planner)("names.former");
   const mq = membersQuery(groupId);
-  const memberRows = useLiveQuery<MemberRow>(mq.sql, mq.params, NO_MEMBERS);
+  const memberRows = useLiveQuery<MemberRow>(mq.sql, mq.params, initialMembers);
   const members = useMemo(() => new Map(memberRows.map((row) => [row.user_id, toMember(row)])), [memberRows]);
   return {
     groupId,
