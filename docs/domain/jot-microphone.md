@@ -1,6 +1,6 @@
 # Jot's microphone
 
-Jot's own microphone in the phone apps: speak a line, the phone's dictation writes it with the group's names as hints, Jot reads it as typed. Flags `jotMic` (iPhone) and `jotMicAndroid`, each off in production until a try on that phone passes. The box and parser are [assistant](assistant.md); the app is [native](native.md).
+Jot's own microphone in the phone apps: speak a line, the phone's dictation writes it with the group's names as hints, Jot reads it as typed. Flags `jotMic` (iPhone) and `jotMicAndroid` (off in production until a phone try passes). The box and parser are [assistant](assistant.md); the app is [native](native.md).
 
 ## The listener (`lib/native/dictation.ts`; the iPhone's `ios/App/App/Dictation.swift`)
 
