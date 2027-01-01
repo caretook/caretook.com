@@ -5,9 +5,9 @@ import { useId, useState } from "react";
 import { Chevron, Collapse, FormRow, GHOST_BG, TITLE_SUB } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
-/** What an avatar stack in the toggle's line sits on, for its rings: the page, or the toggle's hover and focus fill. */
+/** What an avatar stack in the toggle's line sits on, for its rings: the page, or the toggle's fill on hover, focus and press. */
 const ON_PAGE =
-  "[--stack-ground:var(--color-base-200)] hover:[--stack-ground:var(--color-base-300)] focus-visible:[--stack-ground:var(--color-base-300)]";
+  "[--stack-ground:var(--color-base-200)] hover:[--stack-ground:var(--color-base-300)] focus-visible:[--stack-ground:var(--color-base-300)] active:[--stack-ground:var(--color-base-300)]";
 
 /**
  * One section of a note's or event's header (Seeing, Going to, Caretakers,
