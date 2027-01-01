@@ -4,7 +4,7 @@ import type { PickedPaper } from "~/components/paperwork/PaperFiles";
 import type { PaperHead } from "~/lib/paperwork/paperCheck";
 import type { StillRefusal } from "./readStill";
 import type { ReviewRow } from "./reviewRows";
-import type { ScanFound, ScanMatch } from "./scanFound";
+import type { PagesRead, ScanFound, ScanMatch } from "./scanFound";
 
 import { specimensApart } from "@caretook/data/domain";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
@@ -164,7 +164,7 @@ export const keepScan = (id: number, found: ScanFound<ScanKind>, { document }: {
 export const pickedFile = (given: Given | undefined) =>
   given && "file" in given && given.file instanceof File ? given.file : undefined;
 /** Read from a PDF's pages: a file whose text isn't a picture's. */
-const isPdf = ({ still }: ScanFound<ScanKind>) => !!still && !still.photo;
+export const isPdf = ({ still }: Pick<ScanFound, "still">) => !!still && !still.photo;
 /** Whether the entry made of a line can keep its file: a note or lab results have Files; medicines and contacts don't. */
 export const canKeepPdf = ({ pdf, as }: WaitingScan) => !!pdf && (as === "note" || as === "labResults");
 /** The person's switch: the file is kept, or not. */
@@ -238,6 +238,25 @@ export const readScanAs = (id: number, as: ReadAs, reading?: ScanMatch<ScanKind>
   }));
   return scans.find((one) => one.id === id);
 };
+
+/** More pages of a line's file were read in the check of this kind (`ReadOn`): its rows now, and how much they are from. */
+export const readOnIn = (
+  id: number,
+  kind: ScanKind,
+  found: readonly ScanRow[],
+  pages: PagesRead | undefined,
+) =>
+  change(id, (one) => ({
+    ...one,
+    found: one.found && {
+      ...one.found,
+      readings: one.found.readings.map((reading) =>
+        reading.kind === kind && reading.rows === "many"
+          ? { ...reading, found, pages: pages ?? null }
+          : reading,
+      ),
+    },
+  }));
 
 /** A check was left: its rows as they stand, and the day picked for its page, for the next look. */
 export const keepRows = (id: number, kind: ScanKind, rows: KeptRows, day?: string) =>

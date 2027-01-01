@@ -45,6 +45,8 @@ type QuickTagsProps = (
    * control as its first tag comes or its last one goes, under the open picker.
    */
   picker?: { ask: (record: TagPickerTarget) => void };
+  /** Takes a tag off the caller's way, for the `tags` it holds for a record that isn't saved yet. */
+  onRemove?: (tagId: string) => void;
   /** "row": a form's Tags row (`FormRow`): titled, "None" when empty, Add tag at its right edge. */
   look?: "row";
   className?: string;
@@ -100,6 +102,7 @@ function QuickTagsView({
   tags,
   readOnly,
   picker: given,
+  onRemove,
   look,
   loading,
   className = "",
@@ -152,7 +155,7 @@ function QuickTagsView({
     <TagChips
       tags={tags}
       max={max}
-      onRemove={(tag) => void holdSheets(remove(tag))}
+      onRemove={(tag) => (onRemove ? onRemove(tag.id) : void holdSheets(remove(tag)))}
       onMore={pick}
       add={add}
     />

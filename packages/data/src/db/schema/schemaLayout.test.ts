@@ -33,6 +33,9 @@ const STAYS = {
     "timeline/vitalText.ts",
     "timeline/labValueText.ts",
   ],
+  "a schema module's list, apart so the group page's first load has no table, at the same import path": [
+    "timeline/systemWrittenKinds.ts",
+  ],
   "read by path from scripts/": ["connectors/connectorRules.ts", "timeline/symptomCatalog.ts"],
   "the @caretook/data/series entry (rrule, off the schema index)": ["appointments/series.ts"],
   "the @caretook/data/language entry (no Zod, for the startup chunks)": ["app-shell/language.ts"],

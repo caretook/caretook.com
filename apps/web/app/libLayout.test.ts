@@ -16,7 +16,8 @@ const TOP_LEVEL: string[] = [];
  * lib/sync/: the client, the device schema, the lazy front door, the page
  * cache, the check after a resume, live rows, first sync and its timings, the tile cache (remembered live answers), the
  * startup steps the loading screen shows (B-957), the online flag, the no-connection check, and the uploader
- * (the connector's upload, and what didn't save), and the wait for an online save to sync back.
+ * (the connector's upload, and what didn't save), the wait for an online save to sync back, and one read of
+ * the local database.
  */
 const SYNC_PLUMBING = [
   "careSynced.ts",
@@ -45,6 +46,7 @@ const SYNC_PLUMBING = [
   "pageCache.test.ts",
   "pageCache.ts",
   "pressHold.ts",
+  "readRows.ts",
   "remembered.test.ts",
   "remembered.ts",
   "resumeCheck.test.ts",

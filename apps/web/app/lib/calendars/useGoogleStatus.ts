@@ -3,6 +3,7 @@ import type { ApiOutputs } from "~/lib/core/rpc";
 import { ORPCError } from "@orpc/client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { checkSessionNow } from "~/lib/auth/session";
+import { readItem, writeItem } from "~/lib/auth/storedItem";
 import { rpc } from "~/lib/core/rpc";
 
 export type GoogleStatus = ApiOutputs["calendars"]["google"]["status"];
@@ -16,16 +17,26 @@ const googleComingSoon = (status: GoogleStatus | null) =>
   status !== null && !status.connected && !status.configured;
 
 /**
+ * That this app's server has Google set up, as it last said: for a phone that is offline or still asking. A fact of
+ * the server's and nobody's own, so a sign-out leaves it.
+ */
+const SET_UP = "caretook:googleSetUp";
+export const rememberGoogle = ({ configured }: GoogleStatus) => writeItem(SET_UP, configured ? "1" : null);
+
+/**
  * How a sentence about what leaves Caretook names Google Calendar: as it is, as coming soon, or not at all. The
  * phone apps name it only once the server says it is there: Apple and Google Play want nothing announced that
- * isn't (B-5326). The website says it's coming.
+ * isn't (B-5326); while that isn't known, by what the server last said. The website says it's coming.
  */
 export type GoogleNamed = "named" | "soon" | "unnamed";
 export const googleNamed = (
   status: GoogleStatus | null,
   target: string | undefined = import.meta.env.BUILD_TARGET,
 ): GoogleNamed => {
-  if (target === "native") return status?.connected || status?.configured ? "named" : "unnamed";
+  if (target === "native") {
+    const isThere = status ? status.connected || status.configured : readItem(SET_UP) !== null;
+    return isThere ? "named" : "unnamed";
+  }
   return googleComingSoon(status) ? "soon" : "named";
 };
 
@@ -49,6 +60,7 @@ export function useGoogleStatus(userId: string, groupId: string, online: boolean
     let live = true;
     rpc.calendars.google.status({ groupId }, { context: { forUser: userId } }).then(
       (status) => {
+        rememberGoogle(status);
         if (live) setAnswer({ readFor, status });
       },
       (e: unknown) => {

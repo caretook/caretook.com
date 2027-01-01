@@ -34,8 +34,7 @@
 // the Today card collapsed to its line (the run fails unless it shows an
 // overdue count) and member@'s day summaries off. note-full is a seeded note on its
 // full-screen entry page. The booklet is BOOKLET_SHEETS, each captured as it
-// prints (black on white), laid out as a fan on one desktop picture; quick-entry is Jot's sheet with a line typed, never
-// saved; easy-mode is the timeline as easyhelper@ and members the timeline as
+// prints (black on white), laid out as a fan on one desktop picture; easy-mode is the timeline as easyhelper@ and members the timeline as
 // easyviewer@ (family with the right access); offline is the timeline with the
 // browser offline and PowerSync stopped, once the offline banner shows (after
 // its grace, about 10 s on a built server; every other picture waits for a
@@ -52,6 +51,12 @@
 // drawn, above what Caretook makes of it: the iPhone app's own screens, taken
 // first by easy-entry-app.mjs into the folder PAIR_RESULTS names. Without it,
 // a run of every picture leaves them out.
+//
+// quick-entry is the iPhone app's own Jot too, with a line typed and papers it
+// has read: app-store-screenshots.mjs's Jot screen, put into the folder
+// JOT_RESULTS names as `quick-entry-<theme>[.es].jpg` (ops/runbook.md, _Marketing
+// pictures_: that script shoots light alone, so dark takes a hand). The phone's
+// status bar is cut off here. Without the folder, it is left out as well.
 //
 // For the live pictures it writes one note, a routine checkup (caretaker@
 // typing in it, for the Live now banner), and one event, a family lunch
@@ -153,23 +158,19 @@ registerHooks({
     }
   },
 });
-const APP = new URL("../../apps/web/app/", import.meta.url);
 const TEXT = new URL("../../packages/data/src/i18n/", import.meta.url);
-// When Jot reads a line into cards (English) or is a plain box.
-const { jotMode } = await import(new URL("lib/assistant/jotMode.ts", APP).href);
 // The entry page's Title (EntryHeader) and Place (EntryPlaceRow) field labels, per language.
 const { entryPage } = await import(new URL("en/entryPage.ts", TEXT).href);
 const { entrySections } = await import(new URL("en/entrySections.ts", TEXT).href);
 const { default: entryPageEs } = await import(new URL("es/entryPage.ts", TEXT).href);
 const { default: entrySectionsEs } = await import(new URL("es/entrySections.ts", TEXT).href);
-// Each language: its browser locale, its staged chat, the entry page's field
-// labels the live pictures type into, and whether Jot shows cards.
+// Each language: its browser locale, its staged chat and the entry page's field
+// labels the live pictures type into.
 const language = (code, locale, page, sections) => ({
   locale,
   chat: `marketing-chat${languageSuffix(code)}.html`,
   title: page.titleLabel,
   place: sections.place.label,
-  jotCards: jotMode(code) === "parse",
 });
 const LANGUAGES = {
   en: language("en", "en-US", entryPage.text, entrySections.text),
@@ -231,8 +232,6 @@ const QUALITY_STEP = 6;
 const QUALITY_FLOOR = 60;
 // The seeded note note-full opens.
 const FULL_NOTE = "Phone call with Maria about today";
-// Jot's typed line: a walk and a reading, two everyday logs.
-const JOT_LINE = "Walked to the mailbox with the walker; bp 128/76";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 mkdirSync(OUT, { recursive: true });
@@ -287,7 +286,7 @@ async function capture(page, width, top = 0, quality = QUALITY) {
   return Promise.race([shot, sleep(10_000).then(() => null)]);
 }
 
-async function shoot(page, name, theme, { connected = true, keepFocus = false, scrollTo = null } = {}) {
+async function shoot(page, name, theme, { connected = true, scrollTo = null } = {}) {
   if (!wanted(name)) return;
   if (page.frame !== FRAMES[FRAME_OF[name]]) {
     console.log(`FAIL ${name}: shot on a device not in its frame (${FRAME_OF[name]})`);
@@ -298,10 +297,10 @@ async function shoot(page, name, theme, { connected = true, keepFocus = false, s
   // chat pictures); then let fonts and transitions settle, and hide the caret.
   if (connected)
     await waitFor(page, () => window.caretookSync?.powersync.currentStatus.connected, { timeout: 20_000 });
-  await page.evaluate((keep) => {
-    if (!keep) document.activeElement?.blur?.();
+  await page.evaluate(() => {
+    document.activeElement?.blur?.();
     window.scrollTo(0, 0);
-  }, keepFocus);
+  });
   // Scroll so the element's top sits 12 px under the app's header (when it sticks, else 12 px from the top).
   // Twice: the header shrinks once the page scrolls.
   for (let i = 0; scrollTo && i < 2; i++) {
@@ -747,6 +746,24 @@ async function shootPair(browser, name) {
   await pair.context().close();
 }
 
+// Where a store capture (1320 x 2868) is cut for the phone frame: under its clock, and above the phone's home bar.
+const JOT_TOP = 166 / 1320;
+/** Jot in both themes: the app's own screen, without what the phone draws round it. */
+async function shootJot(browser) {
+  const phone = await openDevice(browser, "quick-entry");
+  for (const theme of ["light", "dark"]) {
+    const jpg = readFileSync(
+      join(process.env.JOT_RESULTS, `quick-entry-${theme}${languageSuffix(lang)}.jpg`),
+    );
+    await phone.setContent(
+      `<body style="margin:0;height:100vh;overflow:hidden"><img alt="" style="display:block;width:100%;margin-top:${-100 * JOT_TOP}%" src="data:image/jpeg;base64,${jpg.toString("base64")}">`,
+    );
+    await phone.evaluate(() => document.images[0].decode());
+    await shoot(phone, "quick-entry", theme, { connected: false });
+  }
+  await phone.context().close();
+}
+
 const browser = await chromium.launch();
 let noteId = null;
 let eventId = null;
@@ -758,7 +775,10 @@ try {
     for (const name of PAIRS.filter((n) => wanted(n)))
       if (process.env.PAIR_RESULTS) await shootPair(browser, name);
       else console.log(`${name}: left out, no PAIR_RESULTS (easy-entry-app.mjs)`);
-    if (SHOTS.every((name) => PAIRS.includes(name))) continue;
+    if (wanted("quick-entry"))
+      if (process.env.JOT_RESULTS) await shootJot(browser);
+      else console.log("quick-entry: left out, no JOT_RESULTS (app-store-screenshots.mjs)");
+    if (SHOTS.every((name) => PAIRS.includes(name) || name === "quick-entry")) continue;
     const m = await openDevice(browser, "timeline-rows");
     const c = await openDevice(browser, "timeline-rows");
     setView("rows");
@@ -829,25 +849,6 @@ try {
         await m.goto(`/app/groups/${GROUP}/${path}`);
         await m.locator(ready).first().waitFor({ state: "attached", timeout: 30_000 });
         await shoot(m, name, theme, { scrollTo });
-      }
-
-      // Jot with a line typed and its cards showing (English only has cards); closed unsaved.
-      if (wanted("quick-entry")) {
-        setView("rows");
-        await m.goto(timeline);
-        await waitFor(m, rowsShown, { timeout: 30_000 });
-        await m.locator("[data-tab-bar-jot]").click();
-        const box = m.locator('[data-quick-entry] textarea[name="quickEntry"]');
-        await box.waitFor({ timeout: 10_000 });
-        await box.fill(JOT_LINE);
-        if (LANGUAGES[lang].jotCards)
-          await m
-            .locator("[data-quick-entry] [data-quick-cards] [data-quick-card]")
-            .first()
-            .waitFor({ timeout: 10_000 });
-        await shoot(m, "quick-entry", theme, { keepFocus: true });
-        await box.fill("");
-        await m.keyboard.press("Escape");
       }
     }
 

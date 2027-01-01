@@ -69,6 +69,31 @@ describe("reading on in a long file", () => {
     expect(textRead(file)).toBe(stored);
   });
 
+  it("places the later pages under the first ones, each of which its reader gives from its own top", async () => {
+    const file = new Blob(["placed"], { type: "application/pdf" });
+    const line = (text: string, y: number, page: number) => ({
+      text,
+      page,
+      box: { x: 0, y, width: 50, height: 10 },
+    });
+    reads.mockImplementation((_file, _canCapture, range) =>
+      Promise.resolve({
+        text: {
+          lines: range ? [line("Third", 40, 0)] : [line("First", 40, 0), line("Second", 80, 1)],
+          barcodes: [],
+          pages: 3,
+          pagesRead: range ? 1 : 2,
+        },
+        photo: false,
+      }),
+    );
+    await stillOnce(file, false);
+    await readFurther([file], false);
+    const { lines } = (await readPaper([file], false)).still!.text;
+    expect(lines.map(({ text }) => text)).toEqual(["First", "Second", "Third"]);
+    expect(lines[2]!.box!.y).toBeGreaterThanOrEqual(90);
+  });
+
   it("stopped, goes on from the page after the last one read", async () => {
     const file = await long(34);
     const stop = new AbortController();

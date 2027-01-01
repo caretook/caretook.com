@@ -67,6 +67,8 @@ export type PapersDone =
       givenUp: number;
       seconds: number;
       stopped: boolean;
+      /** The Mac sent other questions meanwhile: these end, and another look asks the new ones. */
+      changed: boolean;
     };
 
 /**
@@ -156,7 +158,9 @@ const LASTING = new Set(["guardrail", "refusal", "language", "tooLong"]);
 /**
  * Reads every paper of `folder` that has no answers under the questions' mark yet. `tries`, kept by who looks
  * again and again, counts the reads that came to nothing for a lasting reason: a paper refused each time isn't
- * asked for ever, and one the model was only away for isn't given up on.
+ * asked for ever, and one the model was only away for isn't given up on. Before each paper, and before its answers
+ * are kept, the questions are looked at again: a new round of them ends this one, so no paper's new mark is written
+ * over with the old round's.
  */
 export async function summarizePapers(
   plugin: PaperSummaryPlugin,
@@ -184,8 +188,15 @@ export async function summarizePapers(
   const done = { read: 0, inParts: 0, failures: 0, unread: 0, unwritten: 0, seconds: 0 };
   const asker: Asker = { ask: (options) => plugin.ask(options), now: () => hooks.now() };
   let stopped = false;
+  let changed = false;
+  /** The mark of the questions the phone holds now; none where it couldn't say. */
+  const markNow = async () => {
+    const now = await plugin.papers({ folder });
+    return "failed" in now ? undefined : paperAsks(now.asks)?.mark;
+  };
   for (const [index, id] of waiting.entries()) {
-    if ((stopped = hooks.left())) break;
+    if ((stopped = hooks.left()) || (changed = index > 0 && ((await markNow()) ?? asks.mark) !== asks.mark))
+      break;
     hooks.say(`Paper ${skipped + index + 1} of ${first.papers.length}`);
     const paper = await plugin.paper({ folder, id });
     if ("failed" in paper) {
@@ -208,6 +219,13 @@ export async function summarizePapers(
       if (failed.every((kind) => LASTING.has(kind))) countTry(id);
       continue;
     }
+    const mark = await markNow();
+    // Whose questions these answers are can't be told: not kept, and asked again next time.
+    if (mark === undefined) {
+      done.unwritten += 1;
+      continue;
+    }
+    if ((changed = mark !== asks.mark)) break;
     const kept = await plugin.keep({
       folder,
       id,
@@ -231,7 +249,7 @@ export async function summarizePapers(
     done.failures += failed.length;
   }
   const givenUp = unanswered.filter((id) => tried(id) >= TRIES).length;
-  return { mark: asks.mark, papers: first.papers.length, skipped, ...done, givenUp, stopped };
+  return { mark: asks.mark, papers: first.papers.length, skipped, ...done, givenUp, stopped, changed };
 }
 
 const NO_BACKUP_WORD = "the phone couldn't confirm the papers' folder stays out of its backups";
@@ -251,7 +269,7 @@ export function papersLine(done: PapersDone): string {
   if ("failed" in done) return FAILED[done.failed] ?? `Stopped (${done.failed}).`;
   const waits = done.papers - done.skipped - done.read - done.givenUp;
   return (
-    (done.stopped ? "Stopped" : "Done") +
+    (done.changed ? "Stopped for the Mac's new questions" : done.stopped ? "Stopped" : "Done") +
     ` in ${Math.round(done.seconds)} s: ${done.read} of ${done.papers} papers summarized now` +
     (done.skipped ? `, ${done.skipped} answered before` : "") +
     (done.inParts ? `, ${done.inParts} read in parts (too long whole)` : "") +
@@ -266,10 +284,20 @@ export function papersLine(done: PapersDone): string {
 type Counts = Exclude<PapersDone, Failed>;
 /** The round's counts with the papers as a later look, which read nothing more, found them. */
 function asItStands(round: Counts, look: Counts): Counts {
-  const { papers, unread, unwritten, givenUp, stopped } = look;
+  const { papers, unread, unwritten, givenUp, stopped, changed } = look;
   // Those the round read are among the ones the look found answered.
   const read = Math.min(round.read, look.skipped);
-  return { ...round, papers, read, skipped: look.skipped - read, unread, unwritten, givenUp, stopped };
+  return {
+    ...round,
+    papers,
+    read,
+    skipped: look.skipped - read,
+    unread,
+    unwritten,
+    givenUp,
+    stopped,
+    changed,
+  };
 }
 
 export const WAITING = "Waiting for the Mac to send more.";
@@ -320,6 +348,8 @@ export async function keepReading(
       round = asItStands(round, done);
     }
     if (hooks.left()) break;
+    // New questions are here already: nothing to wait for.
+    if (!("failed" in done) && done.changed) continue;
     const unwritten = "failed" in done ? 0 : done.unwritten;
     const trouble = unwritten ? `The answers of ${unwritten} of the papers couldn't be written. ` : "";
     hooks.say(`${WAITING} ${failed ? lookFailed(failed) : trouble + line()}`.trim());

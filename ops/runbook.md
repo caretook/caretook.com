@@ -369,7 +369,14 @@ The public site's app pictures live on one public Vercel Blob store, shared by s
 
    Seed and shoot at one instant: `SEED_NOW=<ISO time> pnpm datastore:reset`, then the generator with `SHOT_NOW=<the same time>` (the seed lays its rows around `SEED_NOW`; the phones' clock starts at `SHOT_NOW`). Pick a past time from 9 AM to 1 PM in Los Angeles, the seed's zone (the generator refuses other hours), at most a day back (the morning round is given, the day's events are ahead), never a future time: sign-in tokens would look expired. The generator moves the live pictures' edit times to that clock itself.
 
-   The generator shoots every picture once per language in `LANGS` (default `en,es`): the Spanish pass sets the seed users' saved language, the browser locale and the language cookie to Spanish, stages `marketing-chat.es.html`, and names its files `<name>-<theme>-<width>.es.webp` (the uploader stores them as `…-es-<hash>.webp` in the manifest's `es` set). Both tools refuse a WebP whose width isn't its name's.
+   **Jot's picture (`quick-entry`) and the `easy-` pairs need the iPhone app's own screens first.** Without their folders the generator leaves them out with one log line, and the uploader keeps the old ones. For Jot, on a Mac with Xcode:
+
+   1. Take the screen per language with `scripts/browser-checks/app-store-screenshots.mjs` (its header has the command), `SHOTS_ONLY=jot`, and `SHOTS_LANG=es` for Spanish. The papers Jot has read and `SHOTS_LANG` come with `prd/android-catch-up`, where the screen is `3-jot`; before it lands the script takes a typed line alone, in English.
+   2. It shoots light only. For dark, change `"light"` to `"dark"` in its `simctl("ui", udid, "appearance", …)` line for one more run per language, and put it back.
+   3. Each run overwrites the last one's theme, so copy its JPEG out of the folder it prints, into one folder of your own, as `quick-entry-light.jpg`, `quick-entry-dark.jpg`, `quick-entry-light.es.jpg` and `quick-entry-dark.es.jpg`. All four are read, or only the two of the one language in `LANGS`.
+   4. Run the generator with `JOT_RESULTS=<that folder>`. The pairs' folder is `PAIR_RESULTS` (`easy-entry-app.mjs`).
+
+   The generator shoots every other picture once per language in `LANGS` (default `en,es`): the Spanish pass sets the seed users' saved language, the browser locale and the language cookie to Spanish, stages `marketing-chat.es.html`, and names its files `<name>-<theme>-<width>.es.webp` (the uploader stores them as `…-es-<hash>.webp` in the manifest's `es` set). Both tools refuse a WebP whose width isn't its name's.
 
    The uploader reads the token itself; to set it explicitly instead (from any checkout of the repo, never echoing it):
 

@@ -11,7 +11,7 @@ import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { PaperSaid, PickedPaper } from "./PaperFiles";
 import type { ReadingOn } from "./PaperPages";
 
-import { clockText, isContactKind, isWholeMoment, timeInZone } from "@caretook/data/domain";
+import { clockText, isContactKind, isWholeMoment, PAPER_STAY_KINDS, timeInZone } from "@caretook/data/domain";
 import { labelWords, medications as medicationWords, scan } from "@caretook/data/i18n";
 import { ListTodo } from "lucide-react";
 import { medicationForm } from "@caretook/data/labels/medications";
@@ -87,6 +87,7 @@ import { acceptContact, contactHere, isContactHere, sameContact } from "~/lib/pr
 import { madeBy, watchKept } from "~/lib/paperwork/keptByServer.sync";
 import { savePaper, undoPaper } from "~/lib/paperwork/savePaper.sync";
 import { undoStaysText } from "~/lib/medications/undoStays";
+import { fieldsLeft } from "~/lib/scan/fieldsLeft";
 import { reviewRows } from "~/lib/scan/reviewRows";
 import { printedFor } from "~/lib/scan/rowAsks";
 import { getSync } from "~/lib/sync";
@@ -159,27 +160,6 @@ const rowsRead = (checked: PaperChecked, same: MedicationReaders["sameMedicine"]
   );
 
 type Save = ComponentProps<typeof ScanReview<CheckField>>["save"];
-
-/** What the person types in: a tick or a button that has focus holds no half-typed word. */
-const TYPED_IN =
-  "textarea, select, [contenteditable=true], input:not([type=checkbox], [type=radio], [type=file], [type=button])";
-/** Waits until no field of the check has focus, so a word half typed and the keyboard stay; or until it is `left`. */
-const fieldsLeft = (left: AbortSignal) =>
-  new Promise<void>((done) => {
-    const typing = () => !!document.activeElement?.matches(TYPED_IN);
-    if (left.aborted || !typing()) return done();
-    const look = () => {
-      // The next field has focus only once this one's leaving is over.
-      setTimeout(() => {
-        if (!left.aborted && typing()) return;
-        document.removeEventListener("focusout", look);
-        left.removeEventListener("abort", look);
-        done();
-      });
-    };
-    document.addEventListener("focusout", look);
-    left.addEventListener("abort", look);
-  });
 
 /**
  * A paper's check, before anything is saved: what is asked first, then the hospital stay, the conditions, the
@@ -807,13 +787,17 @@ export function PaperReview({
 
   const saved = useRef<{ entry: string | null } | null>(null);
   const aboutRef = useRef<HTMLDivElement>(null);
+  /** The demo keeps no paper: with nothing read to tick either, there is nothing to save and no day to ask. */
+  const closeOnly = !head.keep && !found.length && onDemo();
   /** First of all: the file itself and whether it is kept, then whom the paper is about and its visit. */
   const first = (
     <div className="space-y-3 pb-2">
       <section aria-label={t("paper.files")} className="space-y-1.5" data-paper-kept={String(picked.length)}>
         {onDemo() ? (
           // No switch to say it beside: files are never kept there.
-          !head.keep && <p className="text-muted text-sm">{t("paper.notKept")}</p>
+          !head.keep && (
+            <p className="text-muted text-sm">{t(closeOnly ? "paper.notKeptFile" : "paper.notKept")}</p>
+          )
         ) : (
           <PaperFiles
             files={picked}
@@ -879,7 +863,7 @@ export function PaperReview({
       )}
     </div>
   );
-  const about = (
+  const about = closeOnly ? undefined : (
     <div ref={aboutRef} className="space-y-3 pb-3">
       {head.keep && (
         <Field label={t("paper.name")} kind="input">
@@ -1099,7 +1083,7 @@ export function PaperReview({
       // A stay is one of two kinds.
       options: (values) =>
         partOf(values) === "stay"
-          ? ["hospital", "emergency"].map((value) => ({ value, label: periodTypeText(value) }))
+          ? PAPER_STAY_KINDS.map((value) => ({ value, label: periodTypeText(value) }))
           : undefined,
       maxLength: MEDICATION_LIMITS.name,
     },
@@ -1268,7 +1252,8 @@ export function PaperReview({
           left: (count) => t("list.directionsLeft", { count }),
         },
       }}
-      saveNone={t("paper.save")}
+      saveNone={closeOnly ? undefined : t("paper.save")}
+      closeOnly={closeOnly}
       rowsNow={rowsNow}
       fields={fields}
       accept={(key, value) =>

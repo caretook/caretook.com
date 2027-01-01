@@ -1,6 +1,6 @@
 # Assistant (quick entry, actions)
 
-**Users see Jot** (`JOT`), code `quickEntry*`. **No remote AI**; English; [voice](jot-microphone.md).
+Users see **Jot**, code `quickEntry*`. No remote AI; English; [voice](jot-microphone.md).
 
 - **Actions** (`db/schema/assistant/assistantActions.ts`, client-safe): `assistantActionZSchema`, a union of eight kinds; all but `addTodo` have `occurredAt`. `actionDocument` gives the document either writes. **Actions carry no ids or device-only data**: the server runs them too.
 - **The parser** (`schema/quickEntry.ts`, pure): `parseQuickEntry(text, context)` → `{ parts: [{ text, readings: [{ kind, label, actions, confidence, warnings }] }] }`. Context: units, meds, providers, `now`, zone, `page`.
@@ -9,7 +9,7 @@
   - Each part has a note reading. Hard limits, BP order, a past-only kind's future time block; odd values warn.
   - **A vital's label or unit reads on either side, spaced or not** (`quickEntryVitalWords.ts`); between two labels, the first's, unless `74 hr 97 o2`. "fever n", n no body heat, is a rated symptom.
   - **Nutrition** (`quickEntryNutritionWords.ts`): ate/had + portion or meal word (else all); drank/had + volume, or a name before one; "had" never with a known med or dose form.
-  - Meds match by prefix, brand, edit distance; providers by last/practice name.
+  - Meds match by prefix, brand, edit distance; providers by last/practice name. Another (`isMedicine`) by one keeps its verb.
   - **The vocabulary** (`quickEntryVocabulary.ts`): `QUICK_ENTRY_VOCABULARY` rows `{ phrase, role, name?, unlessNext? }`, roles in `VocabularyRole` (`newMedication`, `newProvider`: `wholeLine`, not split); longest first. **Each kind-picking word: a row and a test row**.
   - **Kinds:** a part keeps each plausible reading. A **clearly named** provider (last name, title + name, practice name or its first word after at/to/from or a verb; not a first name) makes a linked event: title the leftover words, else the provider; place "at …", else its address; untimed, all-day today. `contactVerb`/`noteIncident` rank note over event; `symptomIncident` gives its symptom, no severity. A symptom's name is its words alone; a form ("nauseous") takes the group's catalog row, else its name. In prose a clear symptom (name + is/has/got, or a rating) lifts out; a piece is chat only if it's all known chat.
   - **Title or body** (`quickEntryFields.ts`): a line up to `TITLE_CUT` (60) is a note's or event's title; longer or multiline, all body.
@@ -19,7 +19,7 @@
 - **The phrase tests:** `pnpm test:jot` (`scripts/jot/`; CI, non-blocking) reads made-up `lists/` alone and combined against `floors.json`. A failure is `sorted` (phrase or `pinned.json`): bug, exception, question. A fix removes a mark once combined lines read it right too, `--raise`s. A list's new `version` restarts its rates.
 - **The runner** (`lib/assistant/quickEntry.sync.ts`): `runActions` validates the batch first, then writes it in one transaction. A symptom adds its catalog row; a refusal none. A scheduled dose names its nearest slot or interval instance (`doseSlotFor`), with the server's id (the slot's schedule; earlier batch doses count); a repeat, nothing.
 - **The guide** (`quickEntryGuide.ts`, pure): `groups/jot/`'s only lists.
-- **Preview wording** (`actionPreview`, `whenText`): connectors' too.
+- **Previews** (`actionPreview`): connectors' too.
 - **The box** (`components/quick-entry/`; card rules in `quickEntryCards.ts`):
   - Enter saves. A card per part: a badge (`[data-quick-kind]`), "Make it a note" / "Make it an event", same-kind alternatives Edit, Remove. Notices follow the title.
   - **Edit** opens the kind's sheet (`draftState`); notes, events, labs save, open.
@@ -33,7 +33,7 @@
 - **Notes are past-only.** A line with `noteAhead` ("tomorrow", "in 2 hours"; a time by a non-visit appointment word, or still to come today, past the 5-minute skew) gives `addTodo`: the line less its time words, with `dueOn` (and `dueTime`). Cards: Todo, Note (now), Event. A forced `n:` line ahead is a blocked note; a bare time ahead, only an event alternative.
 - **After save:** one note, event or lab opens its page's field (`quickEntryLanding.ts`); your first note in the group stays put (`staysPut`).
 - **The draft:** the first new medication or provider (`quickEntryNewItem.ts`; writers only), else the first event with a provider and no text (`markDraft`). Save writes the other cards, then opens it (an `EventDraft` in history). See [live-notes](live-notes.md).
-- **Undo after Save** (20 s) deletes it.
+- **Undo** (20 s) deletes.
 - **Commands** (`readCommand`, `quickEntryGoTo.ts`): read whole before splitting; device only. go to / jump to / show + a day (**viewer's** zone; future blocked) or + a page (`QUICK_ENTRY_PAGES`); a whole line in `HELP_PHRASES` is the cheat sheet; `NEW_TAB_PHRASES` set `newTab`.
 - **The sheet** (`QuickEntrySheet`): the box in a `Sheet` (`openQuickEntry`; iPhone focus: `afterSheetPaints`); the box, parser and scanner load after the page (`useQuickEntryPart`): the group layout imports none; a tap before types in `QuickEntryOpening`; Save closes it ([lines](scan-pages.md) no), Undo in its toast, not a Given all's. Keys: `/` outside a field, Cmd/Ctrl+K, where the button shows, not in a layer. **Readers** (`!canLog`): only `READER_REFUSAL`.
 - **Page context** (`pageContextFor` → `context.page`): a provider's page links a note or event naming none, a visit verb their event; a medication's page makes a dose line naming none ("gave 1", "skipped") its dose. A named one wins.

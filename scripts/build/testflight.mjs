@@ -135,6 +135,12 @@ export const serversIn = (dir, server) => ({
   otherServer: server === "production" ? holding(dir, new URL(SERVER_ORIGINS.staging).host) : [],
 });
 
+/** Whether a server's own page may reach `address`, by the `connect-src` of its headers: another server's sync address isn't there. */
+export const isServersSync = (headers, address) => {
+  const allowed = /^content-security-policy:.*?\bconnect-src ([^;\r\n]*)/im.exec(headers)?.[1].split(/\s+/) ?? [];
+  return allowed.includes(new URL(address).origin);
+};
+
 /** Read `app` (a signed App.app) for `faults`; `work` takes the files read on the way. */
 function factsOf({ app, work, method, wanted, address, server }) {
   const rights = join(work, "entitlements.plist");
@@ -165,6 +171,8 @@ function main() {
   const env = nativeEnv({ platform: "ios", server, release: true });
   const address = env.VITE_POWERSYNC_URL;
   if (address.includes(PLACEHOLDER)) throw new Error("VITE_POWERSYNC_URL is the placeholder");
+  if (!isServersSync(read("curl", ["-sSI", "--max-time", "30", `${SERVER_ORIGINS[server]}/app`]), address))
+    throw new Error(`VITE_POWERSYNC_URL isn't ${server}'s: its own is in that server's Content-Security-Policy header (connect-src)`);
 
   const identity = profile ? "Apple Distribution" : "Apple Development";
   if (!read("security", ["find-identity", "-v", "-p", "codesigning"]).includes(`"${identity}: `))

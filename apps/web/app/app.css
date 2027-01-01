@@ -219,6 +219,35 @@
   }
 }
 
+/* The page ends behind the floating tab bar (B-5329): its own ground, solid
+   from the screen's very edge (under Android's home handle too) to the bar's
+   middle, then clear 14px over the bar, so no row's words are cut in the strip
+   below it or round its ends. Short, so it never veils a whole row, and less than
+   the room the bar's spacer keeps above it, so the last row ends clear of
+   it. Over the page (its sticky parts are z-10), under what floats (z-30 and
+   up) and the bar (z-40). Gone with the bar while the keyboard is open. On
+   `body`, so a pull to refresh doesn't make it a part of a moved box; it goes
+   down with the bar. */
+@media screen and (width < 40rem) {
+  body:has([data-tab-bar])::after {
+    content: "";
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 20;
+    height: calc(var(--tab-bar-bottom) + var(--tab-bar-bar) + 0.875rem);
+    background: linear-gradient(
+      to top,
+      var(--color-base-200) calc(var(--tab-bar-bottom) + var(--tab-bar-bar) / 2),
+      transparent
+    );
+    pointer-events: none;
+    transform: translateY(var(--pull-y));
+  }
+  body:has([data-tab-bar][data-keyboard-open])::after {
+    content: none;
+  }
+}
+
 /* The horizon (B-3271): the Blue Ridge with the house and its lit windows, one
    drawing (`components/brand/blue-ridge.svg`, a copy of the brand kit's: its
    bare address is daylight, `#dark` the night, with snow and mist) for the
