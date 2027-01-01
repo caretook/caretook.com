@@ -36,6 +36,8 @@ export type ReviewRow<Key extends string = string> = {
   edited: boolean;
   /** The values the person changed or cleared themselves. */
   byHand?: readonly Key[];
+  /** The values read in doubt that an answer settled since. */
+  settled?: readonly Key[];
   /** The person took its tick off: no edit puts it back. */
   unticked?: boolean;
   /**
@@ -265,13 +267,24 @@ export const weighAgain = <Key extends string>(
     const here = rules.isHere(row.values, kept);
     if (here === row.here) return row;
     // A tick it takes away is the person's own no more: one given later is the app's.
-    return { ...row, here, ticked: row.ticked && !here, ...(here && { own: undefined, again: undefined }) };
+    // One ticked over its marks is still asked about, but where it now reads as what the group has.
+    return {
+      ...row,
+      here,
+      ticked: row.ticked && !here,
+      ...(here && { own: undefined }),
+      ...(here === "here" && { again: undefined }),
+    };
   });
 
 /** A row's doubts once one field's is answered: a doubt that was all in its named fields goes with the last. */
 const answered = <Key extends string>(row: ReviewRow<Key>, key: Key) => {
   const unsure = row.unsure.filter((one) => one !== key);
-  return { unsure, doubt: row.byField && row.doubt === "unsure" && !unsure.length ? null : row.doubt };
+  return {
+    unsure,
+    doubt: row.byField && row.doubt === "unsure" && !unsure.length ? null : row.doubt,
+    ...(unsure.length < row.unsure.length && { settled: [...new Set([...(row.settled ?? []), key])] }),
+  };
 };
 
 /**
@@ -376,6 +389,7 @@ export function editRow<Key extends string>(
     );
     const { unsure, doubt } = settled;
     const now: ReviewRow<Key> = { ...own, values, unsure, doubt, edited: true };
+    if (settled.settled) now.settled = settled.settled;
     if (value !== (row.values[key] ?? "")) now.byHand = [...new Set([...(row.byHand ?? []), key])];
     // A name typed over the record it was matched with, or picked for, is that record's no more.
     if (row.picked && key in row.picked) {

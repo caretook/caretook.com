@@ -2942,6 +2942,9 @@ export function ScanReview<Key extends string>({
       </li>
     );
   };
+  /** Its question stands as a row's to add: one the group has asks so only where its tick was taken off (`again`). */
+  const asksAsItem = (row: ReviewRow<Key>) =>
+    (!row.here || (!!row.again && checks.includes(row.id))) && rowAsks(row).length > 0;
   /** The yes to a row on its card. */
   const yesTo = (row: ReviewRow<Key>) => (canTick(row, rules) ? tickOf(row) : openRow(row.id, rules.name));
   /**
@@ -3482,7 +3485,7 @@ export function ScanReview<Key extends string>({
     if (!row) return null;
     if (thing.kind === "card") return <ul>{cardItem(row)}</ul>;
     if (open?.id === row.id) return <ul className="px-4">{item(row, tagOf(row))}</ul>;
-    return !row.here && rowAsks(row).length ? <ul>{checkItem(row)}</ul> : actCard(row);
+    return asksAsItem(row) ? <ul>{checkItem(row)}</ul> : actCard(row);
   };
   /** The question the card is at: another one is a card anew. */
   const cardKey = (thing: Thing) => {
@@ -3577,9 +3580,7 @@ export function ScanReview<Key extends string>({
     if (!asks) return <ul>{item({ ...row, checked: undefined }, tagOf(row), false, { inChecked: true })}</ul>;
     return (
       <CheckCard key={cardKey(thing)} first={false} anew>
-        <div className="py-1.5">
-          {!row.here && rowAsks(row).length ? <ul>{checkItem(row)}</ul> : actCard(row)}
-        </div>
+        <div className="py-1.5">{asksAsItem(row) ? <ul>{checkItem(row)}</ul> : actCard(row)}</div>
       </CheckCard>
     );
   };

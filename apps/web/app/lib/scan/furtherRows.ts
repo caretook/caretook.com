@@ -91,7 +91,9 @@ const overLater = <Key extends string>(
   // A doubt that is all in values they gave, or in the one the tick doesn't stand for, is none of the tick's.
   // One that is in doubt as it now reads is asked about by itself.
   const isSeen = (key: Key) =>
-    was.ticked || !!was.checked || (!was.unticked && old.unsure.includes(key) && !was.unsure.includes(key));
+    was.ticked ||
+    !!was.checked ||
+    (!was.unticked && !!was.settled?.includes(key) && !was.unsure.includes(key));
   const isMoved = keysOf(was.values, values).some(
     (key) => key !== apart && isSeen(key) && !isTheirs(key) && !isSame(key) && !read.unsure.includes(key),
   );

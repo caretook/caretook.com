@@ -28,12 +28,15 @@ const open = async (
     day,
     kept,
     has,
+    known,
     apart,
   }: {
     day?: ReviewDay<Key>;
     kept?: readonly ReviewRow<Key>[];
     /** What the group has under this name: a row of it would change its size. */
     has?: string;
+    /** What the group has under this name, which no row would change. */
+    known?: string;
     /** A row's color is asked by itself: its tick doesn't stand for it. */
     apart?: boolean;
   } = {},
@@ -54,6 +57,7 @@ const open = async (
       rules={{
         ...RULES,
         ...(has && { isHere: ({ name }) => (name === has ? "other" : false) }),
+        ...(known && { isHere: ({ name }) => (name === known ? "other" : false) }),
         ...(apart && { apart: "color" }),
       }}
       rowQuestions={{
@@ -140,23 +144,26 @@ test("rows in doubt ask a question at a time; the last answer ticks the row and 
   expect(save.mock.calls[0]?.[1]).toBe(1);
 });
 
-test("a stopped, a past and a second row whose tick a later page took off are asked about, and a yes ticks them", async () => {
+test("a stopped, a past, a second row and one the group has whose tick a later page took off are asked about, and a yes ticks them", async () => {
   const rows = [
     row("Alpha"),
     row("Bravo", [], { doubt: "stopped" }),
     row("Charlie", [], { doubt: "past" }),
     row("Alpha"),
+    row("Delta"),
   ];
   const kept = reviewRows(rows, RULES).map((one) => (one.id ? { ...one, again: true as const } : one));
-  const save = await open(rows, { kept });
-  expect(count()).toBe(3);
-  for (const id of [1, 2, 3]) {
+  const save = await open(rows, { kept, known: "Delta" });
+  expect(count()).toBe(4);
+  for (const id of [1, 2, 3, 4]) {
     await expect.poll(asks).toEqual([`${id}-row`]);
     await press(`[data-scan-ask="${id}-row"] [data-scan-answer="yes"]`);
   }
   await expect.poll(asks).toEqual([]);
   await press("[data-scan-save]");
-  await expect.poll(() => saved(save)?.map(([name]) => name)).toEqual(["Alpha", "Bravo", "Charlie", "Alpha"]);
+  await expect
+    .poll(() => saved(save)?.map(([name]) => name))
+    .toEqual(["Alpha", "Bravo", "Charlie", "Alpha", "Delta"]);
 });
 
 test("a row left out stays out through an edit beside it; its own tick asks it again", async () => {

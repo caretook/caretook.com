@@ -3,7 +3,17 @@ import type { ReviewRow, ReviewRules } from "./reviewRows";
 
 import { describe, expect, it } from "vitest";
 import { furtherRows, standingOver, workedRows } from "./furtherRows";
-import { asksLook, doneRow, editRow, holdsOf, reviewRows, settleRow, tickRow } from "./reviewRows";
+import {
+  asksLook,
+  doneRow,
+  editRow,
+  holdsOf,
+  reviewRows,
+  rowsOver,
+  settleRow,
+  tickRow,
+  weighAgain,
+} from "./reviewRows";
 
 // A file's rows with more of its pages read, over those the check opened with. Every name is made up or common.
 
@@ -134,6 +144,23 @@ describe("the rows a check opens with again", () => {
     }
   });
 
+  it("asks again about one ticked over an entry the group has, as the check weighs it anew", () => {
+    // The group has Aspirin in two strengths, neither of them the one the later page gives.
+    const rules: ReviewRules<Key> = {
+      ...RULES,
+      isHere: ({ strength }) => (strength ? "other" : "here"),
+    };
+    const before = row("Aspirin", { name: "Aspirin" });
+    const now = row("Aspirin\nAspirin 325 mg", { name: "Aspirin", strength: "325 mg" });
+    const rows = tickRow(reviewRows([before], rules), 0, rules);
+    const next = furtherRows([before], [now], "name");
+    const stood = standingOver(rows, new Set([0]), [before], next, "directions");
+    const [asked] = rowsOver(next.found, weighAgain(stood, rules), rules, 1);
+    expect(asked).toMatchObject({ here: "other", ticked: false });
+    expect(asksLook(asked!, rules)).toBe(true);
+    expect(doneRow([asked!], 0, rules)[0]?.ticked).toBe(true);
+  });
+
   it("asks about a value they said was right that now reads otherwise, while another is still asked", () => {
     const before = row("Asprin 81 mg?", ASPIRIN.reading.values, {
       unsure: ["name", "strength"],
@@ -145,7 +172,22 @@ describe("the rows a check opens with again", () => {
       { name: "Aspirin", strength: "325 mg" },
       { unsure: ["name"], doubt: "unsure", byField: true },
     );
+    // A page between that is sure of the same value changes nothing of it.
+    const sure = row(before.source, before.reading.values, {
+      unsure: ["name"],
+      doubt: "unsure",
+      byField: true,
+    });
     const settled = again(now, (rows) => settleRow(rows, 0, "strength", RULES), before)!;
+    const [kept] = settleRow(reviewRows([before], RULES), 0, "strength", RULES);
+    const [late] = standingOver(
+      [kept!],
+      new Set([0]),
+      [sure],
+      furtherRows([sure], [now], "name"),
+      "directions",
+    );
+    expect(holdsOf(late!, RULES)).toContain("lines");
     expect(settled).toMatchObject({ values: { strength: "325 mg" }, unsure: ["name"], ticked: false });
     const [named] = settleRow([settled], 0, "name", RULES);
     expect(named?.ticked).toBe(false);
