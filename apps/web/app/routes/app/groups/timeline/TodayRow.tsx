@@ -36,6 +36,9 @@ const END_LOOK = "link-hover text-muted inline-flex shrink-0 items-center text-x
 const END_BESIDE_ACTION =
   "max-sm:relative max-sm:-me-3 max-sm:w-11 max-sm:justify-end max-sm:self-stretch max-sm:pe-3 max-sm:before:absolute max-sm:before:inset-x-0 max-sm:before:top-1/2 max-sm:before:h-11 max-sm:before:-translate-y-1/2";
 
+/** The least width a row's words keep beside a button: with less (the narrowest phones), the button goes under them. */
+const WORDS_BESIDE_ACTION = "min-w-40";
+
 /** A row's place while nothing is known yet (a first visit this session). */
 export function TodayRowSkeleton({ row }: { row: string }) {
   return (
@@ -100,7 +103,7 @@ export function TodayRow({
       className={`${look?.row ?? ""} ${stale ? STALE : ""}`}
     >
       <div
-        className={`${ROW_HEIGHT} flex gap-2 px-3 text-sm ${oneLine ? "items-center" : "items-start py-1"}`}
+        className={`${ROW_HEIGHT} flex gap-x-2 px-3 text-sm ${oneLine ? "items-center" : "items-start py-1"} ${action ? "flex-wrap" : ""}`}
       >
         <Shown
           // Without See all, the margin centres the icon on the first line (the line's `py-1` and half its height).
@@ -110,7 +113,10 @@ export function TodayRow({
         />
         {/* `relative`: an sr-only text inside is absolute, so without it the line's overflow doesn't clip it; past a
             long title it then widened the whole page (a sideways scroll on phones), collapsed or not. */}
-        <div className={`relative min-w-0 flex-1 py-1 ${oneLine ? "truncate" : ""}`} data-today-line>
+        <div
+          className={`relative flex-1 py-1 ${oneLine ? "truncate" : ""} ${action ? WORDS_BESIDE_ACTION : "min-w-0"}`}
+          data-today-line
+        >
           {look && (
             <span className="sr-only" data-status-text>
               {t(`row.status.${status as Exclude<TodayStatus, "neutral">}`)}:{" "}
@@ -118,7 +124,7 @@ export function TodayRow({
           )}
           {children}
         </div>
-        {action}
+        {action && <div className={`${ROW_HEIGHT} ms-auto flex shrink-0 items-center`}>{action}</div>}
         {end.seeAll !== undefined && (
           <Link
             to={end.seeAll}

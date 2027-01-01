@@ -430,7 +430,8 @@ describe("the medications row", () => {
       await found(() => row("medications")?.querySelector("[data-med-open]"))
     ).getBoundingClientRect();
     expect(name.right).toBeLessThanOrEqual(line.right + 1);
-    expect(name.width).toBeGreaterThan(40);
+    // Well past its icon: its words show.
+    expect(name.width).toBeGreaterThan(100);
   });
 
   test("a viewer sees the row as text with See all: no Dose sheet link, no Given all", async () => {
