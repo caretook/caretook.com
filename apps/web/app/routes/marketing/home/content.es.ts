@@ -39,6 +39,8 @@ export const homeContentEs = {
   app: {
     id: "get-the-app",
     heading: "Descarga la app",
+    haveHeading: "Ya tienes la app",
+    open: "Abrir la app",
     body: "Para iPhone y Android.",
     code: "Apunta aquí la cámara de tu teléfono",
     codeAlt: "Un código que abre la página de la app en la tienda de tu teléfono",

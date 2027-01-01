@@ -8,4 +8,12 @@
          server's too (ANDROID_REMINDERS_CHANNEL): a phone keeps a channel by it for good, so it never changes. -->
     <string name="reminders_channel_id" translatable="false">reminders</string>
     <string name="reminders_channel">Reminders</string>
+    <!-- The sites this app belongs to, in the app's own word: Chrome then tells them it is installed
+         (lib/app-shell/installedApp.ts). The hosts of the manifest's App Links. -->
+    <string name="asset_statements" translatable="false">
+        [{\"relation\": [\"delegate_permission/common.handle_all_urls\"],
+          \"target\": {\"namespace\": \"web\", \"site\": \"https://caretook.com\"}},
+         {\"relation\": [\"delegate_permission/common.handle_all_urls\"],
+          \"target\": {\"namespace\": \"web\", \"site\": \"https://staging.caretook.com\"}}]
+    </string>
 </resources>

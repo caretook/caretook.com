@@ -49,6 +49,8 @@ export const homeContent = {
   app: {
     id: "get-the-app",
     heading: "Get the app",
+    haveHeading: "You have the app",
+    open: "Open the app",
     body: "For iPhone and Android.",
     /** Beside the code, on a computer. */
     code: "Point your phone's camera here",
