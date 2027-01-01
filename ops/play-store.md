@@ -293,11 +293,15 @@ The words, if Google asks. No form for these was found on [its page](https://sup
 ## On the day (B-3168)
 
 1. **The first release goes public as soon as Google approves it,** in the United States. That is the plan. Managed publishing, Google's way to wait after approval, [can't be used](https://support.google.com/googleplay/android-developer/answer/9859654) "when publishing an app for the first time".
-2. **The release is live,** with `/delete-account` on it, and the store build is made from it.
-3. **Signing:** a new app gets [three signing keys](https://support.google.com/googleplay/android-developer/answer/9842756) of Google's, beside our upload key. `ANDROID_CERT_SHA256` takes each one's SHA-256, separated by commas: an install signed with a key that isn't there doesn't open our links.
-4. **Read this file against that build,** with the flags as they are on in production, and Google's questions again. The note and the tables change with a flag; with every scan off, the text reader's rows go too.
-5. **Compare with the iPhone's file:** the two stores say the same of the same feature.
-6. **Make the feature graphic and the screenshots.** The UX review sees each at full size.
-7. **Make and fill the review account** ([how](app-store.md#the-review-account)) and sign in with it once on the store build.
-8. **Paste,** and fill in the blanks.
-9. **Submit,** on the owner's yes.
+2. **A real Android phone has passed the try** (B-4980), on a build from Play's internal test track. No build goes to the public before that. Jot's microphone then goes one of two ways:
+   - **It passed too:** the button and the permission go on together (B-5110), in the release the store build is made from. This page then gains the microphone, its new words approved first.
+   - **It failed:** nothing to take out, since a production build already leaves the permission out. Android launches without speaking to Jot, and this page stays as it is. The cost is that one feature; typing to Jot works, and a later update can bring it.
+3. **The release is live,** with `/delete-account` on it, and the store build is made from it.
+4. **Signing:** a new app gets [three signing keys](https://support.google.com/googleplay/android-developer/answer/9842756) of Google's, beside our upload key. Production's `ANDROID_CERT_SHA256` takes each one's SHA-256, separated by commas: an install signed with a key that isn't there doesn't open our links.
+5. **Read this file against that build,** with the flags as they are on in production, and Google's questions again. The note and the tables change with a flag; with every scan off, the text reader's rows go too.
+6. **Compare with the iPhone's file:** the two stores say the same of the same feature.
+7. **Make the feature graphic and the screenshots.** The UX review sees each at full size.
+8. **Make and fill the review account** ([how](app-store.md#the-review-account)) and sign in with it once on the store build.
+9. **Data safety, as a file:** export Google's sample CSV from the form, fill it in from the tables above, import it, and read the preview against them.
+10. **Paste** the rest, and fill in the blanks.
+11. **Submit,** on the owner's yes.
