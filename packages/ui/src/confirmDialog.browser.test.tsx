@@ -293,7 +293,7 @@ describe("ConfirmDialog opened from a menu", () => {
     // Frames as fast as they can come, as on a display far past 60 Hz. By messages, not timers: the browser
     // holds a chain of timers to 4 ms each, and 60 of those can outlast the dialog's wait.
     let frames = 0;
-    let menuGone: (() => void) | null = null;
+    let menuGone: (() => void) | undefined;
     const due = new Map<number, FrameRequestCallback>();
     let lastId = 0;
     const channel = new MessageChannel();
@@ -311,11 +311,13 @@ describe("ConfirmDialog opened from a menu", () => {
     });
     const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => void due.delete(id));
     // Only the frames since the press count.
-    const pressed = () => (frames = 0);
+    const pressed = () => {
+      frames = 0;
+      menuGone = () => menu.remove();
+    };
     document.addEventListener("click", pressed, { capture: true, once: true });
     const menu = document.body.appendChild(document.createElement("div"));
     menu.setAttribute("role", "menu");
-    menuGone = () => menu.remove();
     let openedOverMenu: boolean | null = null;
     const watch = new MutationObserver(() => {
       if (native()?.open && openedOverMenu === null)
