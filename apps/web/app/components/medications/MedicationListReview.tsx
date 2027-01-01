@@ -267,9 +267,11 @@ function ListCheck({
         title: said("list.title"),
         lead: (rows) => said("list.lead", { count: rows.filter(({ doubt }) => doubt !== "missed").length }),
         add: (count, updates = 0, chosen = [], rows = []) => {
-          const stopped = chosen.filter((row) => !row.as && stops(row, rows)).length;
+          const stopping = chosen.flatMap((row) => (!row.as && stops(row, rows)?.id) || []);
+          // Two lines of the one medicine stop it once.
+          const stopped = new Set(stopping).size;
           if (stopped) {
-            const added = count - updates - stopped;
+            const added = count - updates - stopping.length;
             const does = [
               added && said("paper.countAdd", { count: added }),
               updates && said("paper.countUpdate", { count: updates }),
