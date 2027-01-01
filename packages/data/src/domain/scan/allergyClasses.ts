@@ -9,7 +9,9 @@ import { foldSearchText } from "../search/search";
 // medicine sold as one of the class, by its plain name without the salt. The FDA splits some kinds people name as
 // one: sulfonamide antibacterial and antimicrobial; quinolone antimicrobial and fluoroquinolone antibacterial;
 // macrolide, macrolide antimicrobial and macrolide antibacterial; the tetracycline-class drug, antimicrobial and
-// antibacterial. Opioids are its opioid agonists and the partial one, without loperamide, which nobody means by one.
+// antibacterial. Opioids are its opioid agonists, the partial one and the agonist/antagonists (butorphanol, nalbuphine,
+// pentazocine), without three nobody means by one: loperamide and eluxadoline, which act on the gut, and
+// difelikefalin, given for the itch of dialysis.
 //
 // Where the directory says no class, by what the medicine's own US label calls it: levofloxacin and cefprozil (sold,
 // their class left blank); and some no longer sold, which an old list may still name (cefditoren, chlorpropamide,
@@ -64,8 +66,9 @@ const KINDS: Kinds = [
   ],
   [
     /\b(?:opioids?|opiates?|narcotics?|opioides?|opiaceos?|narcoticos?)\b/,
-    "alfentanil buprenorphine codeine dihydrocodeine fentanyl hydrocodone hydromorphone levorphanol meperidine " +
-      "methadone morphine oxycodone oxymorphone propoxyphene remifentanil sufentanil tapentadol tramadol",
+    "alfentanil buprenorphine butorphanol codeine dihydrocodeine fentanyl hydrocodone hydromorphone levorphanol " +
+      "meperidine methadone morphine nalbuphine oxycodone oxymorphone pentazocine propoxyphene remifentanil " +
+      "sufentanil tapentadol tramadol",
   ],
 ];
 

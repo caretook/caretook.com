@@ -24,7 +24,7 @@ const known = (platform) => {
 /** Words beside the ones left out, in each language: not finding these means the check looked in the wrong place. */
 const BESIDE = ["Doesn't change these medications", "No cambia estos medicamentos"];
 /** Where the marked words and switches are. */
-const SAID = ["packages/data/src/i18n/en/scan.ts", "packages/data/src/i18n/es/scan.ts", "packages/data/src/i18n/en/connections.ts", "packages/data/src/i18n/es/connections.ts", "packages/data/src/i18n/en/groupSettings.ts", "packages/data/src/i18n/es/groupSettings.ts", "apps/web/app/lib/app-shell/flags.ts"];
+export const SAID = ["packages/data/src/i18n/en/scan.ts", "packages/data/src/i18n/es/scan.ts", "packages/data/src/i18n/en/connections.ts", "packages/data/src/i18n/es/connections.ts", "packages/data/src/i18n/en/groupSettings.ts", "packages/data/src/i18n/es/groupSettings.ts", "apps/web/app/lib/app-shell/flags.ts"];
 
 const START = /^\s*(?:\/\/|\{?\/\*) store-build(?:\((ios|android)\))?:(.*?)(?:\*\/\}?)?\s*$/;
 const END = /^\s*(?:\/\/|\{?\/\*) store-build end\s*(?:\*\/\}?)?\s*$/;

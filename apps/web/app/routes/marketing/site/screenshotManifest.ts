@@ -675,29 +675,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-light-420-0f19b76e.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-light-420-9f4c194e.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-light-840-8f0aaaa7.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-light-840-f2b06367.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-dark-420-1cceb4c4.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-dark-420-57bf48c4.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-dark-840-814861e3.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-dark-840-f6a65a14.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-light-420-es-78e45b4f.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-light-420-es-23fea7b7.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-light-840-es-e59dc6a3.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-light-840-es-134ae35f.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-dark-420-es-c9bd1eec.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-dark-420-es-607fb545.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-dark-840-es-a0b19cee.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-dark-840-es-2d2b5653.webp",
       },
     },
   },

@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { parseYaml } from "../../packages/data/src/db/roles/syncConfig.ts";
-import { appFiles, exportOptions, exportStep, faults, parseArgs, PLACEHOLDER, pushHostsOf, serversIn } from "./testflight.mjs";
+import { SERVER_ORIGINS } from "./native.mjs";
+import { appFiles, exportOptions, exportStep, faults, isServersSync, parseArgs, PLACEHOLDER, pushHostsOf, serversIn } from "./testflight.mjs";
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const domains = ["applinks:caretook.com", "webcredentials:caretook.com"];
@@ -35,10 +36,10 @@ describe("the TestFlight file", () => {
     const text = read(".github/workflows/testflight-archive.yml");
     const doc = parseYaml(text);
     // The branch names the server, and none is taken for granted.
-    expect(doc.on).toEqual({ push: { branches: ["testflight/staging/**", "testflight/production/**"] } });
-    expect(doc.jobs.archive.env.SERVER).toBe(
-      "${{ startsWith(github.ref_name, 'testflight/production/') && 'production' || 'staging' }}",
-    );
+    expect(Object.keys(doc.on)).toEqual(["push"]);
+    const named = doc.on.push.branches.map((branch) => /^testflight\/(\w+)\/\*\*$/.exec(branch)?.[1]);
+    expect(named.sort()).toEqual(Object.keys(SERVER_ORIGINS).sort());
+    for (const server of named) expect(doc.jobs.archive.env.SERVER).toContain(`'${server}'`);
     expect(Object.values(doc.jobs).map((job) => job["runs-on"])).toEqual(["xcode-27"]);
     expect(doc.permissions).toEqual({ contents: "read" });
     expect(text).not.toMatch(/secrets\./);
@@ -124,6 +125,14 @@ describe("the TestFlight file", () => {
     writeFileSync(join(dir, "a.js"), 'api="https://caretook.com"');
     expect(serversIn(dir, "staging")).toEqual({ holdsServer: false, otherServer: [] });
     expect(serversIn(dir, "production")).toEqual({ holdsServer: true, otherServer: [] });
+  });
+
+  it("knows a server's own sync address by what its page may reach", () => {
+    const headers =
+      "HTTP/2 200\r\nContent-Security-Policy: default-src 'self'; connect-src 'self' https://made-up.example.com; img-src https://other.example.com\r\n";
+    expect(isServersSync(headers, "https://made-up.example.com/")).toBe(true);
+    expect(isServersSync(headers, "https://other.example.com")).toBe(false);
+    expect(isServersSync("HTTP/2 200\r\n", "https://made-up.example.com")).toBe(false);
   });
 
   it("reads the push host out of built scripts", () => {

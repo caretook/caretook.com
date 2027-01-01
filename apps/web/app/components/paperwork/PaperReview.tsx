@@ -11,7 +11,7 @@ import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { PaperSaid, PickedPaper } from "./PaperFiles";
 import type { ReadingOn } from "./PaperPages";
 
-import { clockText, isContactKind, isWholeMoment, timeInZone } from "@caretook/data/domain";
+import { clockText, isContactKind, isWholeMoment, PAPER_STAY_KINDS, timeInZone } from "@caretook/data/domain";
 import { labelWords, medications as medicationWords, scan } from "@caretook/data/i18n";
 import { ListTodo } from "lucide-react";
 import { medicationForm } from "@caretook/data/labels/medications";
@@ -1099,7 +1099,7 @@ export function PaperReview({
       // A stay is one of two kinds.
       options: (values) =>
         partOf(values) === "stay"
-          ? ["hospital", "emergency"].map((value) => ({ value, label: periodTypeText(value) }))
+          ? PAPER_STAY_KINDS.map((value) => ({ value, label: periodTypeText(value) }))
           : undefined,
       maxLength: MEDICATION_LIMITS.name,
     },
