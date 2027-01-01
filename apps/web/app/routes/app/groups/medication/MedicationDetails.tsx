@@ -17,7 +17,7 @@ import { medicationSheetStateAt } from "~/lib/medications/medicationSheets";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
-import { formatDate, scheduleText, stoppedText } from "@caretook/data/schema";
+import { formatDate, scheduleText, scheduleWithPasses, stoppedText } from "@caretook/data/schema";
 
 /**
  * What the medication is (its type, or "not set") and how it's taken
@@ -52,7 +52,7 @@ export function MedicationDetails({
   const schedules = canWrite && medication.status === "current";
   const unset = medication.schedule.type === "unknown";
   /** Whether the schedule is said by times of day: the others name none a zone could change. */
-  const timed = medication.schedule.type === "scheduled";
+  const timed = scheduleWithPasses(medication.schedule, passes).type === "scheduled";
   // The medication whose strip was shown here.
   const [stripFor, setStripFor] = useState<string | null>(null);
   if (schedules && unset && stripFor !== medication.id) setStripFor(medication.id);

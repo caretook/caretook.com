@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, newId, recipientHome, TEST_USER } from "../../../../../test/fixtures";
+import { at, fx, medicationPass, newId, recipientHome, TEST_USER } from "../../../../../test/fixtures";
 import { medicationEntriesQuery } from "~/lib/medications/medications.sync";
 import { MEDICATION_TYPE_LABELS } from "@caretook/data/domain";
 import { medicationPrint } from "@caretook/data/i18n";
@@ -190,14 +190,22 @@ describe("the page", () => {
   test("with the recipient in another zone, the schedule says whose times they are", async () => {
     // Chicago is neither zone the tests run in, so it is always another zone.
     const unset = fx.medication({ name: "Examplol", schedule: { type: "unknown" } });
-    const fixtures = [recipientIn("America/Chicago"), SPRINGFIELD(), unset];
+    const comfort = medicationPass({
+      name: "Comfort",
+      timing: { type: "asNeeded", maxPerDay: 4, minMinutes: 240 },
+    });
+    const inComfort = fx.medication({
+      name: "Placebol",
+      schedule: { type: "scheduled", slots: [{ passId: comfort.id }] },
+    });
+    const fixtures = [recipientIn("America/Chicago"), SPRINGFIELD(), unset, comfort, inComfort];
     const timed = await open(medicationUrl(LISINOPRIL.id), { fixtures });
     await waitUntil(onPage, "the page");
     expect(medPage().rows.schedule).toContain("Times are in Springfield, IL time");
     await timed.screen.unmount();
 
     // One that names no time has none to place (B-5310).
-    for (const { id } of [ACETAMINOPHEN, unset]) {
+    for (const { id } of [ACETAMINOPHEN, unset, inComfort]) {
       const untimed = await open(medicationUrl(id), { fixtures, role: "viewer" });
       await waitUntil(onPage, "the page");
       expect(medPage().rows.schedule).not.toContain("Times are in");
