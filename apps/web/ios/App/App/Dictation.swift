@@ -90,7 +90,7 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
                 }
                 take.onLimit = { [weak self] in
                     guard let self, mine == self.turn else { return }
-                    Task { @MainActor in await self.endAtLimit(take, id: id) }
+                    Task { @MainActor in await self.endByPhone(take, id: id) }
                 }
                 self.held = take
                 try take.listen()
@@ -144,9 +144,10 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// The take reached its time limit: it is heard as after a stop, and the page is told what it gave.
+    /// The phone ends the take: its time limit, or a call or another app taking the microphone. What was said is
+    /// heard as after a stop, and the page is told what it gave.
     @available(iOS 26.0, *)
-    @MainActor private func endAtLimit(_ take: DictationTake, id: String) async {
+    @MainActor private func endByPhone(_ take: DictationTake, id: String) async {
         guard held === take else { return }
         turn += 1
         unwatch()
@@ -185,7 +186,8 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
         atLimit = nil
     }
 
-    /// While a take listens: it ends as the app is left, or as a call or another app takes the microphone.
+    /// While a take listens: it ends with nothing as the app is left, and with the words so far as a call or another
+    /// app takes the microphone, which nobody chose.
     @MainActor private func watch() {
         unwatch()
         let center = NotificationCenter.default
@@ -200,9 +202,15 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
             center.addObserver(
                 forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main, using: left
             ),
-            center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { note in
+            center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
                 let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-                if type == AVAudioSession.InterruptionType.began.rawValue { left(note) }
+                guard type == AVAudioSession.InterruptionType.began.rawValue else { return }
+                Task { @MainActor [weak self] in
+                    guard #available(iOS 26.0, *), let self, let id = self.takeId,
+                          let take = self.held as? DictationTake
+                    else { return }
+                    await self.endByPhone(take, id: id)
+                }
             }
         ]
     }
@@ -331,6 +339,8 @@ private final class DictationTake {
         engine.prepare()
         try engine.start()
         listening = true
+        // The phone locks itself untouched, which would end the take and lose what was said.
+        UIApplication.shared.isIdleTimerDisabled = true
         timer = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.limit))
             guard !Task.isCancelled else { return }
@@ -412,6 +422,7 @@ private final class DictationTake {
         if listening {
             engine.inputNode.removeTap(onBus: 0)
             engine.stop()
+            UIApplication.shared.isIdleTimerDisabled = false
         }
         // Also when the microphone never started: other apps get their sound back.
         if sessionOpen {
