@@ -57,6 +57,8 @@ describe("a value put right in speech", () => {
     ["Blood pressure 120 over 70. Hang on, 126 over 74.", "bp 126/74"],
     ["I gave her metformin, wait, it was the lisinopril", "dose 1 1 tablet 2:00 PM"],
     ["Gave two Tylenol, actually just one, at 1:15", "dose 2 one tablet 1:15 PM"],
+    ["Gave two Tylenol, wait, one Tylenol given", "dose 2 one tablet 2:00 PM"],
+    ["Blood pressure was about 130, no, 138 over 80", "bp 138/80"],
     ["Gave two Tylenol at 1:15, no, just one", "dose 2 one tablet 1:15 PM"],
     ["She had her metformin at 10, no, more like 11 this morning", "dose 0 1 tablet 11:00 AM"],
     ["Her pain is a 6, well, she says it's a 7 now", "Pain 7"],
@@ -93,7 +95,7 @@ const vitals = (line: string) =>
         ? action.readings.map((one) =>
             one.type === "bloodPressure"
               ? `bp ${one.systolic}/${one.diastolic}`
-              : `${one.type} ${Math.round(one.value)}`,
+              : `${one.type} ${"value" in one ? one.value : ""}`,
           )
         : [],
     ),
