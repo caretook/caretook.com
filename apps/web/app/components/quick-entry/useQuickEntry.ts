@@ -27,7 +27,7 @@ import { offerUndo } from "~/lib/medications/passUndo";
 import { beginLanding, releaseLanding } from "~/lib/assistant/quickEntryLanding";
 import { draftState, eventDraftFor, eventDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { recentLineFor, recordLine } from "~/lib/assistant/recentLines";
-import { isListedMedicine } from "~/lib/assistant/whoseMedicine";
+import { isListedMedicine, newMedicineNames } from "~/lib/assistant/whoseMedicine";
 import { useDrugNames } from "~/lib/medications/drugNames";
 import { getSync } from "~/lib/sync";
 import { inNewTab, runCommand } from "~/lib/assistant/runCommand";
@@ -145,6 +145,7 @@ export function useQuickEntry({
   const page = useMemo(() => pageContextFor(params), [params]);
   const lists = useDrugNames();
   const isMedicine = useMemo(() => isListedMedicine(lists), [lists]);
+  const newMedicines = useMemo(() => newMedicineNames(lists, medications), [lists, medications]);
   const recipient = group.recipient?.name;
   // The reading and what it was read against, kept together for whoever asks more of the same line.
   const { parts, context, read } = useMemo(() => {
@@ -169,6 +170,7 @@ export function useQuickEntry({
       page,
       recipient,
       isMedicine,
+      newMedicines,
     };
     const read = (line: string) => partsForRole(parseQuickEntry(line, context).parts, group.canWrite);
     return { parts: read(text), context, read };
@@ -186,6 +188,7 @@ export function useQuickEntry({
     page,
     recipient,
     isMedicine,
+    newMedicines,
     group.canWrite,
   ]);
 

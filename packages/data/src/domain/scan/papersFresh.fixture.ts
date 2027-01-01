@@ -412,7 +412,7 @@ const FRESH_SUMMARY: FixturePaper = {
     },
     { name: "Amlodipine", strength: "5 mg", directions: "1 tablet by mouth daily", said: "continue" },
     { name: "Naproxen", strength: "220 mg", said: "stop" },
-    { name: "Hydrochlorothiazide", strength: "25 mg", said: "stop" },
+    { name: "Hydrochlorothiazide", strength: "25 mg", said: "hold" },
   ],
   given: [
     // Refused or held, with its time printed: kept for a look, with no dose.
@@ -1354,7 +1354,7 @@ const FRESH_TRANSFER: FixturePaper = {
     { name: "Cholecalciferol", strength: "1,000 units", directions: "1 tab PO daily", said: "new" },
     { name: "Senna", strength: "8.6 mg", directions: "2 tabs PO at bedtime as needed", said: "continue" },
     { name: "Tramadol", strength: "50 mg", said: "stop" },
-    { name: "Furosemide", strength: "20 mg", said: "stop" },
+    { name: "Furosemide", strength: "20 mg", said: "hold" },
   ],
   given: [
     // Refused or held, with its time printed: kept for a look, with no dose.

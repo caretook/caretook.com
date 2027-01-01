@@ -342,12 +342,32 @@ describe("paperActs", () => {
     expect(paperActs([row], [medication("five", "Warfarin", "5 mg")])).toEqual([{ act: "here", id: "five" }]);
   });
 
+  it("changes nothing the group has for a medicine on hold, and saves one it hasn't as no current one", () => {
+    const row = {
+      values: { part: "home", name: "Warfarin", strength: "5 mg", said: "hold" } as const,
+      source: "HOLD warfarin 5 mg",
+    };
+    expect(paperActs([row], [medication("five", "Warfarin", "5 mg")])).toEqual([{ act: "here", id: "five" }]);
+    expect(paperActs([row], [])).toEqual([{ act: "addStopped" }]);
+    const given = { values: { part: "given", name: "Warfarin", amount: "5 mg" } as const, source: "" };
+    expect(paperActs([row, given], [medication("five", "Warfarin", "5 mg")])[1]).toMatchObject({
+      goesOn: false,
+    });
+  });
+
   it("never offers a medicine the paper stops as a current one", () => {
     const { acts, named } = read("DischargeTable");
     expect(acts[named("Lisinopril").key]).toEqual({ act: "addStopped" });
     // The paper stops the one the group has: its hospital doses go on it, and it doesn't go on at home.
-    const stopping = read("AltaHospital", [medication("furosemide", "Furosemide (Lasix)", "40 mg")]);
-    expect(stopping.acts[stopping.named("Furosemide").key]).toMatchObject({ act: "stop", id: "furosemide" });
+    const warfarin = { part: "home", name: "Warfarin", strength: "5 mg", said: "stop" } as const;
+    const rows = [
+      { values: warfarin, source: "STOP warfarin 5 mg" },
+      { values: { part: "given", name: "Warfarin", amount: "5 mg" } as const, source: "" },
+    ];
+    expect(paperActs(rows, [medication("five", "Warfarin", "5 mg")])).toMatchObject([
+      { act: "stop", id: "five" },
+      { act: "given", goesOn: false },
+    ]);
   });
 });
 
@@ -839,7 +859,6 @@ describe("planPaper", () => {
       about: [],
       events: [],
       finds: NO_FINDS,
-      todoLinks: [],
     });
   });
 
@@ -882,7 +901,7 @@ describe("planPaper", () => {
     expect(off!.medications.length).toBeGreaterThan(0);
   });
 
-  it("makes a visit with the contact the same save adds, and links it and the to-do only where the paper is kept", () => {
+  it("makes a visit with the contact the same save adds, and links it only where the paper is kept", () => {
     const draft = contactDraft({ values: { name: "Ola Fenn, NP", kind: "clinician" }, unsure: [] });
     const planOf = (keep: boolean) =>
       planPaper(
@@ -900,22 +919,18 @@ describe("planPaper", () => {
               key: 9,
               values: { part: "visit", name: "Heart check", when: "2027-01-05T10:30", who: "Ola Fenn, NP" },
             },
-            { key: 10, values: { part: "todo", name: "Lab check in 2 weeks" } },
           ],
         }),
       );
     for (const keep of [true, false]) {
-      const { contacts, finds, events, todoLinks } = planOf(keep);
+      const { contacts, finds, events } = planOf(keep);
       const [visit] = finds.visits;
-      const [todo] = finds.todos;
       expect(visit).toMatchObject({ row: 9, people: [contacts.rows[0]!.id] });
       expect(finds.periods.map(({ row, content }) => [row, content.type])).toEqual([
         [7, "hospital"],
         [7, "home"],
       ]);
-      expect({ events, todoLinks }).toEqual(
-        keep ? { events: [visit!.id], todoLinks: [todo!.id] } : { events: [], todoLinks: [] },
-      );
+      expect(events).toEqual(keep ? [visit!.id] : []);
     }
   });
 

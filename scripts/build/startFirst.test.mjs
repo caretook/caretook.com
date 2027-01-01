@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { LABEL_CHECK_ID, TRY_ID } from "./appIds.mjs";
-import { isBlank, limits, makePhone, startedIn, untilFirstScreen, unused } from "./startFirst.mjs";
+import { answer, isBlank, limits, makePhone, startedIn, turnOf, untilFirstScreen, unused } from "./startFirst.mjs";
 
 /** A 24-bit BMP, 8 by 16, whose pixels `at(x, y)` gives as grey. */
 const bmp = (at) => {
@@ -153,6 +153,29 @@ describe("a build is started before it goes on a phone", () => {
     expect(unused({ "iOS-26-3": [check(22)] }, phone, isAlive)).toEqual({ kept: null, old: [] });
   });
 });
+
+// Each deletion may hang for as long as it is given: unbounded, a healthy run outlasts the one waiting for its lock.
+it("ends its turn with the kept simulator in time, leaving the old ones it can't get to", () => {
+  let clock = 0;
+  const turn = turnOf(100, () => clock);
+  clock = 40;
+  const taken = [];
+  turn.clear(["a", "b", "c"], (udid, within) => {
+    taken.push([udid, within]);
+    clock += udid === "a" ? 20 : within;
+  });
+  expect({ taken, clock }).toEqual({ taken: [["a", 60], ["b", 40]], clock: 100 });
+});
+
+// One only asked to stop would hold the kept simulator's lock past its turn.
+it("ends a command that ignores being asked to stop, once its time is up", () => {
+  const dir = mkdtempSync(join(tmpdir(), "start-first-test-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const finished = join(dir, "finished");
+  const stubborn = `trap '' TERM; for n in 1 2 3 4 5 6 7 8 9 10; do sleep 0.3; done; : > "$0"`;
+  expect(() => answer("/bin/sh", ["-c", stubborn, finished], 500)).toThrow("ETIMEDOUT");
+  expect(existsSync(finished)).toBe(false);
+}, 15_000);
 
 /**
  * Runs `startFirst` in a process of its own, with a stand-in for Xcode's `xcrun`: its `launch` and `io` (a picture) are

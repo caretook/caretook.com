@@ -505,6 +505,35 @@ A staff role, admin or support, is given only to an account that has a passkey, 
 2. **Run Remove passkeys** (`remove-passkeys.yml`) from the environment's branch: the environment, the account's email and why (the audit log keeps the reason; the public log shows neither). It removes every passkey of that account, signs it out everywhere, disconnects its assistants and emails its owner (not on the demo, nor a disabled account: tell them yourself). After half a minute it looks again, and takes off any passkey, session signed in with one, or assistant added meanwhile, until a look finds nothing (three minutes at most). So **they wait until it's green** before adding a passkey or connecting an assistant. If it fails saying to run it again, do. It refuses an account that isn't staff, or that has no passkey, session signed in with one, or assistant.
 3. **They sign in** with an emailed link or code (and their two-factor code, if on), add a new passkey in Account settings, **Sign-in**, then sign in with it. Their role is unchanged.
 
+## A parent takes back their consent
+
+Someone under 18 needs a parent's or guardian's yes to use Caretook ([terms](../apps/web/app/routes/marketing/terms/content.ts)). When a parent writes that they take it back, an admin locks the account by hand and **keeps the data until someone who may ask wants it deleted** (the founder, 1 January 2027). No lawyer has read these steps.
+
+**What arrives:** a message to privacy@caretook.com, or by the contact page. Nothing comes by itself: Caretook doesn't listen for an app store's own notice that a parent said no, and acting on one waits for a lawyer.
+
+1. **Open a case** and write down the day it arrived, as for any [data request](data-requests.md#when-a-request-comes-in). Names and addresses stay in the case.
+2. **Check who asks, before locking.** We can see neither who is under 18 nor who the parent is, so:
+   - Ask the parent for the account's email address, and to write from an address the account's holder can confirm. Then write to the account's address and ask its holder whether this is their parent or guardian.
+   - No answer, or a no: an admin judges, and writes in the case why they locked it or didn't. If asking could put someone at risk, ask the founder first.
+   - Never ask for an identity document or health details, and don't tell the writer whether the address has an account until this is settled.
+   - **A child under 13** is another matter: the privacy page promises to delete that account. A deletion can't be undone and the claim may be false, so check it the same way first. If it looks true, lock the account while you check, then go by [Deleting an account](data-requests.md#deleting-an-account); but where the account's holder didn't confirm the parent, the founder decides before anything is deleted.
+3. **Is the person the only owner of a shared care group?** The group goes on, but with nobody to run it. Ask whom the family wants, and make that member an owner on the group's page. The lock doesn't wait for it.
+4. **Lock it:** `/admin/users`, the account, **Disable account**. The reason names the case, nothing else. Never **Delete account** here.
+5. **Write to both** that it is locked, that the data is kept, how it is lifted and how to ask for deletion. The app tells the person nothing: a right password reads as a wrong one.
+
+**What the lock does:**
+
+- It signs the account out everywhere, the website and the phone apps alike, and refuses every way back in (password, passkey, emailed link or code).
+- It disconnects their AI assistants, and stops their reminders, their calendar links and the updates to their Google Calendar. The calendar already in Google stays there.
+- Sync already under way can last up to 15 minutes, and a phone that is offline keeps its copy until it is next online (one with unsent changes, up to 30 days).
+- It doesn't stop a new account under another address.
+
+**What stays:** everything. In a shared group the person is still listed as a member, and the notes, events, doses and todos they added stay, under their name, for the others. A group's owner can still remove them.
+
+**Lifting it:** the parent writes again, from the address in the case, that they agree. Then **Re-enable account**, with the case as the reason. The person signs in as before, with their groups as they were, and connects their assistants again. Anyone else who asks (the person says they are 18 now, or that the writer isn't their parent): the founder decides.
+
+**Deleting it:** only when asked, by the person or by a parent the account's holder confirmed in step 2, and within the **45 days** the privacy page gives, counted from the day that request arrived. Go by [Deleting an account](data-requests.md#deleting-an-account), which also says what stays in a shared group. A parent the holder didn't confirm, a child under 13's too: the founder decides before anything is deleted, within the same 45 days. The person can't download a copy while it is locked. If they want one first, the parent has to agree to lifting the lock for it.
+
 ## Rollback
 
 - **Vercel instant rollback** (the project → Deployments → a previous one → Instant Rollback). Seconds, no rebuild.

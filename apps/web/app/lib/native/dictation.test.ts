@@ -99,12 +99,13 @@ describe("dictation", () => {
     }
   });
 
-  it("asks the iPhone about the language itself; Android, whose listener is English's, is never asked for another", async () => {
-    expect(await dictation.canListen("es")).toBe(true);
-    expect(plugin.available).toHaveBeenCalledExactlyOnceWith({ language: "es" });
-    onPhone("android");
-    expect(await dictation.canListen("es")).toBe(false);
-    expect(plugin.available).toHaveBeenCalledOnce();
+  it("asks either phone about the language itself", async () => {
+    for (const platform of ["ios", "android"]) {
+      onPhone(platform);
+      plugin.available.mockClear();
+      expect(await dictation.canListen("es")).toBe(true);
+      expect(plugin.available).toHaveBeenCalledExactlyOnceWith({ language: "es" });
+    }
   });
 
   it("gives the language and the names, shows the words so far, and answers the take's own words on stop", async () => {

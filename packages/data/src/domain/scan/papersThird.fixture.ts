@@ -983,7 +983,7 @@ export const PAPERS_THIRD: readonly FixturePaper[] = [
       },
       { name: "Losartan", strength: "50 mg", directions: "1 tablet every morning", said: "continue" },
       { name: "Semaglutide", strength: "0.5 mg", directions: "Once a week on Sundays", said: "continue" },
-      { name: "Meloxicam", strength: "15 mg", directions: "1 tablet once a day", said: "stop" },
+      { name: "Meloxicam", strength: "15 mg", directions: "1 tablet once a day", said: "hold" },
     ],
     given: [
       // Refused or held, with its time printed: kept for a look, with no dose.

@@ -5,7 +5,7 @@ import type { ContactField, PaperField, PaperFindField, PaperFindPart } from "@c
 
 /**
  * `home`: a medicine to take, change or stop at home. `given`: one given in the hospital. `contact`: a person or place.
- * The rest are what a paper says beside them (`PaperFindPart`): the stay, a visit, a thing to book, a condition.
+ * The rest are what a paper says beside them (`PaperFindPart`): the stay, a visit, a condition.
  */
 export type PaperPartName = "home" | "given" | "contact" | PaperFindPart;
 
@@ -13,7 +13,7 @@ export type PaperPartName = "home" | "given" | "contact" | PaperFindPart;
 export type CheckField = PaperField | ContactField | PaperFindField | "which";
 export type CheckValues = Partial<Record<CheckField, string>>;
 
-const FINDS: ReadonlySet<string> = new Set<PaperFindPart>(["stay", "visit", "todo", "condition"]);
+const FINDS: ReadonlySet<string> = new Set<PaperFindPart>(["stay", "visit", "condition"]);
 const isFindPart = (part: string | undefined): part is PaperFindPart => !!part && FINDS.has(part);
 
 /** Which kind a row is. One that says none is a medicine for home, as the paper's reader leaves it. */
@@ -22,13 +22,12 @@ export const partOf = ({ part }: { part?: string }): PaperPartName =>
 
 /** Whether a row is a medicine, for home or given: the only kinds the medicine rules judge. */
 export const isMedicine = (values: { part?: string }) => ["home", "given"].includes(partOf(values));
-/** Whether a row is a stay, a visit, a to-do or a condition (`paperFinds`). */
+/** Whether a row is a stay, a visit or a condition (`paperFinds`). */
 export const isFind = (values: { part?: string }) => isFindPart(values.part);
 
 /**
  * Each kind's heading key (the greatest stands first, `ReviewGroups`) and the fields its row shows, in the
- * review's own order of fields. A field shown only sometimes says when beside its words (`PaperReview`). A visit and
- * a thing to book stand under one heading: both are what comes next.
+ * review's own order of fields. A field shown only sometimes says when beside its words (`PaperReview`).
  */
 export const PAPER_KINDS: Readonly<
   Record<PaperPartName, { heading: string; fields: ReadonlySet<CheckField> }>
@@ -40,7 +39,6 @@ export const PAPER_KINDS: Readonly<
     fields: new Set<CheckField>(["name", "which", "strength", "form", "directions", "reason"]),
   },
   visit: { heading: "1next", fields: new Set<CheckField>(["name", "when", "who", "where"]) },
-  todo: { heading: "1next", fields: new Set<CheckField>(["name"]) },
   given: {
     heading: "1given",
     fields: new Set<CheckField>(["name", "which", "amount", "route", "every", "first", "last", "times"]),

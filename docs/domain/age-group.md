@@ -7,4 +7,5 @@ At its first start the app asks the phone for the person's age group (some state
 - **The mark** (`ageMark.ts`): `open` or `stopped`, never the age or the group; the install's, so a sign-out leaves it. `oldEnough` and `declined` keep `open`, never asked again; `under13` keeps `stopped`; `noAnswer` changes nothing, so it lets people in and asks at the next start. From `stopped` only `oldEnough` opens: a no, an error or airplane mode doesn't.
 - No time limit on the question itself: people read. After 10 seconds Not now lets them in; an answer under 13 that comes later reloads the app into the stop.
 - **Push waits too** ([push](native.md#push)): Android's push library would register with Google at first start, so the manifest turns that off (`firebase_messaging_auto_init_enabled`); the push plugin's `register` turns it on.
+- **A parent who takes back their consent** writes to us, and an admin locks the account by hand ([runbook](../../ops/runbook.md#a-parent-takes-back-their-consent)); the data stays until its deletion is asked for. No code acts on a store's own notice of it.
 - Trying it: [native-apps](../../ops/native-apps.md#the-age-group).

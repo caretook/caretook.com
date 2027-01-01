@@ -11,7 +11,7 @@ import { parseJson } from "../core/json";
 // What the server kept of a paper's save after this device's Undo deleted it: a member changed or used it, and
 // this device hadn't synced that yet. The server then leaves the record, and the next sync brings it back here.
 
-const TABLES = ["medication", "provider", "timeline_entry", "todo", "recipient_condition", "care_period"];
+const TABLES = ["medication", "provider", "timeline_entry", "recipient_condition", "care_period"];
 type Row = Computed<{ id: string; name: string | null; kind: string | null; details: string | null }>;
 
 /** The records a save made that its Undo takes back, by id: taken before the Undo, which empties `saved` as it goes. */
@@ -24,14 +24,12 @@ export const madeBy = ({ paper, medications, doses, contacts, finds }: SavedPape
     ...finds.periods,
     finds.conditions,
     finds.visits,
-    finds.todos,
   ].flatMap((some: readonly { id: string }[]) => some.map(({ id }) => id));
 
 /** Those of `ids` that are live on this device, by table. */
 const liveOf = async (db: SyncDb, ids: readonly string[]) => {
   const named: Record<string, string> = {
     timeline_entry: "title AS name, kind, details",
-    todo: "title AS name, NULL AS kind, NULL AS details",
     care_period: "label AS name, type AS kind, NULL AS details",
   };
   const rows = await Promise.all(
@@ -71,7 +69,6 @@ const namesOf = async (db: SyncDb, live: Map<string, Row[]>): Promise<UndoStays>
       ...doses.flatMap(({ name }) =>
         name && !medications.includes(name) ? [t("undoStays.dose", { name })] : [],
       ),
-      ...plain("todo"),
       ...plain("recipient_condition"),
       // A stay and where they went after it are one: said once, as the Undo says it.
       ...of("care_period")

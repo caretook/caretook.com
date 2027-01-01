@@ -127,6 +127,18 @@ describe("timeline quick entry new items", () => {
       ]);
     });
 
+    test("a listed medicine the group lacks is one to add by its name alone, and a name near a listed one says so", async () => {
+      const device = await open();
+      await type("metformin 500 mg twice a day", ["medication"]);
+      expect(plain(cards()[0]?.querySelector("[data-quick-detail]"))).toBe("500 mg · twice a day");
+      await type("new med metformn 500 mg", ["medication"]);
+      expect(cards()[0]?.querySelector("[data-quick-title]")?.textContent).toBe("Metformn");
+      await expect.poll(() => cards()[0]?.textContent).toContain("Did you mean Metformin?");
+      await userEvent.click(await found(saveButton));
+      await expect.poll(() => device.location()).toBe(`${GROUP_URL}/medications/list/new`);
+      await expect.poll(valueOf("data-medication-form", "name")).toBe("Metformn");
+    });
+
     test("the rest of a line saves first, then the sheet opens", async () => {
       const device = await open();
       await type("pain 4; new med amlodipine 5 mg", ["symptom", "medication"]);

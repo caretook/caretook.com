@@ -8,7 +8,7 @@
 import type { Language } from "@caretook/data/schema";
 
 import { errorKind } from "../scan/errorKind";
-import { isNativeApp, nativePlatform } from "./platform";
+import { isNativeApp } from "./platform";
 
 /** Where a refused microphone is turned on: the app's page in the phone's settings, the scanner's way there. */
 export { openPhoneSettings } from "./textCapture";
@@ -65,8 +65,6 @@ const heardOf = (answer: { text?: unknown; floor?: unknown }): Heard | { failed:
 /** Can this phone listen in `language`? Only in the app, where its plugin says so: not the web or an older app. */
 export async function canListen(language: Language): Promise<boolean> {
   if (!isNativeApp()) return false;
-  // Android's listener hears English alone, whatever it is asked.
-  if (language !== "en" && nativePlatform() === "android") return false;
   try {
     return (await (await loadDictation()).Dictation.available({ language })).able === true;
   } catch (error) {

@@ -401,7 +401,7 @@ const EMERGENCY_VISIT: FixturePaper = {
       directions: "1 tablet twice daily with meals",
       said: "continue",
     },
-    { name: "Hydrochlorothiazide", strength: "25 mg", said: "stop" },
+    { name: "Hydrochlorothiazide", strength: "25 mg", said: "hold" },
   ],
   given: [
     { name: "Acetaminophen", amount: "1,000 mg", doses: ["2026-10-03T22:05"] },
@@ -589,7 +589,7 @@ const ALTA_HOSPITAL: FixturePaper = {
       was: "500 mg",
     },
     { name: "Losartan", strength: "50 mg", directions: "1 tableta al día", said: "continue" },
-    { name: "Furosemide", strength: "40 mg", said: "stop" },
+    { name: "Furosemide", strength: "40 mg", said: "hold" },
   ],
   given: [
     { name: "Ceftriaxone", amount: "1 g", doses: ["2026-09-14T18:00", "2026-09-16T18:00"] },

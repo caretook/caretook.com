@@ -62,7 +62,7 @@ class DictationPlugin : Plugin() {
     private var present: Take? = null
 
     /**
-     * The app is in front. The phone's own questions over it, for the microphone and for fetching English, pause it
+     * The app is in front. The phone's own questions over it, for the microphone and for fetching a language, pause it
      * as leaving does, so a take that hasn't opened the microphone outlives a pause; it opens none until it is back.
      */
     private var inFront = true
@@ -87,20 +87,26 @@ class DictationPlugin : Plugin() {
         }
     }
 
+    /** Whether this phone can listen in the page's `language` ("en", "es"). */
     @PluginMethod
     fun available(call: PluginCall) = onMain {
-        if (!canListen(context)) return@onMain call.resolve(JSObject().put("able", false))
-        English.ask(context, SUPPORT_MS) { call.resolve(JSObject().put("able", it?.language != null)) }
+        val speech = Speech.of(call.getString("language"))
+        if (speech == null || !canListen(context)) return@onMain call.resolve(JSObject().put("able", false))
+        speech.ask(context, SUPPORT_MS) { call.resolve(JSObject().put("able", it?.region != null)) }
     }
 
-    /** Answers once the microphone is open, or rejects with the kind: `denied`, `unready`, `failed`, `unsupported`. */
+    /**
+     * Answers once the microphone is open, or rejects with the kind: `denied`, `unready`, `failed`, `unsupported`.
+     * `take` is the id the page gives this take, `language` what will be spoken.
+     */
     @PluginMethod
     fun start(call: PluginCall) = onMain {
         if (!canListen(context)) return@onMain call.fail("unsupported")
         val id = call.getString("take") ?: return@onMain call.fail("failed")
+        val speech = Speech.of(call.getString("language")) ?: return@onMain call.fail("failed")
         val names = call.getArray("names")?.toList<Any>().orEmpty().filterIsInstance<String>()
         drop()
-        val take = Take(context, main, id, names) { around?.keepScreenOn = it }
+        val take = Take(context, main, id, speech, names) { around?.keepScreenOn = it }
         present = take
         if (getPermissionState("microphone") == PermissionState.GRANTED) return@onMain begin(take, call)
         requestPermissionForAlias("microphone", call, "microphoneAnswered")
@@ -122,23 +128,23 @@ class DictationPlugin : Plugin() {
 
     private fun begin(take: Take, call: PluginCall) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return call.fail("unsupported")
-        English.ready(context, READY_MS) { language ->
-            if (language == null && present === take) {
+        take.speech.ready(context, READY_MS) { region ->
+            if (region == null && present === take) {
                 drop()
                 return@ready call.fail("unready")
             }
-            val go = { listen(take, language, call) }
+            val go = { listen(take, region, call) }
             if (inFront || present !== take) go() else whenBack = go
         }
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun listen(take: Take, language: String?, call: PluginCall) {
-        if (present !== take || language == null) return call.fail("failed")
+    private fun listen(take: Take, region: String?, call: PluginCall) {
+        if (present !== take || region == null) return call.fail("failed")
         take.onPreview = { notifyListeners("preview", JSObject().put("take", take.id).put("text", it)) }
         take.onEnded = { notifyListeners("ended", it.said().put("take", take.id)) }
         try {
-            take.listen(language)
+            take.listen(region)
             call.resolve()
         } catch (_: Exception) {
             drop()
@@ -212,10 +218,10 @@ class DictationPlugin : Plugin() {
     private fun PluginCall.fail(kind: String) = reject(kind, kind)
 
     private companion object {
-        /** The longest the phone may take to say whether it hears English. */
+        /** The longest the phone may take to say whether it hears a language. */
         const val SUPPORT_MS = 5_000L
 
-        /** The longest a start waits for the phone's English, which may have to be fetched. */
+        /** The longest a start waits for the phone's speech files, which may have to be fetched. */
         const val READY_MS = 15_000L
     }
 }
@@ -227,9 +233,9 @@ private class Heard(val text: String, val floor: Double)
 private fun canListen(context: Context) =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
 
-private fun request(language: String) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+private fun request(region: String) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, region)
 
 /**
  * The phone's listeners, one at a time. One made in the moment the last is let go gets that one's end as its own
@@ -252,18 +258,28 @@ private object Listeners {
     }
 }
 
-/** The English the phone's listener offers: the phone's own region where it has it, else American. */
-private object English {
-    /** How long between two looks at whether Android 13 has fetched the language. */
-    private const val AGAIN_MS = 1_500L
+/**
+ * One language of the page's as the phone's listener offers it: in the phone's own region where the phone speaks it
+ * and the listener offers that, else in the first of `regions`.
+ */
+private class Speech private constructor(private val language: String, private val regions: List<String>) {
+    /** What the listener has: `region` is null where it has none, and `installed` false where it is to fetch. */
+    class Offer(val region: String?, val installed: Boolean)
 
-    /** What the listener has: `language` is null where it has no English, and `installed` false where it is to fetch. */
-    class Offer(val language: String?, val installed: Boolean)
+    /** The phone's own region is worth a fetch; without it, one already here comes before one to fetch. */
+    private fun offer(here: List<String>, toFetch: List<String>): Offer {
+        val own = Locale.getDefault().stripExtensions().takeIf { it.language == language }?.toLanguageTag()
+        for (wanted in listOf(listOfNotNull(own), regions)) {
+            here.firstOf(wanted)?.let { return Offer(it, true) }
+            toFetch.firstOf(wanted)?.let { return Offer(it, false) }
+        }
+        return Offer(null, false)
+    }
 
-    private fun List<String>.pick(): String? {
+    /** The first of `wanted` that is in the list, as the list writes it. */
+    private fun List<String>.firstOf(wanted: List<String>): String? {
         val tags = associateBy { it.replace('_', '-').lowercase(Locale.ROOT) }
-        val own = Locale.getDefault().takeIf { it.language == "en" }?.toLanguageTag()?.lowercase(Locale.ROOT)
-        return tags[own] ?: tags["en-us"]
+        return wanted.firstNotNullOfOrNull { tags[it.replace('_', '-').lowercase(Locale.ROOT)] }
     }
 
     /** Asks the phone. `done` once, on the main thread, with null when it can't say in time. */
@@ -271,9 +287,9 @@ private object English {
     fun ask(context: Context, patience: Long, done: (Offer?) -> Unit) =
         once(context, patience, done) { listener, _, answer ->
             support(context, listener) { has ->
-                val here = has?.installedOnDeviceLanguages?.pick()
-                val toFetch = has?.run { pendingOnDeviceLanguages + supportedOnDeviceLanguages }?.pick()
-                answer(has?.let { Offer(here ?: toFetch, here != null) })
+                answer(
+                    has?.run { offer(installedOnDeviceLanguages, pendingOnDeviceLanguages + supportedOnDeviceLanguages) },
+                )
             }
         }
 
@@ -281,7 +297,7 @@ private object English {
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun support(context: Context, listener: SpeechRecognizer, told: (RecognitionSupport?) -> Unit) =
         listener.checkRecognitionSupport(
-            request("en-US"),
+            request(regions.first()),
             context.mainExecutor,
             object : RecognitionSupportCallback {
                 override fun onSupportResult(has: RecognitionSupport) = told(has)
@@ -290,34 +306,34 @@ private object English {
         )
 
     /**
-     * The language to listen in once it is on the phone. If it isn't, the phone is told to fetch it, and may ask the
+     * The region to listen in once its speech files are on the phone. If they aren't, the phone is told to fetch them, and may ask the
      * person first, over the app; null past `patience`, the fetch going on.
      */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun ready(context: Context, patience: Long, done: (String?) -> Unit) {
         val until = SystemClock.elapsedRealtime() + patience
         ask(context, patience) { offer ->
-            val language = offer?.language
+            val region = offer?.region
             when {
-                language == null -> done(null)
-                offer.installed -> done(language)
-                else -> fetch(context, language, until - SystemClock.elapsedRealtime(), done)
+                region == null -> done(null)
+                offer.installed -> done(region)
+                else -> fetch(context, region, until - SystemClock.elapsedRealtime(), done)
             }
         }
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun fetch(context: Context, language: String, patience: Long, done: (String?) -> Unit) =
+    private fun fetch(context: Context, region: String, patience: Long, done: (String?) -> Unit) =
         once(context, patience, done) { listener, main, answer ->
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 // Android 13 fetches without a word, and drops the request with its listener if that goes at once: it
                 // stays, asked again and again, until the language is here or `patience` is over.
-                listener.triggerModelDownload(request(language))
+                listener.triggerModelDownload(request(region))
                 val again = object : Runnable {
                     override fun run() {
                         main.postDelayed(this, AGAIN_MS)
                         support(context, listener) { has ->
-                            has?.installedOnDeviceLanguages?.pick()?.let(answer)
+                            has?.installedOnDeviceLanguages?.firstOf(listOf(region))?.let(answer)
                         }
                     }
                 }
@@ -325,11 +341,11 @@ private object English {
                 return@once
             }
             listener.triggerModelDownload(
-                request(language),
+                request(region),
                 context.mainExecutor,
                 object : ModelDownloadListener {
                     override fun onProgress(completedPercent: Int) = Unit
-                    override fun onSuccess() = answer(language)
+                    override fun onSuccess() = answer(region)
                     override fun onScheduled() = Unit
                     override fun onError(error: Int) = answer(null)
                 },
@@ -365,6 +381,17 @@ private object English {
             }
         }, Listeners.rest())
     }
+
+    companion object {
+        /** How long between two looks at whether Android 13 has fetched the language. */
+        private const val AGAIN_MS = 1_500L
+
+        /** The regions tried for each language the page speaks. */
+        private val REGIONS = mapOf("en" to listOf("en-US"), "es" to listOf("es-US", "es-MX", "es-ES"))
+
+        /** Null for a language the page has no regions for. */
+        fun of(language: String?) = REGIONS[language]?.let { Speech(language.orEmpty(), it) }
+    }
 }
 
 /**
@@ -372,7 +399,8 @@ private object English {
  * the preview, and once the sound ends they are the take's.
  */
 private class Take(
-    private val context: Context, private val main: Handler, val id: String, private val names: List<String>,
+    private val context: Context, private val main: Handler, val id: String, val speech: Speech,
+    private val names: List<String>,
     /** Keeps the screen on, or lets it go: a phone that locks itself would end the take and lose what was said. */
     private val awake: (Boolean) -> Unit,
 ) {
@@ -414,7 +442,7 @@ private class Take(
 
     /** Opens the microphone, and hands its sound to the phone's listener from the first piece. */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    fun listen(language: String) {
+    fun listen(region: String) {
         val opened = Microphone { main.post { over(heard()) } }
         microphone = opened
         opened.open()
@@ -429,7 +457,7 @@ private class Take(
         // What is said before the listener is there waits in memory.
         val hear = Runnable {
             try {
-                hear(language, opened)
+                hear(region, opened)
             } catch (_: Exception) {
                 over(null)
             }
@@ -439,11 +467,11 @@ private class Take(
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun hear(language: String, opened: Microphone) {
+    private fun hear(region: String, opened: Microphone) {
         listener = Listeners.make(context).also {
             it.setRecognitionListener(Words())
             it.startListening(
-                request(language)
+                request(region)
                     .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     .putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(names))
                     .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, opened.sound)

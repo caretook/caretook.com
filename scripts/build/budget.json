@@ -11,7 +11,8 @@
       "apps/web/app/routes/account/callRefusal.ts", "apps/web/app/lib/auth/useSubmitOnce.ts",
       "apps/web/app/lib/auth/authMessages.ts"],
     "sign-in": ["apps/web/app/routes/marketing/home/"],
-    "group": ["apps/web/app/lib/timeline/timeline.sync.ts", "apps/web/app/lib/sync/schema.ts", "drizzle-orm", "drizzle-zod"]
+    "group": ["apps/web/app/lib/timeline/timeline.sync.ts", "apps/web/app/lib/sync/schema.ts", "drizzle-orm", "drizzle-zod"],
+    "app-home": ["apps/web/app/lib/timeline/timeline.sync.ts", "apps/web/app/lib/sync/schema.ts", "drizzle-orm", "drizzle-zod"]
   },
   "together": { "lucide-react": ["icons", "icons-pages", "icons-marketing", "icons-public"] },
   "keepOut": { "public": ["icons", "icons-pages"], "sign-in": ["icons-marketing"], "app": ["icons-pages"] },

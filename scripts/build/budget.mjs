@@ -135,8 +135,9 @@ export function groupSize(listing, group) {
   return (listing.groups[group] ?? []).reduce((sum, chunk) => sum + (listing.chunks[chunk]?.gzip ?? 0), 0);
 }
 
-/** A module id without the pnpm store prefix. */
-const shortId = (id) => id.slice(id.lastIndexOf("node_modules/") + (id.includes("node_modules/") ? 13 : 0));
+/** A module id without the pnpm store prefix, or our own file's path in the repo. */
+const shortId = (id) =>
+  id.includes("node_modules/") ? id.slice(id.lastIndexOf("node_modules/") + "node_modules/".length) : repoPath(id);
 
 export function formatViolation(v) {
   if (v.kind === "forbidden") return `${v.group}: ${v.chunk} contains ${shortId(v.module)} (forbidden: ${v.pattern})`;

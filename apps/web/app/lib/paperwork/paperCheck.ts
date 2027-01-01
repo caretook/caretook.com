@@ -82,7 +82,7 @@ export type PaperChecked = {
   tags: readonly { id: string; name: string }[];
   /** The group's contacts. */
   contacts: readonly LocalProvider[];
-  /** Its care periods, and the events, to-dos and conditions such a paper may print again. */
+  /** Its care periods, and the events and conditions such a paper may print again. */
   group: PaperGroup;
 };
 
