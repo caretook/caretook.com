@@ -25,7 +25,7 @@ The iPhone's calls, events, failure kinds, tail, limits and one rule, but:
 - **The app opens the microphone** and pipes the sound in memory: a pause doesn't end a take (`EXTRA_SEGMENTED_SESSION`), `floor` is measured. One hearing gives preview and answer.
 - **English to be fetched:** the phone asks, over the app (62 MB). After 15 s the take is `unready`; a later tap finds it. Android 13 never says when: asked every 1.5 s (unproven).
 - **The phone's own questions pause the app** as leaving does: a take not yet listening waits, else it ends.
-- **A call** answered, or over the app, ends a take with its words; one that only rings does not. The screen stays on.
+- **A call** answered, or ringing as the app is left, ends a take with its words; ringing alone doesn't. It stays awake.
 - **A listener made just as the last is let go fails:** the next waits 0.3 s (`Listeners`), the sound kept.
 
 ## Android: what the emulator showed

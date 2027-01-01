@@ -281,7 +281,11 @@ class TextCapturePlugin : Plugin() {
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .build()
         val mine = turn
-        read.setAnalyzer(worker) { frame -> frame.use { look(it, mine) } }
+        read.setAnalyzer(worker) { frame ->
+            frame.use { look(it, mine) }
+            // The next frame comes a moment after a long reading: the silence counts from its end.
+            frameAt = SystemClock.uptimeMillis()
+        }
         val group = UseCaseGroup.Builder().addUseCase(shown)
         if (reads) group.addUseCase(read)
         photo?.let { group.addUseCase(it) }

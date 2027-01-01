@@ -429,14 +429,17 @@ function giveEveryone(putBack, { short }) {
     )
       throw new Error(`the sample group has no todo "${title}"`);
   // Every visit near now: of one that comes again in two days, the last is over and the next is on the screen too.
-  const soon = (title) => {
+  const near = `occurred_at BETWEEN ${now} - interval '1 day' AND ${now} + interval '2 days'`;
+  const soon = (title, when = near) => {
     const ids = psql(
-      `SELECT id FROM timeline_entry WHERE ${LIVE} AND title IN (${quoted(title)}, ${quoted(SPANISH["timeline_entry.title"][title])}) AND occurred_at BETWEEN ${now} - interval '1 day' AND ${now} + interval '2 days' ORDER BY occurred_at`,
+      `SELECT id FROM timeline_entry WHERE ${LIVE} AND title IN (${quoted(title)}, ${quoted(SPANISH["timeline_entry.title"][title])}) AND ${when} ORDER BY occurred_at`,
     );
     if (!ids) throw new Error(`the sample group has no upcoming "${title}": seed it again`);
     return ids.split("\n").map(quoted);
   };
-  const dinner = `entry_id IN (${soon("Dinner at Aunt June's")})`;
+  // The picture's own day's: yesterday's is a group seeded then.
+  const tonight = `(occurred_at AT TIME ZONE '${timeZone}')::date = ${today}`;
+  const dinner = `entry_id IN (${soon("Dinner at Aunt June's", tonight)})`;
   // A line less, so a short screen shows two todos whole.
   if (short)
     patch(putBack, "note_document", `${dinner} AND text = ${quoted(WORDS.en.dinner)}`, {

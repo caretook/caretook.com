@@ -187,7 +187,10 @@ class DictationPlugin : Plugin() {
         goOn()
     }
 
-    /** A call over the app is nobody's choice: the take is heard as at its limit. */
+    /**
+     * A call over the app is nobody's choice: the take is heard as at its limit. So is one left by hand while a call
+     * rings, which looks the same from here.
+     */
     override fun handleOnPause() {
         inFront = false
         val take = present?.takeIf { it.listening } ?: return
