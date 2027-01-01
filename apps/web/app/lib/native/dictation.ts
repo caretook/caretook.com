@@ -141,7 +141,8 @@ export async function listen({
     });
     const starting = Dictation.start({ take, names: [...names] });
     if (await Promise.race([starting, givenUp])) {
-      // `failed` is how the phone answers a start it was told to drop; anything else leaves a trace.
+      // `failed` is how the phone answers a start it was told to drop, so it is silent. It also says so when the
+      // microphone itself won't open: that fault, in a start nobody waits for any more, leaves no trace either.
       starting.catch((error: unknown) => {
         if ((error as { code?: unknown } | null)?.code !== "failed")
           console.warn("A given-up take didn't start", errorKind(error));

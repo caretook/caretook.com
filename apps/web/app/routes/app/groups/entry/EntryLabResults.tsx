@@ -42,7 +42,7 @@ export function EntryLabResults({
   const scanWords = useText(scan);
   const [editing, setEditing] = useState(false);
   const [scanning, setScanning] = useState(false);
-  // Unready until it has been tried: off in production (docs/domain/feature-flags.md).
+  // Behind a switch of its own (docs/domain/feature-flags.md).
   const scanOn = useFlag("labScan");
   if (editing && !canEditFields) setEditing(false);
   if (scanning && !canEditFields) setScanning(false);
