@@ -72,6 +72,12 @@ const open = async ({
   return { device, saves };
 };
 
+const refused = () =>
+  new Response(JSON.stringify({ json: new ORPCError("FORBIDDEN", { message: "No" }).toJSON() }), {
+    status: 403,
+    headers: { "content-type": "application/json" },
+  });
+
 const id = (name: string) => symptomTypeId(TEST_GROUP.id, name);
 const ids = (names: readonly string[]) => names.map(id);
 const box = (key: string) => document.querySelector<HTMLInputElement>(`main [data-sheet-tick="${key}"]`);
@@ -227,15 +233,23 @@ describe("the ticks", () => {
   test("a refused save puts the tick back and says why", async () => {
     await open({
       choice: { vitals: ["sleep"] },
-      save: () =>
-        new Response(JSON.stringify({ json: new ORPCError("FORBIDDEN", { message: "No" }).toJSON() }), {
-          status: 403,
-          headers: { "content-type": "application/json" },
-        }),
+      save: refused,
     });
     await tick("weight");
     await expect.element(page.getByRole("alert")).toBeVisible();
     expect(ticked()).toEqual(["sleep"]);
+  });
+
+  test("a refused save goes back to the last one saved, the copy still without it", async () => {
+    const save = vi.fn<Save>(() => ({}));
+    const { device, saves } = await open({ choice: { vitals: ["sleep"] }, save });
+    await tick("weight");
+    await expect.poll(() => saves.length).toBe(1);
+    await device.settle();
+    save.mockImplementation(refused);
+    await tick("heartRate");
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    expect(ticked()).toEqual(["weight", "sleep"]);
   });
 
   test("without a connection they show what is chosen, and can't be changed", async () => {

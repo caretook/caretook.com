@@ -16,6 +16,8 @@ type Asked = {
   moved?: boolean;
   /** The device's copy has had it. */
   arrived?: boolean;
+  /** What was last saved, or the server last said it has, the copy maybe still without it: a refused save goes back to it. */
+  kept?: { choice: SheetChoice | null };
   /** How often the server was asked what it has, the copy still without it. */
   reads?: number;
 };
@@ -76,7 +78,12 @@ export function useSheetChoice({
         (now) =>
           now && {
             ...now,
-            ...(had && { choice: had.choice, passing: [...now.passing, had.choice], moved: true }),
+            ...(had && {
+              choice: had.choice,
+              passing: [...now.passing, had.choice],
+              moved: true,
+              kept: { choice: had.choice },
+            }),
             reads: (now.reads ?? 0) + 1,
           },
       );
@@ -93,7 +100,6 @@ export function useSheetChoice({
 
   /** Whether all asked for by the time nothing was left to send was saved. */
   const drain = async (): Promise<boolean> => {
-    let kept: { choice: SheetChoice | null } | null = null;
     let failure: unknown;
     setBusy(true);
     try {
@@ -101,13 +107,12 @@ export function useSheetChoice({
         const one = next.current;
         next.current = null;
         await saveChoice(groupId, userId, one.choice);
-        kept = one;
+        setAsked((now) => now && { ...now, kept: one });
       }
       return true;
     } catch (e) {
       next.current = null;
-      const last = kept;
-      setAsked((now) => (last && now ? { ...now, choice: last.choice } : null));
+      setAsked((now) => (now?.kept ? { ...now, choice: now.kept.choice } : null));
       failure = e;
     } finally {
       // Before what is asked of the failure below: a tick made meanwhile starts a save of its own.
@@ -126,7 +131,12 @@ export function useSheetChoice({
 
   const ask = (choice: SheetChoice | null): Promise<boolean> => {
     setError(null);
-    setAsked((now) => ({ choice, passing: [...(now?.passing ?? [saved]), choice], from: saved }));
+    setAsked((now) => ({
+      choice,
+      passing: [...(now?.passing ?? [saved]), choice],
+      from: saved,
+      kept: now?.kept,
+    }));
     next.current = { choice };
     running.current ??= drain();
     return running.current;
