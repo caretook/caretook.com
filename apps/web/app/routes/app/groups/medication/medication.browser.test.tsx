@@ -3,7 +3,15 @@ import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, medicationPass, newId, recipientHome, TEST_USER } from "../../../../../test/fixtures";
+import {
+  at,
+  fx,
+  medicationPass,
+  newId,
+  pgJson,
+  recipientHome,
+  TEST_USER,
+} from "../../../../../test/fixtures";
 import { medicationEntriesQuery } from "~/lib/medications/medications.sync";
 import { MEDICATION_TYPE_LABELS } from "@caretook/data/domain";
 import { medicationPrint } from "@caretook/data/i18n";
@@ -192,7 +200,7 @@ describe("the page", () => {
     const unset = fx.medication({ name: "Examplol", schedule: { type: "unknown" } });
     const comfort = medicationPass({
       name: "Comfort",
-      timing: { type: "asNeeded", maxPerDay: 4, minMinutes: 240 },
+      timing: pgJson({ type: "asNeeded", maxPerDay: 4, minMinutes: 240 }),
     });
     const inComfort = fx.medication({
       name: "Placebol",
