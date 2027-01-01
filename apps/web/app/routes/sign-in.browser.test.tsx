@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createRoutesStub, useLocation } from "react-router";
 import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { authMessages } from "~/lib/auth/authMessages";
+import { SIGN_IN_ANSWER_MS } from "~/lib/auth/signInLimit";
 import { applyLanguage } from "~/lib/i18n/language";
 import { BACKUP_CODE_ASK, TWO_FACTOR_ASK } from "./account/TwoFactorStep";
 import * as appLayout from "./app/layout/route";
@@ -408,6 +409,54 @@ describe("offline", () => {
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await saysOffline();
     await expect.element(page.getByRole("textbox", { name: "Code" })).toBeVisible();
+  });
+
+  /** A server that takes the connection and never answers, the sign-in's limit come at once. */
+  const silent = (answers: Record<string, () => Response> = {}) => {
+    offline(answers);
+    const answering = window.fetch.bind(window);
+    const signals: (AbortSignal | null | undefined)[] = [];
+    window.fetch = (input, init) => {
+      const { pathname } = new URL(new Request(input, init).url);
+      if (!/^\/api\/auth\/(sign-in|two-factor)\//.test(pathname) || answers[pathname])
+        return answering(input, init);
+      signals.push(init?.signal);
+      return new Promise(() => {});
+    };
+    const wait = window.setTimeout.bind(window);
+    const timers = vi
+      .spyOn(window, "setTimeout")
+      .mockImplementation(((run: () => void, ms?: number, ...rest: []) =>
+        wait(run, ms === SIGN_IN_ANSWER_MS ? 50 : ms, ...rest)) as typeof window.setTimeout);
+    onTestFinished(() => timers.mockRestore());
+    return signals;
+  };
+
+  test("a server that never answers a password or an emailed link is said too, the button free again", async () => {
+    const signals = silent();
+    await open("/sign-in");
+    await toPassword();
+    await userEvent.fill(page.getByLabelText(labelled("Password")), "a fictional password");
+    await userEvent.click(page.getByRole("button", { name: "Sign in", exact: true }));
+    await saysOffline();
+    await expect.element(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+    await userEvent.click(page.getByRole("button", { name: "Email me a sign-in link" }));
+    await expect.poll(() => signals.length).toBe(2);
+    await expect.element(page.getByRole("button", { name: "Email me a sign-in link" })).toBeEnabled();
+    await saysOffline();
+    // Called off, so a late answer signs nobody in here.
+    await expect.poll(() => signals.map((signal) => signal?.aborted)).toEqual([true, true]);
+  });
+
+  test("a server that never answers the emailed code is said too", async () => {
+    silent({ "/api/auth/sign-in/magic-link": () => Response.json({ status: true }) });
+    await open("/sign-in?with=email");
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.test");
+    await userEvent.click(page.getByRole("button", { name: "Email me a sign-in link" }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Code" }), "123456");
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await saysOffline();
+    await expect.element(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
   });
 });
 

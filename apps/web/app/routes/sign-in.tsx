@@ -18,6 +18,7 @@ import { passkeyAutofillSupported } from "~/lib/auth/passkeyDevice";
 import { finishForSignIn, finishPendingSignOut } from "~/lib/auth/pendingSignOut";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
 import { NETWORK_ANSWER_MS, withTimeout } from "~/lib/auth/sessionRules";
+import { answerOf } from "~/lib/auth/signInLimit";
 import { passkeyOffered, signInWithPasskey } from "~/lib/auth/signInWithPasskey";
 import {
   isCodeShaped,
@@ -208,9 +209,11 @@ async function finishTwoFactor(
   const wrong = backup ? "backupCodeWrong" : "twoFactorWrongCode";
   const code = backup ? raw.trim() : normalizeCode(raw);
   if (backup ? !code : !isCodeShaped(code)) return { intent, error: wrong };
-  const { error } = await (
-    backup ? authClient.twoFactor.verifyBackupCode({ code }) : authClient.twoFactor.verifyTotp({ code })
-  ).catch(unreached);
+  const { error } = await answerOf(async (fetchOptions) =>
+    backup
+      ? authClient.twoFactor.verifyBackupCode({ code, fetchOptions })
+      : authClient.twoFactor.verifyTotp({ code, fetchOptions }),
+  );
   const ended = twoFactorEnd(error);
   if (ended) throw redirect(accountUrls.twoFactorEnded(ended, redirectTo));
   if (error) return { intent, error: requestFailureKey(error) ?? wrong };
@@ -248,14 +251,15 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
 
   if (intent === "send-email") {
     // One request, one email: the server adds the code to the link's email.
-    const { error } = await authClient.signIn
-      .magicLink({
+    const { error } = await answerOf((fetchOptions) =>
+      authClient.signIn.magicLink({
         email,
         // Through the passkey offer, like every sign-in without a passkey (B-3117).
         callbackURL: accountUrls.passkeyOffer(redirectTo),
         errorCallbackURL: accountUrls.magicLinkError(),
-      })
-      .catch(unreached);
+        fetchOptions,
+      }),
+    );
     const failure = requestFailureKey(error);
     return failure ? { intent: "email", step, email, error: failure } : { intent: "email", sentTo: email };
   }
@@ -264,7 +268,9 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
     const code = normalizeCode(formString(form, "code"));
     const failed = (error: PlainAuthMessage) => ({ intent: "email" as const, sentTo: email, error });
     if (!isCodeShaped(code)) return failed("wrongCode");
-    const { data, error } = await authClient.signIn.emailOtp({ email, otp: code }).catch(unreached);
+    const { data, error } = await answerOf((fetchOptions) =>
+      authClient.signIn.emailOtp({ email, otp: code, fetchOptions }),
+    );
     if (error) return failed(requestFailureKey(error) ?? "wrongCode");
     if (needsSecondFactor(data)) throw redirect(accountUrls.twoFactor(redirectTo));
     sessionChanged();
@@ -272,14 +278,15 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
     throw redirect(accountUrls.passkeyOffer(redirectTo));
   }
 
-  const { data, error } = await authClient.signIn
-    .email({
+  const { data, error } = await answerOf((fetchOptions) =>
+    authClient.signIn.email({
       email,
       // No callbackURL: with one, Better Auth's client reloads the page itself,
       // which would undo the busy button (B-1). The router redirects instead.
       password: formString(form, "password"),
-    })
-    .catch(unreached);
+      fetchOptions,
+    }),
+  );
   // The right password for an account that isn't verified yet: Better Auth
   // has just emailed a new link. Nobody gets here without the password.
   if (isUnverified(error)) throw redirect(accountUrls.verifyEmail(email, redirectTo));
