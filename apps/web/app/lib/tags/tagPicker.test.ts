@@ -51,6 +51,15 @@ describe("a search result's chips (namedFirst)", () => {
     expect(namedFirst([URGENT, KNEE, MOVE], [URGENT.id, KNEE.id])).toEqual([KNEE, URGENT, MOVE]);
   });
 
+  it("puts two tags of one name in the order of their ids, whichever comes first", () => {
+    const [one, two] = [
+      { ...URGENT, id: "a" },
+      { ...URGENT, id: "b" },
+    ];
+    expect(namedFirst([two, one], [])).toEqual([one, two]);
+    expect(namedFirst([one, two], [])).toEqual([one, two]);
+  });
+
   it("leaves a list with none named A to Z", () => {
     expect(namedFirst([URGENT, KNEE, MOVE], [])).toEqual([MOVE, KNEE, URGENT]);
     expect(namedFirst([URGENT, MOVE], ["not-a-tag"])).toEqual([MOVE, URGENT]);

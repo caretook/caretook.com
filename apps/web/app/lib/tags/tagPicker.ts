@@ -6,6 +6,12 @@ import { TAG_NAME_MAX, tagKey, tagName } from "@caretook/data/schema";
 
 type Named = { name_key: string };
 
+/** A to Z by key, then by id: the order the stored tags are read in (`tags.sync`'s `ORDER BY name_key, id`). */
+export const byTagName = (a: Named & { id: string }, b: Named & { id: string }) => {
+  const [one, other] = a.name_key === b.name_key ? [a.id, b.id] : [a.name_key, b.name_key];
+  return one < other ? -1 : one > other ? 1 : 0;
+};
+
 /** The tags the filter box keeps: every one while it's empty, else those whose key holds the typed text's. */
 export const matchingTags = <T extends Named>(tags: readonly T[], typed: string): T[] => {
   const key = tagKey(typed);
@@ -48,6 +54,6 @@ export const namedFirst = <T extends Named & { id: string }>(
   named: readonly string[],
 ): T[] => {
   const ids = new Set(named);
-  const az = [...tags].sort((a, b) => (a.name_key < b.name_key ? -1 : a.name_key > b.name_key ? 1 : 0));
+  const az = [...tags].sort(byTagName);
   return [...az.filter((t) => ids.has(t.id)), ...az.filter((t) => !ids.has(t.id))];
 };

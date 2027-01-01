@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
-import { buildNumber, buildWebPart, capSync, DEV_PORT, LABEL_CHECK_ID, labelCheckStep, nativeEnv, onlyBuild, parseArgs, releaseSteps, SERVER_ORIGINS, tryStep, xcodeMajor } from "./native.mjs";
+import { buildNumber, buildWebPart, capSync, DEV_PORT, deviceReader, LABEL_CHECK_ID, labelCheckStep, nativeEnv, onlyBuild, parseArgs, releaseSteps, SERVER_ORIGINS, tryStep, xcodeMajor } from "./native.mjs";
 
 const POWERSYNC = "https://fictional.powersync.journeyapps.com";
 
@@ -35,6 +35,22 @@ describe("native build", () => {
     // An app of its own: the person's Caretook stays.
     for (const platform of ["ios", "android"])
       expect(labelCheckStep(platform, "/web/")[1].join(" ")).toContain(LABEL_CHECK_ID);
+  });
+
+  it("makes the whole app without the device reader only when told to, and knows when a build lacks it", () => {
+    const reader = (xcode, ...args) => {
+      const { lacks, refusal } = deviceReader(parseArgs(["ios", ...args]), xcode);
+      return [lacks, refusal !== null];
+    };
+    const tried = ["--try", "--server", "staging"];
+    expect(reader(27, ...tried)).toEqual([false, false]);
+    expect(reader(26, ...tried)).toEqual([true, true]);
+    expect(reader(26, ...tried, "--without-device-reader")).toEqual([true, false]);
+    expect(reader(0, "--release", "--server", "production")).toEqual([true, true]);
+    // The label check's recordings need none, and it says so at its end.
+    expect(reader(26, "--label-check")).toEqual([true, false]);
+    // Only Xcode's own run makes the app then.
+    expect(reader(26)).toEqual([false, false]);
   });
 
   it("compiles the phone's model reading a picture by Xcode's version alone, in a release too", () => {

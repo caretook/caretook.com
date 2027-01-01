@@ -30,6 +30,12 @@ const fillFrom = async (groupId: string, entryId: string, providerId: string) =>
   if (!res.ok) console.error(`Couldn't fill the place of event ${entryId}: refused`, res.error);
 };
 
+/** The provider is linked whatever comes of this: a fill that fails leaves the place empty, and is only logged. */
+export const fillPlaceFrom = (groupId: string, entryId: string, providerId: string) =>
+  fillFrom(groupId, entryId, providerId).catch((e: unknown) =>
+    console.error(`Couldn't fill the place of event ${entryId}`, e),
+  );
+
 type Filled = (providerId: string) => Promise<void>;
 
 const PlaceFill = createContext<Filled | null>(null);
@@ -45,11 +51,7 @@ export function PlaceFillProvider({
   children: ReactNode;
 }) {
   const filled = useCallback<Filled>(
-    // The provider is linked whatever comes of this: a fill that fails leaves the place empty, and is only logged.
-    (providerId) =>
-      fillFrom(groupId, entryId, providerId).catch((e: unknown) =>
-        console.error(`Couldn't fill the place of event ${entryId}`, e),
-      ),
+    (providerId) => fillPlaceFrom(groupId, entryId, providerId),
     [groupId, entryId],
   );
   return <PlaceFill.Provider value={filled}>{children}</PlaceFill.Provider>;

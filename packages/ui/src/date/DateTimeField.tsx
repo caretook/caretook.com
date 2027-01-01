@@ -1,20 +1,18 @@
 import type { ZonedDateTime } from "@internationalized/date";
-import type { SegmentStep } from "@caretook/ui/date";
+import type { SegmentStep } from "./DateFieldFrame";
 
-import { now, parseAbsolute } from "@internationalized/date";
+import { getLocalTimeZone, now, parseAbsolute } from "@internationalized/date";
 import { useState } from "react";
-import { common } from "@caretook/data/i18n";
-import { localTimeZone } from "~/lib/core/format";
-import { steppedMinute } from "~/lib/core/timeOfDay";
-import { useText } from "~/lib/i18n/useText";
-import { DateFieldFrame } from "@caretook/ui/date";
+import { useKitText } from "../kitWords";
+import { steppedMinute } from "../timeOfDay";
+import { DateFieldFrame } from "./DateFieldFrame";
 
 /**
  * Date and time, typed segment by segment (keyboard and screen-reader
  * friendly, from React Aria), with a "Pick a date" button that opens a
  * month calendar. Picking a day keeps the time. Submits as `name`, a zoned
- * value such as "2026-11-17T15:30:00-08:00[America/Los_Angeles]"; see
- * parseDateTimeField. Outside a form, `onChange` gets each complete value
+ * value such as "2026-11-17T15:30:00-08:00[America/Los_Angeles]",
+ * for the app to parse. Outside a form, `onChange` gets each complete value
  * as ISO 8601 (UTC). The calendar opens in its own popover, except inside
  * `InlineCalendars` (another popover's fields, the entry page's time chip),
  * where it opens inline below the field, the panel's width, one at a time.
@@ -28,8 +26,8 @@ import { DateFieldFrame } from "@caretook/ui/date";
  * `calendarOpen` opens the calendar as the field mounts. `onCalendarPick`
  * is called after a day is picked in the calendar (not typed), once
  * `onChange` has the new value. `timeZone` shows
- * and edits the time in that zone (the care recipient's) instead of the
- * device's, and then the zone shows after the time. `minuteStep` makes the minute segment's step keys move on that
+ * and edits the time in that zone instead of the device's, and then the zone
+ * shows after the time. `minuteStep` makes the minute segment's step keys move on that
  * grid (:10 goes to :15 or :00); a typed or saved minute stays as it is.
  * The hour segment's arrow keys move through the day's 24 hours (11 AM up is
  * 12 PM) and never change the date (11 PM up is 12 AM that day); PageUp and
@@ -77,14 +75,14 @@ export function DateTimeField({
   /** The minutes the step keys move by. */
   minuteStep?: number;
 }) {
-  const zone = timeZone ?? localTimeZone();
+  const zone = timeZone ?? getLocalTimeZone();
   const [value, setValue] = useState<ZonedDateTime>(() =>
     defaultValue ? parseAbsolute(defaultValue, zone) : now(zone).set({ second: 0, millisecond: 0 }),
   );
   // Every part blank: the field shows no value, and `value` is what it fills in from.
   const [cleared, setCleared] = useState(false);
   const [timeSet, setTimeSet] = useState(!dayPickTime);
-  const t = useText(common);
+  const words = useKitText();
 
   const change = (next: ZonedDateTime | null) => {
     setCleared(!next);
@@ -123,11 +121,11 @@ export function DateTimeField({
       placeholderValue={value}
       granularity={granularity}
       // The zone shows only when it isn't the device's own.
-      hideTimeZone={zone === localTimeZone()}
+      hideTimeZone={zone === getLocalTimeZone()}
       maxValue={max ? parseAbsolute(max, zone) : undefined}
       required={required}
       error={error}
-      unfinishedMessage={t(granularity === "day" ? "kit.dateUnfinished" : "kit.dateTimeUnfinished")}
+      unfinishedMessage={granularity === "day" ? words.dateUnfinished : words.dateTimeUnfinished}
       onStep={step}
       calendarOpen={calendarOpen}
       onCalendarPick={onCalendarPick}

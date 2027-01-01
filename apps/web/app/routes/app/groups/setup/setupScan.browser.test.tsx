@@ -10,8 +10,8 @@ import { TEST_GROUP } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { capture, onPhone } from "../../../../../test/standInCapture";
-import { scanClock } from "../../../../../test/scanClock";
-import { turnLabel } from "../../../../../test/turnLabel";
+import { scanClock, whileTurning } from "../../../../../test/scanClock";
+import { fieldsRead, turnLabel } from "../../../../../test/turnLabel";
 import * as layout from "./layout/route";
 import * as medications from "./medications/route";
 
@@ -111,6 +111,39 @@ test("a scan fills setup's form, what the short form leaves out included, and th
   expect(await device.query("SELECT type FROM medication WHERE name = 'Lisinopril'", [])).toEqual([
     { type: "prescription" },
   ]);
+});
+
+/** A label worn down to a medicine and its strength: a form ("TAB") alone would keep Details open. */
+const NAME_ONLY = {
+  lines: [{ text: "METFORMIN HCL 500 MG" }, { text: "KEEP OUT OF REACH OF CHILDREN" }],
+};
+
+test("what the person typed under a scanned label stays when the next scan reads less", async () => {
+  scanClock();
+  await setup();
+  const scan = async (turned: () => Promise<void>) => {
+    await userEvent.click(page.getByRole("button", { name: "Scan a label or a list", exact: true }));
+    await expect.poll(() => capture.running).toBe(true);
+    await turned();
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await expect.poll(() => capture.running).toBe(false);
+  };
+  // A form with something typed in it takes the scan; an empty one's goes to its check.
+  await userEvent.click(getByCss("[data-medication-form] [data-more-fields]"));
+  await userEvent.fill(await found(() => field("dose")), "1 tablet");
+  await scan(() => turnLabel(8, SCAN_LABELS[0]!));
+  await expect.poll(() => field("name")?.value).toBe("Lisinopril");
+  await userEvent.fill(await found(() => field("reason")), "Blood pressure");
+  // Too little for the scan to end by itself: Done takes the two it has.
+  let at = 0;
+  const turn = () => capture.turn(NAME_ONLY, at++);
+  await scan(() =>
+    whileTurning(turn, () => expect.poll(() => (turn(), fieldsRead())).toBeGreaterThanOrEqual(2)),
+  );
+  await expect.poll(() => field("name")?.value).toBe("Metformin HCl");
+  // Nothing on this label is a refill's or a detail's: the two stay all the same.
+  expect(field("refillsLeft")?.value).toBe("");
+  expect(field("reason")?.value).toBe("Blood pressure");
 });
 
 test("a bottle added from its check is first under Added, with its schedule to set, until the next add", async () => {

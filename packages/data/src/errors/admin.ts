@@ -264,4 +264,40 @@ export const ADMIN_ERRORS = {
   "pushSubscriptionService:query": {
     message: "Failed to read or write the device's notifications",
   },
+  "adminAuditLogModel:insert": {
+    message: "Failed to record the audit entry",
+  },
+  "adminAuditLogModel:search": {
+    message: "Failed to search the audit log",
+  },
+  "adminAuditLogModel:actors": {
+    message: "Failed to list the audit log's staff",
+  },
+  "groupDirectoryModel:search": {
+    message: "Failed to search care groups",
+  },
+  "groupDirectoryModel:owners": {
+    message: "Failed to list the care groups' owners",
+  },
+  "groupDirectoryModel:list": {
+    message: "Failed to look up the care groups",
+  },
+  "groupDirectoryModel:get": {
+    message: "Failed to look up the care group",
+  },
+  "groupDirectoryModel:members": {
+    message: "Failed to list the care group's members",
+  },
+  "groupDirectoryModel:activity": {
+    message: "Failed to count the care group's activity",
+  },
+  "appSettingModel:all": {
+    message: "Failed to read the settings",
+  },
+  "appSettingModel:get": {
+    message: "Failed to read the setting",
+  },
+  "appSettingModel:put": {
+    message: "Failed to save the setting",
+  },
 } as const;

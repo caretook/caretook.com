@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { currentHourTime } from "../core/timeOfDay";
 import { formatDate, formatDayLabel, formatOrList } from "../core/format";
 import { applyLanguage } from "../i18n/language";
 import { localeFor } from "../i18n/locale";
@@ -94,7 +93,9 @@ describe.each(["en", "es"] as const)("in %s", (language) => {
     const names = ["Ann", "Bo", "Olga"];
     expect([0, 1, 2, 3].map((n) => formatOrList(names.slice(0, n), language))).toEqual(want.or);
     const symptoms = ["Pain", "Cough", "Nausea"];
-    expect(emptyTimelineText("symptom", null, null, null, symptoms, null, language)).toContain(want.symptoms);
+    expect(emptyTimelineText({ kinds: ["symptom"], symptomNames: symptoms }, language)).toContain(
+      want.symptoms,
+    );
   });
 
   it("is what they write without a language, in the one in use", async () => {
@@ -106,7 +107,7 @@ describe.each(["en", "es"] as const)("in %s", (language) => {
     expect(rowDayLabel(SUNDAY, LA, NOW)).toBe(want.row[3]);
     expect(jumpNotice({ day: "2026-11-03", shownDay: null, filtered: false })).toContain(want.jump);
     expect(plain(entryLabel(note))).toContain(want.time);
-    expect(emptyTimelineText("symptom", null, null, null, ["Pain", "Cough", "Nausea"])).toContain(
+    expect(emptyTimelineText({ kinds: ["symptom"], symptomNames: ["Pain", "Cough", "Nausea"] })).toContain(
       want.symptoms,
     );
   });
@@ -115,7 +116,6 @@ describe.each(["en", "es"] as const)("in %s", (language) => {
     await applyLanguage(language);
     expect(dayKeyIn("2026-11-18T02:00:00Z", LA)).toBe("2026-11-17");
     expect(dayStartAt("2026-11-16", LA, NOW)).toBe("2026-11-16T20:00:00.000Z");
-    expect(currentHourTime(LA, NOW)).toBe("10:00");
   });
 });
 

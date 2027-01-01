@@ -40,6 +40,8 @@ import { ScrollFadeSection } from "./sections/ScrollFadeSection";
 import { HelpSection } from "./sections/HelpSection";
 import { DayFieldSection } from "./sections/DayFieldSection";
 import { LogoSection } from "./sections/LogoSection";
+import { DateTimeFieldSection } from "./sections/DateTimeFieldSection";
+import { TimeSelectSection } from "./sections/TimeSelectSection";
 
 /** One gallery section: a primitive's variants, with fictional data. */
 export type GallerySection = { id: string; title: string; Section: ComponentType };
@@ -88,4 +90,6 @@ export const KIT_GALLERY: readonly GallerySection[] = [
   { id: "help", title: "Help", Section: HelpSection },
   { id: "day-field", title: "DayField", Section: DayFieldSection },
   { id: "logo", title: "Logo and LogoTile", Section: LogoSection },
+  { id: "date-time-field", title: "DateTimeField", Section: DateTimeFieldSection },
+  { id: "time-select", title: "TimeSelect", Section: TimeSelectSection },
 ];

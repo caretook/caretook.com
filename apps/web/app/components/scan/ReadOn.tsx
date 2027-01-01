@@ -33,7 +33,7 @@ export type Read<Key extends string> = {
     first?: ReactNode;
     kept?: readonly ReviewRow<Key>[];
     keep?: (rows: readonly ReviewRow<Key>[], day?: string) => void;
-    grown?: { worked: boolean };
+    grown?: { worked: boolean; before: number };
     standNow: Ref<() => ReviewStand<Key>>;
   };
 };
@@ -84,6 +84,7 @@ export function ReadOn<Key extends string>({
     kept,
     day: keptDay,
     worked: !!kept,
+    before: 0,
     text: pages && { pages: pages.pages, pagesRead: pages.read, unread: pages.unread },
     added: undefined as number | undefined,
   }));
@@ -144,6 +145,7 @@ export function ReadOn<Key extends string>({
         ...(isMore &&
           stood && {
             version: was.version + 1,
+            before: was.found.length,
             found: next.found,
             kept: standingOver(stood.rows, stood.worked, was.found, next, apart),
             day: stood.day,
@@ -190,7 +192,7 @@ export function ReadOn<Key extends string>({
           ),
           kept: now.kept,
           keep: keep && ((rows, day) => void (reopens.current || keep(rows, day))),
-          grown: now.version ? { worked: now.worked } : undefined,
+          grown: now.version ? { worked: now.worked, before: now.before } : undefined,
           standNow: stand,
         },
       })}

@@ -1,6 +1,7 @@
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { TimelineOutlet } from "./sheet";
+import type { TimelineEntryListFilters } from "./TimelineEntryList";
 import type { TagRow } from "~/lib/tags/tags.sync";
 import type { FilterState } from "~/components/ui/filterModel";
 import type { WhenRange } from "~/lib/timeline/timelineFilterQuery.sync";
@@ -21,7 +22,7 @@ import { loadSearchPeriods, searchPeriodRange } from "~/lib/care-periods/periodS
 import { filteredCountQuery, readRows } from "~/lib/timeline/timeline.sync";
 import { findPeriodChoice } from "~/lib/care-periods/periodSearch";
 import { tagsQuery } from "~/lib/tags/tags.sync";
-import { parseFilters, readDay } from "~/lib/timeline/timelineFilters";
+import { readDay, readQuery } from "~/lib/timeline/timelineFilters";
 import {
   choicePeriod,
   LOGGED_BY_SECTION,
@@ -109,7 +110,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const { search: urlSearch } = new URL(request.url);
-  const filters = parseFilters(urlSearch);
+  const q = readQuery(urlSearch);
   const choices = readChoices(urlSearch);
   const periodId = choicePeriod(choices);
   // A jump (`?day=`) is the viewer's day; its window ends where the next day starts.
@@ -127,12 +128,12 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     tagFilter: !!choices.chosen[TAG_SECTION]?.length,
     first: () =>
       Promise.all([
-        filters.q ? settledSearchIndexStatus() : Promise.resolve("ready" as const),
-        filters.q || periodId ? loadSearchPeriods(db, params.groupId) : NO_SEARCH_PERIODS,
+        q ? settledSearchIndexStatus() : Promise.resolve("ready" as const),
+        q || periodId ? loadSearchPeriods(db, params.groupId) : NO_SEARCH_PERIODS,
       ]),
     tags: () => readRows<TagRow>(db, tagsQuery(params.groupId)),
     second: ([status, periods], tags) => {
-      const { match } = timelineSearch(params.groupId, filters.q, status);
+      const { match } = timelineSearch(params.groupId, q, status);
       const isTag = (id: string) => !!tags && !!activeTag(id, tags);
       const narrow = narrowFor(choices, now, searchPeriodRange(periods, periodId), isTag);
       return Promise.all([
@@ -143,7 +144,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
           {
             before,
             when: whenFor(choices, now, searchPeriodRange(periods, periodId)),
-            nutritionOnly: nutritionOnly(choices, filters.q, isTag),
+            nutritionOnly: nutritionOnly(choices, q, isTag),
           },
         ),
         loadSettings(request, db.userId),
@@ -153,7 +154,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   return {
     userId: db.userId,
     groupName: group.name,
-    ...filters,
+    q,
     choices,
     // The moment a When preset counts back from, kept for the page's life so its window holds still.
     choicesAt: now.toISOString(),
@@ -184,7 +185,7 @@ export function shouldRevalidate({
 }
 
 export default function Timeline({ loaderData, params }: Route.ComponentProps) {
-  const { userId, kind, author, q, vital, symptoms, day } = loaderData;
+  const { userId, q, choices, day } = loaderData;
   const { groupId } = params;
   // The loader's settings come from the cache; a background refresh publishes any change.
   const settings = useMySettings(userId, loaderData);
@@ -192,22 +193,21 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
   const group = useGroup();
   const { canWrite, canLog } = group;
   const mode = useEasyMode(userId, groupId, group, settings.easyMode);
-  const period = usePeriodSearch(groupId, choicePeriod(loaderData.choices), loaderData.searchPeriods);
+  const period = usePeriodSearch(groupId, choicePeriod(choices), loaderData.searchPeriods);
   const search = timelineSearch(groupId, q, useSearchIndexStatus());
-  // The tag filter, while it's one of the group's tags (live: a deleted one is no filter).
+  // A tag filters while it's one of the group's tags (live: a deleted one is no filter).
   const tags = useGroupTags(groupId, loaderData.tagRows);
-  const tag = activeTag(loaderData.tag, tags);
   const isTag = (id: string) => !!activeTag(id, tags);
-  const narrow = narrowFor(loaderData.choices, new Date(loaderData.choicesAt), period.range, isTag);
+  const narrow = narrowFor(choices, new Date(loaderData.choicesAt), period.range, isTag);
   const filters = { kind: null, author: null, match: search.match, narrow };
-  const when = whenFor(loaderData.choices, new Date(loaderData.choicesAt), period.range);
+  const when = whenFor(choices, new Date(loaderData.choicesAt), period.range);
   const data = useTimelineData({
     groupId,
     userId,
     filters,
     day,
     when,
-    nutritionOnly: nutritionOnly(loaderData.choices, q, isTag),
+    nutritionOnly: nutritionOnly(choices, q, isTag),
     initial: loaderData,
   });
   // The sheet's count: what a state of its own (ahead of the URL) shows, the search included, from
@@ -233,8 +233,15 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
   const [authorAvatars, setAuthorAvatars] = useAuthorAvatars(
     userId,
     settings.authorAvatars,
-    loaderData.choices.chosen[LOGGED_BY_SECTION]?.length ?? 0,
+    choices.chosen[LOGGED_BY_SECTION]?.length ?? 0,
   );
+
+  // The filters and search on, for the list in either view.
+  const shown: TimelineEntryListFilters = {
+    choices,
+    tags: (choices.chosen[TAG_SECTION] ?? []).flatMap((id) => activeTag(id, tags)?.name ?? []),
+    search: { q, state: search.state },
+  };
 
   const sheets = (
     <>
@@ -256,7 +263,7 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
       tags={tags}
       personOf={(id) => ({ name: data.nameOf(id), image: data.imageOf(id) })}
       period={period}
-      choices={loaderData.choices}
+      choices={choices}
       countQuery={countQuery}
       easy={mode.easy}
       trailing={
@@ -282,15 +289,7 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
           mode={mode}
           summaryMode={summaryMode}
           chips={chips}
-          filters={{
-            kind,
-            author,
-            vital,
-            symptoms,
-            tag,
-            choices: loaderData.choices,
-            search: { q, state: search.state },
-          }}
+          filters={shown}
         >
           {sheets}
         </EasyTimeline>
@@ -319,13 +318,7 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
           units={units}
           groupId={groupId}
           canWrite={canWrite}
-          kind={kind}
-          author={author}
-          vital={vital}
-          symptoms={symptoms}
-          tag={tag}
-          choices={loaderData.choices}
-          search={{ q, state: search.state }}
+          filters={shown}
           onAddEntry={canLog ? openQuickEntry : undefined}
         />
         {sheets}

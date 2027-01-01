@@ -5,6 +5,10 @@ import { useId, useState } from "react";
 import { Chevron, Collapse, FormRow, GHOST_BG, TITLE_SUB } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
+/** What an avatar stack in the toggle's line sits on, for its rings: the page, or the toggle's fill on hover, focus and press. */
+const ON_PAGE =
+  "[--stack-ground:var(--color-base-200)] hover:[--stack-ground:var(--color-base-300)] focus-visible:[--stack-ground:var(--color-base-300)] active:[--stack-ground:var(--color-base-300)]";
+
 /**
  * One section of a note's or event's header (Seeing, Going to, Caretakers,
  * Needs someone, Tags, Files). Its heading is a disclosure button
@@ -154,7 +158,7 @@ export function EntrySection({
             aria-controls={`${id}-body`}
             aria-labelledby={`${id}-title`}
             aria-describedby={open ? undefined : `${id}-summary`}
-            className={`rounded-field flex min-h-9 w-full items-center gap-1.5 pr-2 text-left ${flush ? "pl-2" : ""} ${GHOST_BG}`}
+            className={`rounded-field flex min-h-9 w-full items-center gap-1.5 pr-2 text-left ${flush ? "pl-2" : ""} ${GHOST_BG} ${ON_PAGE}`}
             onClick={toggle}
             data-section-toggle
           >

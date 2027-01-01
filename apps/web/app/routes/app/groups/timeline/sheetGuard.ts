@@ -12,7 +12,8 @@ import {
   withoutSheetParams,
 } from "../../../../lib/timeline/urls";
 import { canHaveNoteDocument, isSystemWrittenKind, scheduleTimeZSchema } from "@caretook/data/schema";
-import { DAY_PARAM, parseFilters } from "../../../../lib/timeline/timelineFilters";
+import { readChoices, writeChoices } from "../../../../lib/timeline/timelineFilterSet";
+import { DAY_PARAM, readQuery } from "../../../../lib/timeline/timelineFilters";
 
 // The timeline's sheet routes (`timeline/new/:kind`, `timeline/new/dose`, `timeline/:entryId/edit`): which sheet a URL
 // opens, or where it goes instead. Pure, so web:unit tests it; the routes'
@@ -131,6 +132,10 @@ export const newDoseGuard = ({
 
 const within = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
+/** What a timeline URL's list shows: every choice, the search and the day, whatever the order or the sheet's own. */
+const shows = ({ search, searchParams }: URL) =>
+  JSON.stringify([writeChoices("", readChoices(search)), readQuery(search), searchParams.get(DAY_PARAM)]);
+
 /**
  * True when a navigation only opens or closes a sheet over the timeline: it
  * stays on this group's timeline (or a sheet over it) and keeps its filters.
@@ -141,13 +146,5 @@ export const onlySheetChanged = (groupId: string, current: URL, next: URL) => {
   const base = appUrls.timeline(groupId);
   if (current.pathname === next.pathname) return false;
   if (!within(current.pathname, base) || !within(next.pathname, base)) return false;
-  const [a, b] = [parseFilters(current.search), parseFilters(next.search)];
-  const dayOf = (url: URL) => url.searchParams.get(DAY_PARAM);
-  return (
-    a.kind === b.kind &&
-    a.author === b.author &&
-    a.vital === b.vital &&
-    a.symptoms.join(",") === b.symptoms.join(",") &&
-    dayOf(current) === dayOf(next)
-  );
+  return shows(current) === shows(next);
 };

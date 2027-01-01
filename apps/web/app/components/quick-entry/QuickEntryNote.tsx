@@ -10,7 +10,7 @@ import { Button, Message } from "~/components/ui";
 import { noteWords } from "~/lib/assistant/plainNote";
 import { useText } from "~/lib/i18n/useText";
 import { onDemo } from "~/lib/marketing/noindex";
-import { canKeepPdf, pdfToKeep, tickPdf } from "~/lib/scan/waitingScans";
+import { canKeepPdf, pdfsToKeep, tickPdf } from "~/lib/scan/waitingScans";
 import { useLineWords } from "./QuickEntryLine";
 
 /**
@@ -83,7 +83,7 @@ export function QuickEntryNote({
             onChange={(keep) => tickPdf(line.id, keep)}
           />
         )}
-        {pdfToKeep(line) && !onDemo() && <SearchFullLine />}
+        {pdfsToKeep(line).length > 0 && !onDemo() && <SearchFullLine />}
         {note && !line.saved && named >= 2 && (
           <div className="flex items-center justify-between gap-2" data-quick-named="">
             <p className="text-muted text-sm">{t("jot.named", { count: named })}</p>

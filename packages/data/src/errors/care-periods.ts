@@ -27,4 +27,10 @@ export const CARE_PERIODS_ERRORS = {
     message: "A care period can't start in the future",
     statusCode: 400,
   },
+  "carePeriodModel:remove": {
+    message: "Failed to delete the care period",
+  },
+  "carePeriodModel:restore": {
+    message: "Failed to restore the care period",
+  },
 } as const;

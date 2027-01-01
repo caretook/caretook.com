@@ -46,7 +46,7 @@ import { withoutDraft } from "~/lib/assistant/quickEntryDraft";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { localTimeZone } from "~/lib/core/format";
 import { holdText, textRead } from "~/lib/documents/fileText";
-import { keepPdf, pdfSaid } from "~/lib/documents/keepPdf";
+import { keepPdfs, pdfSaid } from "~/lib/documents/keepPdf";
 import { useText } from "~/lib/i18n/useText";
 import { useDrugNamesLoading } from "~/lib/medications/drugNames";
 import { SHEET_LINK_STATE } from "~/lib/timeline/timelineSheet";
@@ -83,7 +83,7 @@ import {
   keepScan,
   leaveForForm,
   markAdded,
-  pdfToKeep,
+  pdfsToKeep,
   pickedFile,
   readScanAs,
   refuseScan,
@@ -550,7 +550,7 @@ function Lines({
   };
 
   /** What was read of a file, to store beside it: only where files are documents. */
-  const textOf = (file: File | undefined) => (papers && file ? textRead(file) : undefined);
+  const textOf = (file: File) => (papers ? textRead(file) : undefined);
   const addNote = (line: WaitingScan) =>
     void work(line.id, async () => {
       // The only thing in Jot: saved, there is nothing to come back to, so it closes as a typed line's Save does.
@@ -559,23 +559,17 @@ function Lines({
       const actions = plainParts(text, new Date()).flatMap((part) => part.readings[0]!.actions);
       const saved = await runActions(getSync(), group.id, actions);
       if (!saved.ok) return saved.issues[0]?.message ?? saved.error;
-      const pdf = pdfToKeep(line);
-      const file =
-        pdf &&
-        saved.ids[0] &&
-        (await keepPdf(getSync(), {
-          groupId: group.id,
-          entryId: saved.ids[0],
-          file: pdf,
-          text: textOf(pdf),
-        }));
+      const [entryId] = saved.ids;
+      const files =
+        entryId &&
+        (await keepPdfs(getSync(), { groupId: group.id, entryId, files: pdfsToKeep(line), textOf }));
       const action = recordAction({
         groupId: group.id,
-        label: [t("jot.noteAdded"), ...pdfSaid(file || undefined)].join(" · "),
+        label: [t("jot.noteAdded"), ...pdfSaid(files || undefined)].join(" · "),
         quiet: !last,
         undo: async () => {
           const removed = await removeEntries(getSync(), saved.ids);
-          if (removed.ok && file) await file.drop();
+          if (removed.ok && files) await files.drop();
           return removed;
         },
       });
@@ -1187,8 +1181,7 @@ function Lines({
               timeZone: checking.timeZone,
               today: checking.today,
               left,
-              file: pdfToKeep(inCheck),
-              text: textOf(pdfToKeep(inCheck)),
+              pdfs: { files: pdfsToKeep(inCheck), textOf },
               shown: review.shown,
             })
           }

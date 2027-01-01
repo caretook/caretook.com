@@ -28,7 +28,7 @@ export const NO_MATCH: EntryCondition = { sql: "0", params: [] };
 const NONE: TimelineSearch = { state: "none", match: null };
 
 /**
- * The search for `q` (from `parseFilters`) in one group, given the index's
+ * The search for `q` (from `readQuery`) in one group, given the index's
  * status. A care period narrows through the filter choices, not here.
  */
 export const timelineSearch = (groupId: string, q: string, status: SearchIndexStatus): TimelineSearch => {

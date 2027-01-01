@@ -93,12 +93,15 @@ export function AvatarSpace({ size = "sm" }: { size?: AvatarSize }) {
   return <span aria-hidden="true" className={`inline-flex shrink-0 ${SIZE[size]}`} />;
 }
 
+/** A stacked avatar's ring, the color of the ground the stack sits on (`AvatarStack`). */
+export const STACK_RING = "ring-2 ring-[color:var(--stack-ground,var(--color-base-100))]";
+
 /** A "+N" disc the size of an avatar. */
 export function MoreAvatar({ count, size = "sm" }: { count: number; size?: AvatarSize }) {
   return (
     <span
       aria-hidden="true"
-      className={`bg-base-300 text-base-content ring-base-100 inline-flex shrink-0 items-center justify-center rounded-full font-semibold ring-2 ${SIZE[size]}`}
+      className={`bg-base-300 text-base-content inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${STACK_RING} ${SIZE[size]}`}
     >
       +{count}
     </span>

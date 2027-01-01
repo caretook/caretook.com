@@ -38,9 +38,16 @@ export function QuickAddFields({
     label: labelWords({ medicationType }, type, words),
   }));
   const [type, setType] = useState<MedicationType | null>(null);
+  const [name, setName] = useState("");
   return (
     <div className="space-y-1" data-quick-add>
-      <NameField defaultValue="" names={names} type={type} error={issueForIn(words, issues, "name")} />
+      <NameField
+        name={name}
+        onName={setName}
+        names={names}
+        type={type}
+        error={issueForIn(words, issues, "name")}
+      />
       <Field label={t("fields.doseEach")} kind="input" error={issueForIn(words, issues, "dose")}>
         {(control) => (
           <input

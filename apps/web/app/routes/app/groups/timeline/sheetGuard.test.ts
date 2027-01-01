@@ -150,6 +150,15 @@ describe("onlySheetChanged", () => {
     ).toBe(false);
   });
 
+  it.each([
+    ["a second kind", "?kind=note", "?kind=note&kind=dose"],
+    ["a tag", "", "?tag=8c3a4d5e-6f70-4b82-9c93-b4d5e6f70819"],
+    ["When", "?when=7d", "?when=30d"],
+    ["the search", "?q=walk", ""],
+  ])("is false when %s changes with it", (_name, from, to) => {
+    expect(onlySheetChanged(G, url(`${TIMELINE}/new/symptom${from}`), url(`${TIMELINE}${to}`))).toBe(false);
+  });
+
   it("is false for the same path, or a path off the timeline", () => {
     expect(onlySheetChanged(G, url(TIMELINE), url(TIMELINE))).toBe(false);
     expect(onlySheetChanged(G, url(TIMELINE), url(`/app/groups/${G}/entries/e1`))).toBe(false);

@@ -105,4 +105,19 @@ export const PROVIDERS_ERRORS = {
     message: "Choose a place in this care group that they can work at",
     statusCode: 400,
   },
+  "providerModel:remove": {
+    message: "Failed to delete the contact",
+  },
+  "providerModel:restore": {
+    message: "Failed to restore the contact",
+  },
+  "providerModel:listNaming": {
+    message: "Failed to read the saved contacts",
+  },
+  "providerModel:lock": {
+    message: "Failed to lock the contact",
+  },
+  "providerModel:bringBack": {
+    message: "Failed to bring the contact back",
+  },
 } as const;

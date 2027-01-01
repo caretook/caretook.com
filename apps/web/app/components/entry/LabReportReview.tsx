@@ -222,19 +222,21 @@ function LabCheck({
               : said("labs.leadNoDay", { count });
   const whose = apart ? `${where} · ${said("labs.leadUndated", { count: undated })}` : where;
   const lead = listed.unchecked ? `${said("labs.unchecked")} ${whose}` : whose;
-  // Once every date asked about is answered, the line says where the results go, as a page that asked nothing.
+  // Once every date asked about is answered, the line says where the results go, as a page that asked nothing. An
+  // unread result the person filled in and ticked is one of them.
   const answered = (all: readonly Row[]) => {
     const rows = counted(all);
     const now = [...new Set(rows.flatMap(({ values }) => values.day ?? []))];
     const [day] = now;
+    const more = rows.length > count;
     // So once the page's one day is picked for the rows that had none.
-    if (onEntry || !day || rows.some(({ values }) => !values.day)) return lead;
-    // As it was read: nobody has said a day.
-    if (!dayless.length && now.join() === days.join()) return lead;
+    if (!day || rows.some(({ values }) => !values.day)) return lead;
+    // As it was read: nobody has said a day, or a stored entry's page asked none.
+    if (!more && (onEntry || (!dayless.length && now.join() === days.join()))) return lead;
     const line =
       now.length > 1
-        ? said("labs.leadDates", { count, dates: now.length })
-        : said("labs.leadDay", { count, day: dayWord(!into || fresh ? day : entryDay) });
+        ? said("labs.leadDates", { count: rows.length, dates: now.length })
+        : said("labs.leadDay", { count: rows.length, day: dayWord(!into || fresh ? day : entryDay) });
     return listed.unchecked ? `${said("labs.unchecked")} ${line}` : line;
   };
   // On a stored entry a page no day was proved for goes on the entry's day. A row of an undated page beside a
