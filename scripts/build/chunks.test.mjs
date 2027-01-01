@@ -178,7 +178,10 @@ describe("clientChunks (B-966)", () => {
     const order = clientChunks()
       .codeSplitting.groups.toSorted((a, b) => b.priority - a.priority)
       .map((g) => g.debugName ?? g.name);
-    const before = (first, second) => expect(order.indexOf(first)).toBeLessThan(order.indexOf(second));
+    const before = (first, second) => {
+      expect(order).toEqual(expect.arrayContaining([first, second]));
+      expect(order.indexOf(first)).toBeLessThan(order.indexOf(second));
+    };
     before("react", "icons-public");
     before("icons-public", "icons-marketing");
     before("icons-marketing", "icons");

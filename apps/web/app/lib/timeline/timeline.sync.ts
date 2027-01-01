@@ -54,7 +54,8 @@ import {
 // Writes land in local SQLite at once and queue for upload (sync.upload),
 // where the services validate them again.
 
-// The /app frame, the group layout and /app's home import these files and not this one (budget.json keeps it out).
+// The /app frame, the group layout and /app's home import these files and not this one. budget.json keeps it out
+// of the first two; nothing checks the home.
 export type { GroupRow } from "../care-groups/myGroups.sync";
 export { myGroupQuery, myGroupsQuery, toMyGroup } from "../care-groups/myGroups.sync";
 export type { LocalQuery } from "../sync/readRows";
