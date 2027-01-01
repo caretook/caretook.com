@@ -8,6 +8,7 @@ describe("wholeParts", () => {
   it.each([
     ["Discontinued May 20, 2027", ["May 20, 2027"]],
     ["Suspendido el 20 may 2027", ["20 may 2027"]],
+    ["Due:May 20, 2027", ["May 20, 2027"]],
     ["Nació el 2 de junio de 1940", ["2 de junio de 1940"]],
     ["Overdue · Jun 7, 2027 2:00 PM", ["Jun 7, 2027", "2:00 PM"]],
     ["Tuesday, June 8", ["June 8"]],

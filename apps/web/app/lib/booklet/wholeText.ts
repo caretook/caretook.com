@@ -37,7 +37,7 @@ const RANGE = [
 const WHOLE = new RegExp(
   [
     String.raw`\((?:of|de) ${NUMBER}\)`,
-    ...DATES.map((date) => String.raw`(?<![\p{L}\d:])${date}`),
+    ...DATES.map((date) => String.raw`(?<![\p{L}\d]|\d:)${date}`),
     String.raw`(?<![\p{L}\d.,:/])(?:${RANGE})`,
     String.raw`(?<![\p{L}\d.,:/])${AMOUNT}`,
   ].join("|"),
