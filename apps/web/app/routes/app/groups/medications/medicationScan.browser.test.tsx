@@ -45,9 +45,7 @@ import {
 } from "./medicationWorld";
 
 vi.mock("@capacitor/core", () => import("../../../../../test/standInCapture"));
-vi.mock("@capacitor/app", () => ({
-  App: { addListener: () => Promise.resolve({ remove: () => Promise.resolve() }) },
-}));
+vi.mock("@capacitor/app", () => import("../../../../../test/standInCapture"));
 vi.mock("capacitor-secure-storage-plugin", () => import("../../../../../test/emptyKeychain"));
 /** The reader of corrected directions, which can be made to fail as a chunk that can't be fetched does. */
 const reader = vi.hoisted(() => ({ gone: false }));
@@ -871,6 +869,80 @@ describe("Scan label", () => {
       });
     },
   );
+
+  /** A box whose panel is too long for the moving camera, shown by its panel first (B-5419). */
+  const longPanel = async () => {
+    const device = await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    const front = {
+      lines: ["Example", "Daily", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
+    };
+    const sure = ["Zinc 11 mg", "Iron 18 mg", "Biotin 30 mcg", "Iodine 150 mcg", "Selenium 55 mcg"];
+    const panel = { lines: ["Supplement Facts", ...sure, "Manganese ,3 mg"].map((text) => ({ text })) };
+    let side = panel;
+    clock.eachRead((read) => void capture.turn(side, read));
+    await expect.poll(scanCue).toBe("frontFirst");
+    /** The running camera's own photo, of these rows. */
+    const shoot = async (...rows: string[]) => {
+      capture.still = { ...inPlace({ lines: rows.map((text) => ({ text })) }), pages: 1, pagesRead: 1 };
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 40;
+      canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+      capture.photo = canvas.toDataURL("image/jpeg").split(",")[1]!;
+      await userEvent.click(page.getByRole("button", { name: "Take Photo" }));
+    };
+    const whole = ["Supplement Facts", ...sure, "Manganese 2.3 mg"];
+    return { device, shoot, whole, turnToFront: () => void (side = front) };
+  };
+  const isResting = () => !!document.querySelector("[data-scan-resting]");
+  const inReview = () => !!document.querySelector("[data-scan-review]");
+
+  test("a long panel shown first: the scan asks for the front, then the photo, and waits at each", async () => {
+    const { shoot, whole, turnToFront } = await longPanel();
+    // Past the limit of a turn: it neither ends nor asks for something else.
+    await clock.passes(10_000);
+    expect([scanCue(), isResting()]).toEqual(["frontFirst", false]);
+    turnToFront();
+    await expect.poll(scanCue).toBe("photoNow");
+    await clock.passes(10_000);
+    expect([scanCue(), isResting()]).toEqual(["photoNow", false]);
+
+    // A photo with no words is said, and the same step waits on.
+    await shoot();
+    await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+    expect([scanCue(), inReview()]).toEqual(["photoNow", false]);
+
+    await shoot(...whole);
+    await expect.poll(inReview).toBe(true);
+    expect(value("name")?.textContent).toBe("Example Daily");
+    expect(await tableLines()).toContain("Manganese 2.3 mg");
+  });
+
+  test("a long panel photographed before its front: the check waits for the front, and has both", async () => {
+    const { shoot, whole, turnToFront } = await longPanel();
+    await shoot(...whole);
+    await expect.poll(scanCue).toBe("front");
+    await clock.passes(10_000);
+    expect([scanCue(), isResting(), inReview()]).toEqual(["front", false, false]);
+    turnToFront();
+    await expect.poll(scanCue).toBe("enough");
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    expect(await tableLines()).toContain("Manganese 2.3 mg");
+    expect(value("name")?.textContent).toBe("Example Daily");
+  });
+
+  test("Done leaves a long panel's step, and keeps what was read, a camera the phone took away between", async () => {
+    await longPanel();
+    // Nothing is in view as it comes back: only what was kept says the step.
+    clock.eachRead(() => false);
+    capture.leave();
+    await expect.poll(scanCue).not.toBe("frontFirst");
+    capture.back();
+    await expect.poll(scanCue).toBe("frontFirst");
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    expect(await tableLines()).toContain("Zinc 11 mg");
+  });
 
   test("a photo asked for that gives no words loses nothing: Done checks what the scan had, and the form marks what it doubts", async () => {
     await open();

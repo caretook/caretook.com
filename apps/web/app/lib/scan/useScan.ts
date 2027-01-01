@@ -1,6 +1,6 @@
 import type { Cued, DisplayKind, Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
 import type { CaptureFailure, CaptureLight, StillText } from "~/lib/native/textCapture";
-import type { StillRefusal } from "./readStill";
+import type { Still, StillRefusal } from "./readStill";
 import type { LiveTurn } from "./liveReading";
 import type { OneReader, PagesRead, ScanFound, ScanPicture, ScreenReader } from "./scanFound";
 import type { OnSaw } from "./scanSaw";
@@ -72,27 +72,54 @@ export type ScanKind = "label" | "page" | "device";
 const UNPLACED_MS = 4000;
 /**
  * What the band says of a target's one turn: turn it, or that it is over, with all the record needs in hand
- * (`enough`) or at its limit, with what there is (`ready`: Done all the same); or that a photo is to be taken,
- * which stands till the turn is over with nothing left to read. `joins`: a photo adds to what was read.
+ * (`enough`) or at its limit, with what there is (`ready`: Done all the same). A long panel's steps come before it.
  */
 const turnCue = (
-  { phase, why, photo }: LiveTurn<string>,
+  { phase, why }: Pick<LiveTurn<string>, "phase" | "why">,
   { values }: Words,
   was: ScanCue | null,
-  joins: boolean,
 ): { cued: null; shows: ScanCue | null; stops: boolean; lacks?: undefined } => {
-  const asksPhoto = joins && (photo || (phase !== "decided" && was === "photo"));
-  const shows: ScanCue | null = asksPhoto
-    ? "photo"
-    : phase === "decided"
-      ? why === "held"
-        ? "enough"
-        : "ready"
-      : Object.keys(values).length
-        ? "turn"
-        : null;
-  return { cued: null, shows, stops: (asksPhoto || phase === "decided") && shows !== was };
+  const shows: ScanCue | null =
+    phase === "decided" ? (why === "held" ? "enough" : "ready") : Object.keys(values).length ? "turn" : null;
+  return { cued: null, shows, stops: phase === "decided" && shows !== was };
 };
+
+/** A photo taken while a long panel's steps are open, read and kept until the scan is handed over. */
+type StepPhoto = {
+  still: { text: StillText; photo: boolean };
+  picture?: ScanPicture;
+  draft: unknown;
+  /** The panel it shows; none: it is of the box's front. */
+  panel: PanelSeen | null;
+};
+/**
+ * A facts panel too long for the moving camera (B-5419): the box's front is asked for, then a photo of the panel, and
+ * each step waits for the person. No clock ends the scan meanwhile; Done leaves a step, and keeps what was read.
+ */
+type PanelSteps = {
+  /** The front was asked for: the photo's line then says that it comes next. */
+  askedFront: boolean;
+  /** The name off its front as last read, since when; and whether it has stood long enough to go on. */
+  front?: { said: string; at: number };
+  named: boolean;
+  photos: readonly StepPhoto[];
+  /** Both steps are done: the panel is asked for no more in this scan. */
+  over: boolean;
+};
+/** A name just read off the front is looked at this much longer, one still in doubt longer yet: it is often cut. */
+const NAME_HOLD_MS = { sure: 1000, doubt: 3000 };
+/** The step that waits, or null when both are done. */
+const stepOf = ({ askedFront, named, photos }: PanelSteps): PanelStep | null => {
+  const shot = photos.some((one) => one.panel);
+  if (!named && !photos.some((one) => !one.panel)) return shot ? "front" : "frontFirst";
+  return shot ? null : askedFront ? "photoNow" : "photo";
+};
+const PANEL_STEPS = ["frontFirst", "front", "photo", "photoNow"] as const satisfies readonly ScanCue[];
+export type PanelStep = (typeof PANEL_STEPS)[number];
+const isStep = (cue: ScanCue | null): cue is PanelStep =>
+  (PANEL_STEPS as readonly (string | null)[]).includes(cue);
+/** The step asks for the panel's photo, with nothing before it. */
+const isForPhoto = (cue: ScanCue | null) => cue === "photo" || cue === "photoNow";
 
 type Phase = "live" | "readingFile" | "file" | "sorting";
 type Words = Reading<string>;
@@ -270,12 +297,21 @@ export function useScan<Kind extends string>({
     panel: PanelSeen | null;
     known: boolean;
   } | null>(null);
+  const steps = useRef<PanelSteps | null>(null);
+  const stepWaits = () => !!steps.current && !steps.current.over;
+  /** A photo taken in such a step is being read, the live scan going on behind it. */
+  const [readingStep, setReadingStep] = useState(false);
   /** There is such a reading: a photo that gave nothing leaves it for Done to hand over. */
   const [hasBefore, setHasBefore] = useState(false);
-  const draftNow = () => {
+  /** `photos`: what the steps' photos gave, joined with what the camera read. */
+  const draftNow = (photos = steps.current?.photos ?? []) => {
     if (phase !== "live" || !followed?.target.join || !live.current.turn()) return null;
     const text = live.current.text();
-    const draft = followed.target.toDraft(live.current.final(), text, live.current.turn() ?? undefined);
+    const { target } = followed;
+    const draft = photos.reduce<unknown>(
+      (had, one) => target.join?.(had, one.draft) ?? had,
+      target.toDraft(live.current.final(), text, live.current.turn() ?? undefined),
+    );
     const some = Object.keys(reading.values).length > 0 || panel !== null;
     const known = (!sorts || kind?.is === "label") && some;
     return { draft, text: scanLinesText(text), reading, panel, known };
@@ -329,6 +365,8 @@ export function useScan<Kind extends string>({
     pictures.current = [];
     before.current = null;
     setHasBefore(false);
+    steps.current = null;
+    setReadingStep(false);
     held.current = null;
     setHolding(false);
     ticks.current = 0;
@@ -354,6 +392,7 @@ export function useScan<Kind extends string>({
   const clean = () => {
     onSaw?.({ saw: "fresh" });
     live.current = liveReading<string>(followed?.target.knowsWord);
+    steps.current = null;
     ticks.current = 0;
     cued.current = NOT_CUED;
     turnSaid.current = null;
@@ -383,7 +422,11 @@ export function useScan<Kind extends string>({
       // The camera is gone, and its hold with it: asked to run on, it would answer that it can't, and the page
       // would hear that of the next one.
       atRest.current = false;
-      forget();
+      // A long panel's step waits through it, with what was read and a photo on its way: the same line comes back.
+      if (phase === "live" && stepWaits()) {
+        setLines([]);
+        view.current = null;
+      } else forget();
       setStaying(false);
       if (phase === "sorting") setPhase("live");
       // Left: it starts again by itself as the app comes back, and there is nothing to say.
@@ -455,7 +498,7 @@ export function useScan<Kind extends string>({
     // sure as they went on scanning keeps its tick.
     const { phase: turns, stands = [] } = live.current.turn() ?? {};
     const shows =
-      turns === "turning" && turnSaid.current !== "photo"
+      turns === "turning" && !isForPhoto(turnSaid.current)
         ? { ...next, doubt: Object.keys(next.values).filter((key) => !stands.includes(key)) }
         : next;
     setReading((was) => (JSON.stringify(was) === JSON.stringify(shows) ? was : shows));
@@ -469,15 +512,42 @@ export function useScan<Kind extends string>({
       wordsFrom.current = inView ? (wordsFrom.current ?? at) : null;
       if (wordsFrom.current !== null && at - wordsFrom.current >= UNPLACED_MS) setUnplaced(true);
     }
-    const turning = live.current.turn();
-    const step = turning
-      ? turnCue(turning, next, turnSaid.current, !!followed.target.join && !endless)
-      : unseen
-        ? null
-        : cueStep(followed.target.fields, next, cued.current, at, seen);
+    const said = live.current.turn();
+    const joins = !!followed.target.join && !endless;
+    if (joins && said?.photo)
+      steps.current ??= { askedFront: false, named: !said.frontUnread, photos: [], over: false };
+    const long = steps.current;
+    const nameKey = followed.target.turn?.vital[0];
+    const name = said && !said.frontUnread && nameKey ? next.values[nameKey] : undefined;
+    if (long && !long.named && name !== undefined && nameKey) {
+      if (long.front?.said !== name) long.front = { said: name, at };
+      long.named = at - long.front.at >= NAME_HOLD_MS[next.doubt?.includes(nameKey) ? "doubt" : "sure"];
+    }
+    const waits = long && said && !long.over ? stepOf(long) : null;
+    /** The last step was just done: the scan is over by that, whatever its clock says. */
+    const closes = !!long && !!said && !long.over && !waits;
+    if (waits === "frontFirst") long!.askedFront = true;
+    if (closes) long.over = true;
+    // While a step waits no clock ends the scan, and what is read goes on counting.
+    if (waits && said?.phase === "decided") {
+      live.current.goOn();
+      onSaw?.({ saw: "on", at });
+    }
+    const turning = said && closes ? { ...said, phase: "decided" as const, why: "held" as const } : said;
+    const step = waits
+      ? { cued: null, shows: waits, stops: waits !== turnSaid.current, lacks: undefined }
+      : turning
+        ? turnCue(turning, next, turnSaid.current)
+        : unseen
+          ? null
+          : cueStep(followed.target.fields, next, cued.current, at, seen);
     if (step) {
       if (step.cued) cued.current = step.cued;
-      else turnSaid.current = step.shows;
+      else {
+        // What a step's photo didn't give was said of that step.
+        if (isStep(turnSaid.current) && turnSaid.current !== step.shows) setFileNote(null);
+        turnSaid.current = step.shows;
+      }
       if (step.stops) void buzz();
       setCue(step.shows);
       const { lacks: missing = [] } = step;
@@ -488,11 +558,12 @@ export function useScan<Kind extends string>({
       turning?.panel && lines.length > 0
         ? { kind: turning.panel, count: lines.length, unread: lines.filter((one) => !one.strength).length }
         : null;
-    setPanel((was) => (JSON.stringify(was) === JSON.stringify(amounts) ? was : amounts));
+    const inBox = long?.photos.find((one) => one.panel)?.panel ?? amounts;
+    setPanel((was) => (JSON.stringify(was) === JSON.stringify(inBox) ? was : inBox));
     // A panel to photograph is a label's, and the camera runs on, for the photo to be lined up.
-    if (step?.shows === "photo") return void (sorts && !kind && setKind({ is: "label", byHand: false }));
+    if (waits) return void (sorts && !kind && setKind({ is: "label", byHand: false }));
     // A turn that is over, unless what was read is a page: that is asked about below, as at any moment.
-    const over = turning?.phase === "decided" && (page || kind?.byHand || !isPage());
+    const over = turning?.phase === "decided" && (closes || page || kind?.byHand || !isPage());
     if (over && sorts && !kind) setKind({ is: "label", byHand: false });
     if (turning ? over : step?.shows === "enough") {
       // It stops only here, with all it looks for read and sure. With something empty or in doubt it says so and
@@ -521,7 +592,9 @@ export function useScan<Kind extends string>({
 
   const resumed = useEffectEvent(() => {
     if (phase !== "live" || paused || unlit.current) return;
-    clean();
+    // A long panel's step goes on over a new start of the camera, with what it had.
+    if (!stepWaits()) clean();
+    else if (view.current) see(view.current);
     if (view.current) setLines(view.current.lines);
   });
   // Each start of the camera is a scan's: the light first.
@@ -765,7 +838,8 @@ export function useScan<Kind extends string>({
   const readFile = async (
     picked: Blob,
     { live = false, taken = false }: { live?: boolean; taken?: boolean } = {},
-  ) => {
+    given?: Still,
+  ): Promise<void> => {
     picking.current = false;
     // A device by the person's own say: its picture is not read for words at all.
     if (kind?.is === "device" && takesPicture && picked.type.startsWith("image/")) {
@@ -774,6 +848,9 @@ export function useScan<Kind extends string>({
       // A picture chosen from the phone's photos is not what the camera sees: it names its own kind.
       return takesPicture(picked, live && view.current ? deviceKindSaid(view.current) : null);
     }
+    if (!given && (live || taken) && picked.type.startsWith("image/") && phase === "live" && !loading) {
+      if (stepWaits()) return readStep(picked, { live, taken });
+    }
     // Got at once, and read behind the camera, which runs on. A label in hand is read on here: the photo is its.
     if (takesPhoto && followed && kind?.is !== "label" && picked.type.startsWith("image/")) {
       runOn();
@@ -781,7 +858,7 @@ export function useScan<Kind extends string>({
     }
     // A photo the scan asked for may be the phone's own camera's; one taken again after one that gave nothing is
     // still this scan's.
-    const asked = live || (taken && turnSaid.current === "photo");
+    const asked = live || (taken && isStep(turnSaid.current));
     const had = (asked ? draftNow() : null) ?? (taken ? before.current : null);
     forget();
     before.current = had;
@@ -790,7 +867,7 @@ export function useScan<Kind extends string>({
     setPhase("readingFile");
     const mine = turn.current;
     // Whatever fails on the way, the screen says so and stays as it is.
-    const read = await stillFrom(picked, canCapture);
+    const read = given ?? (await stillFrom(picked, canCapture));
     if (mine !== turn.current) return;
     if (!("text" in read)) {
       setPhase("file");
@@ -803,6 +880,48 @@ export function useScan<Kind extends string>({
     shot.current = read.photo ? picked : null;
     pictures.current = read.picture ? [read.picture] : [];
     park(read.text, read.photo);
+  };
+
+  /**
+   * A photo taken while a long panel's step waits, read with the live scan going on behind it. One that gives nothing
+   * says so, and the step waits on. With the front read it is the scan's last, as any photo of a label being read.
+   */
+  const readStep = async (picked: Blob, how: { live: boolean; taken: boolean }) => {
+    if (!followed) return;
+    const mine = turn.current;
+    setFileNote(null);
+    setReadingStep(true);
+    const read = await stillFrom(picked, canCapture);
+    if (mine !== turn.current) return;
+    setReadingStep(false);
+    if (!("text" in read)) return setFileNote(read);
+    if (!hasText(read)) return setFileNote({ kind: "noWords" });
+    const { target } = followed;
+    const text = forOne(followed, read);
+    const reading = target.read(text);
+    const parts = target.turn?.look(text, reading).parts?.filter((one) => one.name) ?? [];
+    const matches = whatIsIt(read.text, readers);
+    if (!parts.length && !matches.length && !deviceKindSaid(read.text))
+      return setFileNote({ kind: "nothing" });
+    const long = steps.current;
+    if (!long) return;
+    const step = stepOf(long);
+    // The last that was asked for, or a photo of something else: as any photo.
+    const isLast = parts.length > 0 && step !== "frontFirst" && step !== "front";
+    if (isLast || (!parts.length && matches[0] !== followed)) return readFile(picked, how, read);
+    // One of the box's front gives its name, and the panel's is still asked for.
+    const name = target.turn?.vital[0];
+    if (!parts.length && (!name || reading.values[name] === undefined))
+      return setFileNote({ kind: "nothing" });
+    const [one] = await readingsOf(read, [followed]);
+    if (mine !== turn.current || !steps.current || one?.rows !== "one") return;
+    const { picture, ...still } = read;
+    const panel: PanelSeen | null = parts[0]
+      ? { kind: parts[0].kind, count: parts.length, unread: parts.filter((part) => part.untold).length }
+      : null;
+    // One photo of each side: taken again, the last one stands.
+    const others = steps.current.photos.filter((was) => !was.panel !== !panel);
+    steps.current.photos = [...others, { still, draft: one.draft, panel, ...(picture && { picture }) }];
   };
 
   /** The photo the scan asked for gave nothing, and what was read before it waits for Done. */
@@ -826,6 +945,15 @@ export function useScan<Kind extends string>({
     }
     setStaying(again && phase === "live");
     setPhase("sorting");
+    const photos = phase === "live" ? (steps.current?.photos ?? []) : [];
+    const last = photos.find((one) => one.panel) ?? photos[0];
+    if (last && followed) {
+      // Joined as any photo of a label being read: the panel's own last, whose rows the check cuts out.
+      before.current = draftNow(photos.filter((one) => one !== last));
+      setHasBefore(before.current !== null);
+      pictures.current = last.picture ? [last.picture] : [];
+      return handStill({ ...last.still, matches: [followed] }, again);
+    }
     if (file.current) return handStill(file.current, again);
     const mine = turn.current;
     const text = live.current.text();
@@ -855,8 +983,8 @@ export function useScan<Kind extends string>({
   const fields = shown?.target.fields ?? [];
   const count = fields.filter(({ key, quiet }) => !quiet && reading.values[key] !== undefined).length;
   const note: ScanNote =
-    phase === "readingFile" || phase === "sorting"
-      ? { kind: phase }
+    readingStep || phase === "readingFile" || phase === "sorting"
+      ? { kind: readingStep || phase === "readingFile" ? "readingFile" : "sorting" }
       : holding
         ? { kind: loading ? "loading" : "readingFile" }
         : failed
@@ -878,7 +1006,9 @@ export function useScan<Kind extends string>({
     hasCamera: !!followed,
     /** Where nothing can scan, a PDF's own text can still be read: on the website, and in an old phone's app. */
     pdfOnly: !canCapture,
-    busy: phase === "readingFile" || phase === "sorting" || holding,
+    busy: readingStep || phase === "readingFile" || phase === "sorting" || holding,
+    /** The step of a long panel that waits for the person, whatever the note says of a photo of it. */
+    step: phase === "live" && state === "running" && isStep(cue) ? cue : null,
     lines,
     /** The reader whose fields show, with what it read. */
     shown,

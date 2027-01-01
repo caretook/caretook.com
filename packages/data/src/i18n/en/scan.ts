@@ -28,6 +28,10 @@ export const scan = defineNamespace("scan", {
   panel: {
     // `panel`: its heading as printed, in English on every box.
     photo: "{{panel}}: too much to scan. Fill the box, then take a photo.",
+    // One too long to read by camera goes by steps: its front, then its photo.
+    frontFirst: "This {{panel}} panel is long. First turn to the front for the name.",
+    photoNow: "Now the {{panel}} panel: fill the box, then take a photo.",
+    front: "{{panel}} read. Now turn to the front for the name.",
     label: "Ingredients",
     soFar: "{{count}} so far",
     unread_one: "{{all}}, {{count}} amount not read",
