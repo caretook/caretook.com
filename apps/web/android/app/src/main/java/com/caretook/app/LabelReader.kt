@@ -126,12 +126,11 @@ class LabelReader(private val context: Context) : Closeable {
                     starts(i)
                     val (read, height) = try {
                         readPage(pdf, i)
-                    } catch (error: Exception) {
-                        if (keeps) break
-                        throw error
-                    } catch (error: OutOfMemoryError) {
-                        if (keeps) break
-                        throw error
+                    } catch (error: Throwable) {
+                        if (!keeps || (error !is Exception && error !is OutOfMemoryError)) throw error
+                        // Said, never what was read: the app sees only fewer pages, as after a stop.
+                        Log.w("LabelReader", "page $i couldn't be read: ${error.javaClass.simpleName}")
+                        break
                     }
                     read.lines.mapTo(lines) {
                         ReadLine(it.text, Rect(it.box).apply { offset(0, top) }, it.tilt, i - from)
