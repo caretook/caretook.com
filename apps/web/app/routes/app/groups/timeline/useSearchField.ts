@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useLatestSearch } from "~/components/ui";
-import { DAY_PARAM, normalizeQuery, parseFilters, setQuery } from "~/lib/timeline/timelineFilters";
+import { DAY_PARAM, normalizeQuery, readQuery, setQuery } from "~/lib/timeline/timelineFilters";
 
 /** How long typing pauses before the URL (and so the list) follows. */
 export const SEARCH_DEBOUNCE_MS = 250;
 
 /** What typing would replace: the search and the day jump (a jump ends a search, and a search a jump). */
 const replaced = (search: string) =>
-  JSON.stringify([parseFilters(search).q, new URLSearchParams(search).get(DAY_PARAM)]);
+  JSON.stringify([readQuery(search), new URLSearchParams(search).get(DAY_PARAM)]);
 
 /**
  * The timeline's search field: whether it's open (easy mode's; elsewhere it always is), what's typed, and the URL
@@ -45,7 +45,7 @@ export function useSearchField(q: string, onUsed?: (text: string) => void) {
     clearTimeout(timer.current);
     const next = normalizeQuery(text);
     const now = latestSearch();
-    if (next === parseFilters(now).q) return;
+    if (next === readQuery(now)) return;
     const search = setQuery(now, next);
     typedOver.current = replaced(search);
     setSent(next);
@@ -59,7 +59,7 @@ export function useSearchField(q: string, onUsed?: (text: string) => void) {
     const now = latestSearch();
     if (replaced(now) === typedOver.current) return send(text);
     typedOver.current = null;
-    const { q: current } = parseFilters(now);
+    const current = readQuery(now);
     setSent(current);
     setValue(current);
   };

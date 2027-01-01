@@ -219,7 +219,7 @@ describe("the medication list sheet", () => {
         header: false,
         tabBar: false,
         controls: [],
-        tables: 4, // a table for each type group (Prescriptions, Over the counter), the stopped ones and the contacts
+        tables: 3, // the current ones (their types are rows of it), the stopped ones and the contacts
         fits: true,
         pageFits: true,
         ...BLACK_ON_WHITE,
@@ -495,6 +495,8 @@ describe("the weekly chart", () => {
       await waitUntil(onWeek, "the weekly chart");
       await waitUntil(() => !!document.querySelector("main [data-week-time]"), "the nightly dose's times");
       await commands.media("print");
+      // The paper is a landscape sheet, whatever the screen: 10 inches inside its margins.
+      await page.viewport(960, 900);
       const layout = printLayout("[data-week-sheet]", "th[data-week-day]");
       expect(layout).toMatchObject({
         header: false,

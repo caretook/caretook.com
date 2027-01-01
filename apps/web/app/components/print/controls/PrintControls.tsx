@@ -8,12 +8,20 @@ import { usePrint } from "./usePrint";
 
 /**
  * A print page's controls, never printed: Back (`back`), the care booklet's
- * link and Print (`usePrint`). On a
+ * link and Print (`usePrint`, `landscape` passed to it). On a
  * narrow screen the two buttons wrap under Back.
  */
-export function PrintControls({ groupId, back }: { groupId: string; back: { to: string; label: string } }) {
+export function PrintControls({
+  groupId,
+  back,
+  landscape,
+}: {
+  groupId: string;
+  back: { to: string; label: string };
+  landscape?: boolean;
+}) {
   const t = useText(medicationPrint);
-  const { print, busy, error } = usePrint();
+  const { print, busy, error } = usePrint({ landscape });
   return (
     <div
       className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 print:hidden"

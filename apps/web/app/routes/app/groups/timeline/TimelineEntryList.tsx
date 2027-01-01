@@ -1,11 +1,5 @@
 import type { TimelineData } from "./useTimelineData";
-import type {
-  DaySummaryMode,
-  TimelineEntryKind,
-  TimelineView,
-  UnitChoices,
-  VitalType,
-} from "@caretook/data/schema";
+import type { DaySummaryMode, TimelineView, UnitChoices } from "@caretook/data/schema";
 import type { TimelineEntry } from "~/lib/core/rpc";
 import type { TimelineSearchState } from "./timelineSearch";
 import type { SectionAccent } from "~/lib/app-shell/sectionAccents";
@@ -37,7 +31,7 @@ import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
 import { useSymptomFilterTypes } from "~/lib/timeline/symptomFilter.sync";
-import { clearSymptoms } from "~/lib/timeline/timelineFilters";
+import { chosenIds, clearChoices, SYMPTOM_SECTION } from "~/lib/timeline/timelineFilterSet";
 import { emptyTimelineText } from "~/lib/timeline/entryLabels";
 import { sinceHeading } from "~/lib/timeline/entrySince";
 import { searchAnnouncement, searchEndText, searchStateText } from "./timelineSearch";
@@ -65,8 +59,6 @@ import { useGroupRecordTags } from "~/components/tags";
 
 import { canChangeEntry, parseSearch } from "@caretook/data/domain";
 
-const NO_SEARCH = { q: "", state: "none" } as const;
-
 /** The empty Today's line (a writer's unfiltered full view with nothing logged today). */
 export const EMPTY_TODAY_TEXT = timeline.text.empty.today;
 
@@ -82,21 +74,23 @@ const LIST_CLASS: Record<TimelineView, string> = {
   cards: "mt-2 space-y-2",
 };
 
-/** The filters and search a list shows (the URL's), as `TimelineEntryList` takes them. */
-const NO_SYMPTOMS: readonly string[] = [];
-
 /** Whether any filter choice is on. */
 const anyChosen = (choices: FilterState) => Object.values(choices.chosen).some((ids) => ids.length > 0);
 
+/** The filters and search a list shows (the URL's). */
 export type TimelineEntryListFilters = {
-  kind: TimelineEntryKind | null;
-  author: string | null;
-  vital?: VitalType | null;
-  symptoms?: readonly string[];
-  tag?: { id: string; name: string } | null;
-  /** Every filter choice on (`readChoices`). */
-  choices?: FilterState;
-  search?: { q: string; state: TimelineSearchState };
+  /** Every filter choice on (`readChoices`): any on, or a change, counts as filtering; the empty list names them. */
+  choices: FilterState;
+  /** The chosen tags' names, those the group has (the empty list names them). */
+  tags: readonly string[];
+  /** The search (`?q=`) and what it's doing (`timelineSearch`). */
+  search: { q: string; state: TimelineSearchState };
+};
+
+const UNFILTERED: TimelineEntryListFilters = {
+  choices: NO_FILTERS,
+  tags: [],
+  search: { q: "", state: "none" },
 };
 
 /**
@@ -113,7 +107,7 @@ export type TimelineEntryListFilters = {
  * search on and nothing logged today, that heading says so and offers "Add an
  * entry" (`onAddEntry`), in place of the empty timeline's line. An empty
  * list under the symptom-type filter names the chosen types and offers "Show
- * all symptoms" (`clearSymptoms`).
+ * all symptoms" (`clearChoices`).
  *
  * `easy` is easy mode's list: rows only, at the full timeline's type
  * scale (no zoom), with no filter links, no + menus, no care periods (markers or the day headers'
@@ -125,13 +119,7 @@ export function TimelineEntryList({
   units,
   groupId,
   canWrite,
-  kind,
-  author,
-  vital = null,
-  symptoms = NO_SYMPTOMS,
-  tag = null,
-  choices = NO_FILTERS,
-  search: searching = NO_SEARCH,
+  filters: { choices, tags, search: searching } = UNFILTERED,
   easy = false,
   summaryMode = "off",
   authorAvatars = true,
@@ -164,19 +152,8 @@ export function TimelineEntryList({
   units: UnitChoices;
   groupId: string;
   canWrite: boolean;
-  kind: TimelineEntryKind | null;
-  /** The author filter's user id, when it's on (the empty list names them). */
-  author: string | null;
-  /** The vital-type filter (`?vital=`), when it's on (the empty list names it). */
-  vital?: VitalType | null;
-  /** The symptom-type filter's catalog ids (`?symptom=`), when it's on. */
-  symptoms?: readonly string[];
-  /** The tag filter (`?tag=`), when it's on (the empty list names it). */
-  tag?: { id: string; name: string } | null;
-  /** Every filter choice on (`readChoices`): any on, or a change, counts as filtering. */
-  choices?: FilterState;
-  /** The search (`?q=`) and what it's doing (`timelineSearch`). */
-  search?: { q: string; state: TimelineSearchState };
+  /** What is on; none when left out. */
+  filters?: TimelineEntryListFilters;
   /** Easy mode's list (above). */
   easy?: boolean;
   /** The day summaries' setting: off (the default) or on (`highlights`). */
@@ -347,19 +324,22 @@ export function TimelineEntryList({
 
   // The symptom-type filter's names, for the empty list ("No pain or nausea …"), with a way back to every symptom.
   const symptomTypes = useSymptomFilterTypes(groupId);
+  const { kinds, vitals, symptoms, loggedBy } = chosenIds(choices);
   const symptomNames = symptoms.flatMap((id) => symptomTypes.find((t) => t.id === id)?.name ?? []);
   const emptyText = emptyTimelineText(
-    kind,
-    author && data.nameOf(author),
-    searching.q,
-    vital,
-    symptomNames,
-    tag?.name,
+    {
+      kinds,
+      vitals,
+      symptomNames,
+      authors: loggedBy.map((id) => data.nameOf(id)),
+      tags,
+      q: searching.q,
+    },
     language,
   );
   const clearSymptomsAction =
-    kind === "symptom" && symptoms.length > 0
-      ? { label: t("symptomsShowAll"), to: { search: clearSymptoms(located) } }
+    kinds.length === 1 && symptoms.length > 0
+      ? { label: t("symptomsShowAll"), to: { search: clearChoices(located, SYMPTOM_SECTION) } }
       : undefined;
   const announcement = searchAnnouncement({
     q: searching.q,

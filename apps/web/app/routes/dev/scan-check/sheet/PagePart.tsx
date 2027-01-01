@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { SheetRect, SheetSide } from "./sheetMap";
+import type { SheetRect, SheetSide } from "../../../../lib/booklet/sheetMap";
 
 const percent = (share: number) => `${100 * share}%`;
 

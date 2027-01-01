@@ -153,6 +153,36 @@ describe("the pull", () => {
     await pull(phone({}, { devices: [IPHONE, near] }));
   });
 
+  it("takes the phone named by --phone, its curly mark typed straight, before the one on a cable", async () => {
+    const near = (identifier, name) => ({
+      ...IPHONE,
+      identifier,
+      deviceProperties: { name },
+      connectionProperties: { transportType: "localNetwork", tunnelState: "connected" },
+    });
+    const devices = [
+      IPHONE,
+      near("PHONE-2", "Lee’s iPhone"),
+      near("PHONE-3", "iPhone"),
+      near("PHONE-4", "iPhone"),
+    ];
+    const asked = async (wanted) => {
+      const { run } = phone({}, { devices });
+      const ids = new Set();
+      const heard = (command, args) => {
+        if (args.includes("--device")) ids.add(args[args.indexOf("--device") + 1]);
+        return run(command, args);
+      };
+      await pull({ run: heard }, ["--phone", wanted]);
+      return [...ids];
+    };
+    expect(await asked("lee's iphone")).toEqual(["PHONE-2"]);
+    expect(await asked("PHONE-4")).toEqual(["PHONE-4"]);
+    await expect(asked("iPhone")).rejects.toThrow(/more than one iPhone called iPhone.*PHONE-3.*PHONE-4/);
+    await expect(asked("Sam's iPhone")).rejects.toThrow(/no iPhone called Sam's iPhone.*Avery/);
+    await expect(pull(phone({}), ["--phone"])).rejects.toThrow(/needs the iPhone's name/);
+  });
+
   it("writes each recording for its owner only and tells the phone which it has, saying no word of them", async () => {
     const device = phone({
       [ONE]: recording("SAMPLEWOOD, AVERY"),

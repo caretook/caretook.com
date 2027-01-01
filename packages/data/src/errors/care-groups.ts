@@ -166,4 +166,44 @@ export const CARE_GROUPS_ERRORS = {
     message: "The demo's template documents couldn't be keyed for the copy",
     statusCode: 500,
   },
+  "careGroupMemberModel:getRole": {
+    message: "Failed to look up group role",
+  },
+  "careGroupMemberModel:lockOwners": {
+    message: "Failed to lock group owners",
+  },
+  "careGroupMemberModel:lockForChange": {
+    message: "Failed to lock the membership",
+  },
+  "careGroupMemberModel:lockForAccount": {
+    message: "Failed to lock the account's group members",
+  },
+  "careGroupMemberModel:lockGroupMembers": {
+    message: "Failed to lock group members",
+  },
+  "careGroupMemberModel:holdMember": {
+    message: "Failed to lock the member's membership",
+  },
+  "careGroupMemberModel:holdRole": {
+    message: "Failed to hold the member's role",
+  },
+  "careGroupMemberModel:accountStatuses": {
+    message: "Failed to read members' account status",
+  },
+  "careGroupMemberModel:listForUser": {
+    message: "Failed to list the user's memberships",
+  },
+  "careGroupMemberModel:insertFirstOwner": {
+    message: "Failed to add the group's first owner",
+  },
+  "careGroupInviteModel:getByToken": {
+    message: "Failed to look up the invitation",
+  },
+  "careGroupInviteModel:getSealedToken": {
+    message: "Failed to read the invite link",
+  },
+  "careGroupJoinRequestModel:lock": {
+    message: "Failed to look up the join request",
+    statusCode: 403,
+  },
 } as const;

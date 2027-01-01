@@ -38,8 +38,15 @@ export type KitWords = {
   dateMissing: string;
   /** Saved with only part of a day typed. */
   dayUnfinished: string;
+  /** The same for a date and time, and for its date alone: neither can be cleared. */
+  dateTimeUnfinished: string;
+  dateUnfinished: string;
   previousMonth: string;
   nextMonth: string;
+  /** The time picker's two selects, named for its label, and its "none" hour. */
+  hourOf: (label: string) => string;
+  minuteOf: (label: string) => string;
+  noTime: string;
   /** What a form tab's markers say, after its label, to a screen reader. */
   tabFilled: string;
   tabCheck: string;

@@ -155,10 +155,15 @@ export function nameLists(
     if (parts.length < 2) return generic ? [] : null;
     const within = parts.map(ingredientsIn);
     const isSubstance = (part: readonly string[] | null) => part?.length === 1;
+    /** A combination is named by its substances, never a brand: "Senokot-s" is one itself. Vitamin B12 is none, though listed as one. */
+    const isBrand = (part: string) => {
+      const of = supplements.find(part) ? null : genericOf(part);
+      return of !== null && nameKey(genericName(of)) !== nameKey(part);
+    };
     // A brand with a hyphen is no combination: "Senna-Time" has a capital in it, "Cytra-3" no substance. All of
     // the short list's are combinations.
     if (generic) {
-      const listed = !/[-/]\s*\p{Lu}/u.test(generic) && within.some(isSubstance);
+      const listed = !/[-/]\s*\p{Lu}/u.test(generic) && within.some(isSubstance) && !parts.some(isBrand);
       return SHORT.has(nameKey(generic)) || listed ? parts.flatMap((part, i) => within[i] ?? [part]) : [];
     }
     // Typed another way than the lists have it: a combination only if each part is a substance ("Aspirin-free").

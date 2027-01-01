@@ -57,7 +57,6 @@ import { ProviderPickerField } from "./ProviderPickerField";
 import { revealSoon } from "./revealSoon";
 import { ScheduleFields } from "./ScheduleFields";
 import { SchedulePills } from "./SchedulePills";
-import { formString } from "~/lib/core/form";
 import { RichText } from "~/lib/i18n/RichText";
 import { pillChoice } from "~/lib/medications/pillTimes";
 import { MEDICATION_TYPES } from "@caretook/data/domain";
@@ -258,13 +257,12 @@ export function MedicationForm({
   const [savedIngredients] = useState(() => medication && draftOf(medication.ingredients));
   const ingredientNames = useMemo(() => draftNames(ingredients), [ingredients]);
   const { ingredientsIn } = useDrugNames();
-  /** The name as it stands, for what other medicines share with it. */
-  const [name, setName] = useState("");
+  /** The name as it stands: the field's, and what other medicines are compared with. */
+  const [name, setName] = useState(opened.name?.value ?? medication?.name ?? draft?.name ?? "");
   const within = useMemo(
     () => (ingredientNames.length ? { lines: ingredientNames.map((one) => ({ name: one })) } : null),
     [ingredientNames],
   );
-  const nameNow = () => (formRef.current ? formString(new FormData(formRef.current), FIELD.name) : "");
   const scheduleKey = `${keyOf(fill.schedule)}-${fill.schedule?.follows ?? 0}`;
   // The setup step's short form shows a schedule as times of day to tap, where those can say it.
   const pills = essentials ? pillChoice(fill.schedule?.value ?? null, passes) : null;
@@ -384,6 +382,7 @@ export function MedicationForm({
       const { value } = next.strength;
       setIngredients((now) => ({ ...now, strength: value }));
     }
+    if (next.name?.scan === turn) setName(next.name.value);
     setFill(next);
     setScans(turn);
     // The scans' latest guess at the type, or none: never over the person's own choice.
@@ -514,12 +513,12 @@ export function MedicationForm({
       onChanged={sawDoubt("name")}
     >
       <NameField
-        defaultValue={fill.name?.value ?? medication?.name ?? draft?.name ?? ""}
+        name={name}
+        onName={setName}
         names={names}
         type={type}
         read={fill.nameRead}
         ingredientNames={ingredientNames}
-        onName={setName}
         onPick={(label) => {
           // Only what the lists know as a combination: "Povidone-iodine" is one substance, and a name they
           // don't have (yet) may be too.
@@ -577,7 +576,7 @@ export function MedicationForm({
         onChange={setIngredients}
         hadLines={hadLines}
         untouched={!!savedIngredients && sameDraft(ingredients, savedIngredients)}
-        medicationName={nameNow}
+        medicationName={() => name}
         type={type}
         note={
           <AlsoIn

@@ -63,6 +63,7 @@ export default {
     },
     list: {
       title: "Lista de medicamentos",
+      continued: "{{title}}, continuación",
       back: "Medicamentos",
       current: {
         title: "Medicamentos actuales",

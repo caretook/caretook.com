@@ -1,6 +1,7 @@
 import { dayInZone } from "@caretook/data/domain";
 import { booklet } from "@caretook/data/i18n";
 import { formatDate } from "@caretook/data/schema";
+import { sheetType } from "~/components/print/sheetType";
 import { useGroup } from "~/lib/app-shell/group";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
@@ -43,15 +44,20 @@ export function BookletPageHeader({
   const group = useGroup();
   const { name, printed } = useSheetOwner(now);
   return (
-    <header className="border-base-300 space-y-0.5 border-b-2 pb-2" data-booklet-header="">
-      <h2 id={headingId} className="text-xl font-semibold" data-booklet-field="title">
+    <header
+      className="border-base-300 space-y-0.5 border-b-2 pb-2 print:space-y-0 print:border-0 print:pb-0"
+      data-booklet-header=""
+    >
+      <h2 id={headingId} className={`text-xl font-semibold ${sheetType.title}`} data-booklet-field="title">
         {title}
       </h2>
-      <p className="text-base-content/70 flex flex-wrap gap-x-4 text-sm">
+      <p className={`text-base-content/70 text-sm print:mt-[0.8mm] ${sheetType.small}`}>
         <span className="text-base-content font-semibold" data-booklet-field="recipient">
           {name}
         </span>
+        {" · "}
         <span data-booklet-field="group">{group.name}</span>
+        {" · "}
         <span data-booklet-field="printed">{printed}</span>
       </p>
     </header>

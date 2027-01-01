@@ -14,7 +14,7 @@ import { Tooltip } from "~/components/ui/tooltip";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
-import { setAuthor, setKind } from "~/lib/timeline/timelineFilters";
+import { KIND_SECTION, LOGGED_BY_SECTION, showOnlyLinks } from "~/lib/timeline/timelineFilterSet";
 import { sheetlessSearch } from "~/lib/timeline/urls";
 
 /**
@@ -47,9 +47,9 @@ export function KindIcon({
 
 /**
  * Where a row's kind icon and author lead: the search showing only that kind
- * or person. The default is the Planner's (one kind, one author, no Undo);
- * the timeline provides its own (`showOnlyChoice`), with `restore`, which
- * puts back the choices of an earlier search (the Undo of a "Showing only" toast).
+ * or person, its other choices kept. The Planner provides its own; the
+ * timeline adds `restore`, which puts back the choices of an earlier search
+ * (the Undo of a "Showing only" toast).
  */
 export type ShowOnlyLinks = {
   kind: (search: string, kind: TimelineEntryKind) => string;
@@ -57,7 +57,16 @@ export type ShowOnlyLinks = {
   restore?: (before: string) => void;
 };
 
-export const ShowOnlyContext = createContext<ShowOnlyLinks>({ kind: setKind, author: setAuthor });
+/** The timeline's links: the page's search is read once for all its rows (`showOnlyLinks`). */
+export const timelineShowOnly = (): ShowOnlyLinks => {
+  const only = showOnlyLinks();
+  return {
+    kind: (search, kind) => only(search, KIND_SECTION, kind),
+    author: (search, userId) => only(search, LOGGED_BY_SECTION, userId.toLowerCase()),
+  };
+};
+
+export const ShowOnlyContext = createContext<ShowOnlyLinks>(timelineShowOnly());
 
 /** Reads the page's search from the location: a filter link outside the /app frame (component tests). */
 function LocatedSearch({ children }: { children: (search: string) => ReactElement }) {

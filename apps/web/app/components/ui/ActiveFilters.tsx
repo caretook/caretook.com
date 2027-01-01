@@ -35,7 +35,9 @@ export type ActiveExtraChip = {
 
 /** A filter on: a soft tint of the primary colour, its x at the end (one button, the whole chip). */
 const ON_CHIP =
-  "motion-press inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-primary/35 bg-primary/10 px-2.5 py-1 text-start text-sm font-semibold text-primary-ink hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+  "motion-press inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-primary/35 bg-primary/10 px-2.5 py-1 text-start text-sm font-semibold text-primary-ink hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" +
+  // A stack's rings take the chip's tint over the page.
+  " [--stack-ground:color-mix(in_oklab,var(--color-primary)_10%,var(--color-base-200))] hover:[--stack-ground:color-mix(in_oklab,var(--color-primary)_20%,var(--color-base-200))]";
 const X_ICON = <X className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />;
 
 /** A custom range's days, as a chip reads them ("Jun 1 – Jun 9", "From Jun 1"). */

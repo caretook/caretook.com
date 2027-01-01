@@ -21,7 +21,6 @@ export const localTimeZone = () => (deviceTimeZone ??= new Intl.DateTimeFormat()
 
 const dayFormat = dateTimeFormatOf({ weekday: "long", month: "long", day: "numeric" });
 const timeFormat = dateTimeFormatOf({ hour: "numeric", minute: "2-digit" });
-const hourFormat = dateTimeFormatOf({ hour: "numeric" });
 const orderFormat = dateTimeFormatOf({ day: "numeric", month: "numeric" });
 
 /** A date as a row, a heading or a notice names it: "Jun 9", "June 9", "Jun 9, 2026", "Wed, Nov 18", "Wed, Nov 18, 2026". */
@@ -65,10 +64,6 @@ export const formatDay = (iso: string, language = activeLanguage()) => {
 
 export const formatTime = (iso: string, language = activeLanguage()) =>
   timeFormat(localeFor(language)).format(new Date(iso));
-
-/** An hour of the day alone, for a picker: "8 AM". */
-export const formatHour = (hour: number, language = activeLanguage()) =>
-  hourFormat(localeFor(language), "UTC").format(Date.UTC(2000, 0, 1, hour));
 
 /** Where the care recipient lives: their zone and, when set, the place as people say it ("Springfield, OR"). */
 export type HomePlace = { timeZone: string | null; place: string | null };

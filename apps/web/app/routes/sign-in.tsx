@@ -17,6 +17,7 @@ import { expireKeptCopy } from "~/lib/auth/keptCopy";
 import { passkeyAutofillSupported } from "~/lib/auth/passkeyDevice";
 import { finishForSignIn, finishPendingSignOut } from "~/lib/auth/pendingSignOut";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
+import { onSignedOut } from "~/lib/auth/signedOutTabs";
 import { passkeyOffered, signInWithPasskey } from "~/lib/auth/signInWithPasskey";
 import {
   isCodeShaped,
@@ -313,12 +314,18 @@ function usePasskeyAutofill(active: boolean, restart: unknown, redirectTo: strin
       let ended: (userId: string | null) => void = () => undefined;
       let userId: string | null = null;
       let verifying = false;
+      const signedOut = new AbortController();
+      let stopListening: () => void = () => undefined;
       try {
         const { data } = await authClient.signIn
           .passkey({
             autoFill: true,
             fetchOptions: {
+              // A sign-out in another tab ends the verify on its way: its late answer would sign the person in
+              // again. It takes no device's turn: the button's verify waits for this one while holding its own.
+              signal: signedOut.signal,
               onRequest: () => {
+                stopListening = onSignedOut(undefined, () => signedOut.abort());
                 verifying = true;
                 autofillVerifying++;
                 autofillSignIn = new Promise((resolve) => (ended = resolve));
@@ -326,8 +333,9 @@ function usePasskeyAutofill(active: boolean, restart: unknown, redirectTo: strin
             },
           })
           .catch(unreached);
-        userId = passkeyUserId(data);
+        if (!signedOut.signal.aborted) userId = passkeyUserId(data);
       } finally {
+        stopListening();
         if (verifying) autofillVerifying--;
         ended(userId);
       }

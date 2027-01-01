@@ -19,7 +19,9 @@ export type NamedSheet = "front" | "routine" | "emergency" | "contacts";
  * (the profile); `items`, the page's own prints (Medications' list and
  * week), make it a menu with the sheets together as its last item. A sheet
  * the member's role doesn't get in the booklet is left out (the emergency
- * sheet, as its booklet page: `canReadRecipient(role, "details")`); the easy
+ * sheet, as its booklet page: `canReadRecipient(role, "details")`). The
+ * emergency sheet's item opens its own upright page, made to stand alone on a
+ * fridge or in a folder; the landscape one comes with the booklet. The easy
  * roles, which get Not found on the booklet, see no Print at all. The
  * booklet's module is fetched now, so it opens offline.
  */
@@ -58,8 +60,8 @@ export function PagePrint({
     ? shown.map((id) => ({
         id,
         label: t(`controls.sheets.${id as NamedSheet}`),
-        icon: BookOpen,
-        href: appUrls.booklet(group.id, [id]),
+        icon: id === "emergency" ? Printer : BookOpen,
+        href: id === "emergency" ? appUrls.profilePrint(group.id) : appUrls.booklet(group.id, [id]),
         state,
       }))
     : [
