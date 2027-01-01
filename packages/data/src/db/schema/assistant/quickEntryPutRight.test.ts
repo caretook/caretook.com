@@ -147,6 +147,7 @@ describe("a medicine with its own status after a pause costs no dose said before
     ["Gave two Tylenol at 8. Hold on, one Tylenol given at 12", ["2 given 8:00 AM", "2 given 12:00 PM"]],
     ["Gave Tylenol at 8, wait, at 9 gave Tylenol", ["2 given 8:00 AM", "2 given 9:00 AM"]],
     ["Gave two Tylenol, wait, gave one more Tylenol", ["2 given 2:00 PM", "2 given 2:00 PM"]],
+    ["Gave Tylenol, wait, gave Tylenol, another one", ["2 given 2:00 PM", "2 given 2:00 PM"]],
     ["Gave two Tylenol, wait, one Tylenol refused", ["2 given 2:00 PM", "2 refused 2:00 PM"]],
     // How it went said past a comma.
     [

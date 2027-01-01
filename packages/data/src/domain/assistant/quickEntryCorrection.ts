@@ -787,7 +787,7 @@ const sameDoseAgain = (
   };
   const timed = (run: Run) => valuesOf(run).some((v) => v.kind === "time");
   if (!given(before) || !given(how) || timed(before) || timed(rest)) return null;
-  if (how.words.some((w) => ONE_MORE.has(w))) return null;
+  if (rest.words.some((w) => ONE_MORE.has(w))) return null;
   /** From its first word to its last, all in one clause. */
   const spanOf = (run: Run) => {
     const parts = valuesOf(run).filter((v) => ["status", "amount", "name"].includes(v.kind));
