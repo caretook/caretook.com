@@ -31,7 +31,7 @@ export type BookletSheetProps<T> = {
   pages?: readonly BookletPageSummary[];
 };
 
-/** One booklet page: a descriptor exported as `page` from a file in the booklet's `pages/` folder. */
+/** One booklet page, printed landscape like every other: a descriptor exported as `page` from a file in the booklet's `pages/` folder. */
 export type BookletPage<T> = {
   id: BookletPageId;
   /** Its place in the booklet (lower first); each page has its own. */
@@ -44,7 +44,6 @@ export type BookletPage<T> = {
   marks: string | null;
   /** The three above in the words given; a page without it says them in English. */
   text?: (words: Words) => BookletPageText;
-  orientation: "portrait" | "landscape";
   /** Whether a member with this role gets the page (and so has its data on their device). */
   visible: (role: GroupContext["role"]) => boolean;
   /** The starting rows, from the device's local database. */

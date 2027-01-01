@@ -1,5 +1,5 @@
 import type { Pen, ScanFailed, ScanFailure, SheetNote, Surface } from "./sheetNote";
-import type { SheetSide, SheetSideName } from "./sheetMap";
+import type { SheetSide, SheetSideName } from "../../../../lib/booklet/sheetMap";
 import type { PhonePhoto } from "./sheetPhone";
 import type { DigitPicture, SheetReading } from "./sheetReader";
 import type { SaidValues } from "./sheetValues";
@@ -7,7 +7,7 @@ import type { SaidValues } from "./sheetValues";
 import { useEffect, useRef, useState } from "react";
 import { Button, ChoiceGroup, Loading, Message, Notice } from "~/components/ui";
 import { errorKind } from "~/lib/scan/errorKind";
-import { SHEET_MAP_VERSION, sheetFor } from "./sheetMap";
+import { SHEET_MAP_VERSION, sheetFor } from "../../../../lib/booklet/sheetMap";
 import { makeNote, PENS, SURFACES } from "./sheetNote";
 import { countSheets, dropSheetPhoto, keepSheet, readDigitPictures, takeSheetPhoto } from "./sheetPhone";
 import { flatten, readSheet, SHEET_READER_VERSION } from "./sheetReader";

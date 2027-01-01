@@ -3,7 +3,7 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { booklet, frame } from "@caretook/data/i18n";
 import { Printer } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { HoldPrintProvider, usePrint, usePrintFoot, usePrintWhenReady } from "~/components/print/controls";
 import { HelpPageLink, PageBack } from "~/components/shell";
@@ -15,16 +15,18 @@ import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { BOOKLET_PAGES_PARAM, bookletSelection, pageText, pagesParam } from "~/lib/booklet/booklet";
 import { bookletPageIn } from "~/lib/booklet/bookletLink";
 import { bookletOriginFromState } from "~/lib/booklet/bookletOrigin";
+import { needsLandscapeHint } from "~/lib/booklet/landscapeHint";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { nativePlatform } from "~/lib/native/platform";
 import { useSheetOwner } from "./BookletPageHeader";
 import { BOOKLET_PAGES } from "./pages";
 
 // Shared by web + native. `…/booklet`: the group's printable care booklet, a
 // page of its own (the group menu and pages' Print open it),
 // every booklet page the member gets (`pages/`, in order), each on its own
-// sheet of paper. A checklist picks which print (`?pages=`; all with none
+// landscape sheet of paper. A checklist picks which print (`?pages=`; all with none
 // given), then Print (`usePrint`). Read from the device's copy and kept
 // live, so it opens and prints offline. In print only the ticked pages show:
 // the frame and the controls are `print:hidden`, and app.css's print block
@@ -71,8 +73,13 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   const { name, printed: printedDay } = useSheetOwner(now);
   const foot = { start: name, end: printedDay };
   usePrintFoot(foot);
-  const { print: printNow, busy, error } = usePrint(foot);
+  const { print: printNow, busy, error } = usePrint({ foot, landscape: true });
   const { hold, print, waiting, cancel } = usePrintWhenReady(printNow);
+  const landscapeHint = useSyncExternalStore(
+    () => () => undefined,
+    () => needsLandscapeHint(navigator.userAgent, navigator.maxTouchPoints, nativePlatform()),
+    () => false,
+  );
   // Only pages loaded as it opened (a role changed since adds none).
   const selection = bookletSelection(BOOKLET_PAGES, group.role, search.get(BOOKLET_PAGES_PARAM)).filter(
     (s) => s.page.id in initial,
@@ -149,6 +156,11 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
             />
           ))}
         </fieldset>
+        {landscapeHint && (
+          <p className="text-muted text-sm" data-booklet-landscape-hint="">
+            {t("setup.landscapeHint")}
+          </p>
+        )}
         <Message tone="error">{error}</Message>
         {/* The controls' foot: Print far right, the help link beside it, under it where both don't fit. Print is
             first, so the order read out is the one seen where they wrap. */}
@@ -171,7 +183,7 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
         {ticked.map(({ page }, i) => (
           <div
             key={page.id}
-            className={`${i > 0 ? "print:break-before-page" : ""} ${page.orientation === "landscape" ? "[page:weekly]" : ""}`.trim()}
+            className={`[page:weekly] print:min-w-[254mm] ${i > 0 ? "print:break-before-page" : ""}`.trim()}
             data-booklet-page={page.id}
           >
             <page.Sheet groupId={params.groupId} initial={initial[page.id]} now={now} pages={printed} />

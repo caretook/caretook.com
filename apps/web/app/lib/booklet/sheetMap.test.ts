@@ -1,6 +1,6 @@
 import type { SheetRect } from "./sheetMap";
 import { describe, expect, it } from "vitest";
-import { sheetFor } from "./sheetMap";
+import { boxIdNow, SHEET_MAP_VERSION, sheetFor, sheetSide } from "./sheetMap";
 
 const within = (inner: SheetRect, outer: SheetRect) =>
   inner.x >= outer.x &&
@@ -31,6 +31,18 @@ describe("the sheet's map", () => {
         !side.rows.some((one) => one.block === block && one.row === row && within(rect, one.rect)),
     );
     expect(lost).toEqual([]);
+  });
+
+  it("names the symptom squares by their places, and finds them under version 1's names", () => {
+    expect(SHEET_MAP_VERSION).toBe(2);
+    const now = sheetSide("back")
+      .boxes.filter(({ block, field }) => block === "4" && field === "symptom")
+      .map(({ id }) => id);
+    expect(now).toEqual(["1", "2", "3", "4"].map((place) => `back.4.symptom.${place}`));
+    const old = ["dizziness", "nausea", "breath", "swelling"].map((name) => `back.4.symptom.${name}`);
+    expect(old.map((id) => boxIdNow(id, 1))).toEqual(now);
+    expect(boxIdNow("front.1.pain.7", 1)).toBe("front.1.pain.7");
+    expect(now.map((id) => boxIdNow(id, 2))).toEqual(now);
   });
 
   it("numbers a field's digits from left to right, whatever stands between them", () => {
