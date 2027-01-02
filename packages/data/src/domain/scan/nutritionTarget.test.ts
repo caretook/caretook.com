@@ -1,10 +1,16 @@
 import type { ScanLine } from "./scanText";
 
 import { describe, expect, it } from "vitest";
-import { DRINK, FRONT, PLAIN, PLAIN_SAYS } from "./nutritionPanels.fixture";
-import { nutritionTarget } from "./nutritionTarget";
+import { APART, CAN, DRINK, FRONT, PLAIN, PLAIN_SAYS } from "./nutritionPanels.fixture";
+import { foodNamer, type FoodName } from "./foodNamed";
+import { nutritionTarget, packageVolume } from "./nutritionTarget";
+import { NOT_TURNED, turnReading, turnStep, type TurnState } from "./turn";
 
-const target = nutritionTarget();
+const LISTED: readonly FoodName[] = [
+  { name: "Crunch", item: "food" },
+  { name: "Soda", item: "drink", said: ["Cola"] },
+];
+const target = nutritionTarget(foodNamer(LISTED));
 const photo = (lines: readonly ScanLine[]) => {
   const text = { lines, barcodes: [], seen: true as const };
   return target.toDraft(target.read(text), text);
@@ -24,9 +30,15 @@ describe("a food's photos", () => {
     expect(photo(DRINK).item).toBe("drink");
   });
 
-  it("give the front's large words alone for the name", () => {
+  it("give the front's words for the name, which is only ever a food we know", () => {
+    expect(
+      nutritionTarget().toDraft({ values: {}, unsure: [] }, { lines: FRONT, barcodes: [] }).name,
+    ).toEqual({
+      text: "",
+      rows: ["OAT & HONEY", "CRUNCH"],
+    });
     expect(photo(FRONT)).toMatchObject({
-      name: { text: "Oat & Honey Crunch", rows: ["OAT & HONEY", "CRUNCH"] },
+      name: { text: "Crunch", rows: ["OAT & HONEY", "CRUNCH"] },
       panel: false,
       nutrients: {},
     });
@@ -36,5 +48,94 @@ describe("a food's photos", () => {
     const [front, panel] = [photo(FRONT), photo(PLAIN)];
     expect(target.join!(front, panel)).toEqual({ ...panel, name: front.name });
     expect(target.join!(panel, front)).toEqual({ ...panel, name: front.name });
+  });
+});
+
+describe("a food's package before the moving camera", () => {
+  type Key =
+    Parameters<typeof target.toDraft>[0]["values"] extends Partial<Record<infer K, string>> ? K : never;
+  /** So many looks at each side, a moment apart. */
+  const turned = (...sides: readonly (readonly [lines: readonly ScanLine[], looks: number])[]) => {
+    let state: TurnState<Key> = NOT_TURNED;
+    let at = 0;
+    for (const [lines, looks] of sides)
+      for (let i = 0; i < looks; i++, at += 500) {
+        const text = { lines, barcodes: [] };
+        state = turnStep(target.turn!, state, {
+          at,
+          words: 9,
+          look: target.turn!.look(text, target.read(text)),
+        });
+      }
+    const { reading, ...turn } = turnReading(target.turn!, state);
+    return { turn, draft: target.toDraft(reading, { lines: [], barcodes: [] }, turn) };
+  };
+  const without = (word: string) => PLAIN.filter(({ text }) => !text.includes(word));
+  const misread = (from: string, to: string) =>
+    PLAIN.map((line) => ({ ...line, text: line.text.replace(from, to) }));
+
+  it("takes no photo of a panel read whole in two looks, and asks about none of its numbers", () => {
+    expect(turned([PLAIN, 1]).turn.food?.enough).toBe(false);
+    const { turn, draft } = turned([PLAIN, 9]);
+    expect(turn).toMatchObject({ food: { enough: true } });
+    expect(turn.photo).toBeUndefined();
+    expect(draft.calories).toEqual({ amount: 230, row: "Calories 230" });
+    expect(JSON.stringify(draft)).not.toContain("doubt");
+  });
+
+  it.each([
+    ["a nutrient never seen", [[without("Potassium"), 9]]],
+    ["a unit misread", [[misread("Sodium 1,160mg", "Sodium 1,160g"), 9]]],
+    [
+      "another number in one look",
+      [
+        [misread("Protein 3.5g", "Protein 35g"), 1],
+        [PLAIN, 9],
+      ],
+    ],
+    ["no heading", [[PLAIN.slice(1), 9]]],
+    ["doubted rows", [[APART, 9]]],
+  ] as const)("wants the photo for %s", (_, sides) => {
+    const { turn } = turned(...sides);
+    expect(turn.food?.enough).toBe(false);
+    expect(turn.photo).toBe(true);
+  });
+
+  it("takes what the panel says it has none of as read", () => {
+    const small = [
+      ...without("Potassium"),
+      { text: "Not a significant source of potassium.", box: { x: 0.1, y: 0.7, width: 0.5, height: 0.02 } },
+    ];
+    expect(turned([small, 2]).turn.food?.enough).toBe(true);
+  });
+
+  it("keeps a panel read whole, whatever a later look at it misreads", () => {
+    const { turn, draft } = turned([PLAIN, 2], [misread("230", "280"), 3]);
+    expect(turn.food?.enough).toBe(true);
+    expect(draft.calories?.amount).toBe(230);
+  });
+
+  const line = (text: string, y: number, height = 0.05): ScanLine => ({
+    text,
+    box: { x: 0.2, y, width: 0.4, height },
+  });
+  const COLA = [line("MADE-UP COLA", 0.2, 0.1), line("12 FL OZ (355 mL)", 0.8, 0.02)];
+
+  it("takes a can's size from its front, which makes it a drink", () => {
+    const { draft } = turned([CAN, 3], [COLA, 3]);
+    expect(draft).toMatchObject({ item: "drink", name: { text: "Soda" }, serving: { text: "1 can" } });
+    expect(packageVolume(draft)).toBe(355);
+    // The front in view for one look may be cut.
+    expect(packageVolume(turned([CAN, 3], [COLA, 1]).draft)).toBeNull();
+  });
+
+  it("never takes it over a printed serving, a weight or for one of several", () => {
+    const of = (from: string, to: string) =>
+      turned([CAN.map((one) => ({ ...one, text: one.text.replace(from, to) })), 3], [COLA, 3]).draft;
+    expect(packageVolume(of("1 can", "8 fl oz (240 mL)"))).toBeNull();
+    expect(packageVolume(of("1 can", "1 bowl (90g)"))).toBeNull();
+    expect(packageVolume(of("1 serving per", "12 servings per"))).toBeNull();
+    const pack = [line("MADE-UP COLA", 0.2, 0.1), line("12 CANS, 12 FL OZ (355 mL) EACH", 0.8, 0.02)];
+    expect(packageVolume(turned([CAN, 3], [pack, 3]).draft)).toBeNull();
   });
 });

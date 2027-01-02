@@ -1,5 +1,7 @@
 import type { ScannedMedication } from "@caretook/data/domain";
 import type { PickableProvider } from "~/lib/providers/providerPicker";
+import type { ReviewRow } from "~/lib/scan/reviewRows";
+import type { CheckField } from "./labelCheck";
 
 import { describe, expect, test } from "vitest";
 import {
@@ -13,6 +15,7 @@ import {
   answerFrom,
   nameAnswers,
   offersStrength,
+  retakenLabel,
   strengthAnswers,
   unlinked,
 } from "./labelCheck";
@@ -411,5 +414,85 @@ describe("the printed row beside a value in hand", () => {
 
   test("a label whose reader said no rows has none", () => {
     expect(labelRow(scanned, []).from).toBeUndefined();
+  });
+});
+
+describe("a panel photographed again from its check", () => {
+  const box = (lines: Record<string, string | null>, doubt: readonly string[] = []): ScannedMedication => ({
+    ...scanned,
+    name: "Example Daily",
+    strength: null,
+    directions: null,
+    type: "supplement",
+    panel: "supplement",
+    ingredients: {
+      lines: Object.entries(lines).map(([name, strength]) => ({ name, ...(strength && { strength }) })),
+    },
+    lineReads: Object.fromEntries(
+      Object.entries(lines).map(([name, strength]) => [
+        name,
+        {
+          amounts: strength ? [{ amount: strength }] : [],
+          ...(doubt.includes(name) && { doubt: true as const }),
+        },
+      ]),
+    ),
+  });
+  const rowOf = (label: ScannedMedication, more: Partial<ReviewRow<CheckField>> = {}) => {
+    const { reading } = labelRow(label, []);
+    return {
+      id: 0,
+      source: "",
+      doubt: null,
+      here: false,
+      twice: false,
+      ticked: true,
+      edited: false,
+      values: { ...reading.values, ...more.values },
+      unsure: more.unsure ?? reading.unsure,
+      ...(more.byHand && { byHand: more.byHand }),
+    } as ReviewRow<CheckField>;
+  };
+
+  test("its rows replace the old photo's, and only what is new to it may ask", () => {
+    const was = box({ Biotin: "30 mcg", Iron: "18 mg", Zinc: "1 mg" });
+    const photo = box({ Copper: "2 mg", Iron: "18 mg", Zinc: "11 mg" }, ["Copper", "Zinc"]);
+    const { scanned: now, row } = retakenLabel(was, photo, rowOf(was), []);
+    expect(checkLines(now, row.values).map(({ name, amount }) => [name, amount])).toEqual([
+      ["Copper", "2 mg"],
+      ["Iron", "18 mg"],
+      ["Zinc", "11 mg"],
+    ]);
+    expect(row.unsure.filter(isAmount)).toEqual(["amount-0"]);
+    expect(row.values.name).toBe("Example Daily");
+  });
+
+  test("what the person typed stands on its own line, one this photo lacks too; a line taken off stays off", () => {
+    const was = box({ Biotin: "30 mcg", Iron: "18 mg", Zinc: "1 mg" });
+    const photo = box({ Copper: "2 mg", Iron: "19 mg", Zinc: "11 mg" });
+    const typed = rowOf(was, {
+      values: { "amount-0": "35 mcg", "amount-2": "12 mg", "off-1": "1" },
+      byHand: ["amount-0", "amount-2", "off-1"],
+    });
+    const { scanned: now, row } = retakenLabel(was, photo, typed, []);
+    expect(checkLines(now, row.values).map(({ name, amount }) => [name, amount])).toEqual([
+      ["Copper", "2 mg"],
+      ["Zinc", "12 mg"],
+      ["Biotin", "35 mcg"],
+    ]);
+  });
+
+  test("what was typed of one line never goes to another spelled much like it", () => {
+    const was = box({ "Made-up blend A": "20 mg", "Madeup root": "30 mg" });
+    const photo = box({ "Madeup rood": "40 mg", "Madeup root": "30 mg" });
+    const typed = rowOf(was, { values: { "amount-1": "250 mg" }, byHand: ["amount-1"] });
+    const { scanned: now, row } = retakenLabel(was, photo, typed, []);
+    expect(checkLines(now, row.values).map(({ name, amount }) => [name, amount])).toEqual([
+      ["Madeup rood", "40 mg"],
+      ["Madeup root", "250 mg"],
+    ]);
+    // Misread in the new photo, and alone there, it is that line still.
+    const again = retakenLabel(was, box({ "Madeup rood": "40 mg", Zinc: "11 mg" }), typed, []);
+    expect(checkLines(again.scanned, again.row.values).map(({ amount }) => amount)).toContain("250 mg");
   });
 });

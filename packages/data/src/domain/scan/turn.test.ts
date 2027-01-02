@@ -202,16 +202,14 @@ describe("a bottle's turn", () => {
     expect(turn.read().photo).toBeUndefined();
     turn.hold(FACTS_MS);
     expect(turn.read()).toMatchObject({ photo: true, facts: { kind: "nutrition" } });
-    // A target that reads names off a front says it is unread still: no moving camera is sure of a food's.
+    // A food's front is read live, as a box's is.
     const spec: TurnSpec<Key> = { ...SPEC, lists: { listed: () => null, near: () => null } };
     const front = look({}, [], { big: { beside: false, lines: [{ text: "Oat Crunch", height: 9, y: 1 }] } });
     let state: TurnState<Key> = NOT_TURNED;
     state = turnStep(spec, state, { at: 0, words: 9, look: seen });
     for (const at of [1, 2, 3, 4, 5, 6]) state = turnStep(spec, state, { at, words: 9, look: front });
-    expect(turnReading(spec, state)).toMatchObject({
-      reading: { values: { name: "Oat Crunch" } },
-      frontUnread: true,
-    });
+    expect(turnReading(spec, state).reading.values.name).toBe("Oat Crunch");
+    expect(turnReading(spec, state).frontUnread).toBeUndefined();
   });
 
   describe("a facts panel the camera can't read", () => {

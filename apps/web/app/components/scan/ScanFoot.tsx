@@ -42,6 +42,8 @@ export function ScanFoot({
   const words: Record<ScanWay, string> = {
     cancel: t("cancel"),
     done: t("done"),
+    skipPhoto: t("panel.skipPhoto"),
+    skip: t("review.skip"),
     another: t("another.done"),
     photo: t("photo"),
     pick: t("pickPhoto"),
@@ -85,7 +87,7 @@ export function ScanFoot({
             data-scan-primary={primary ? "" : undefined}
             onClick={onWay[way]}
           >
-            {primary && way !== "done" ? (
+            {primary && way !== "done" && way !== "skip" ? (
               <Working on={working} says={says ?? t("jot.reading")}>
                 {words[way]}
               </Working>

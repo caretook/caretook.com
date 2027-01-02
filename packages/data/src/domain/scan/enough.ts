@@ -11,21 +11,10 @@ export const TURN_AFTER_MS = 3000;
  * names it): it reads on; `either`, the same with nothing new for a while: turn it for that, or tap Done; `ready`, it was turned round and what is empty never came: Done is ready, and it reads
  * on; `far`, something is empty and the picture has shown no words for a while (held too close, it blurs); or
  * `photo`, a facts panel is too much for the moving camera, and one photo reads it (`TurnReading.photo`). Such a
- * panel's steps wait for the person: `frontFirst`, the box's front before that photo; `photoNow`, the photo after the
- * front; `front`, the front after a photo taken first.
+ * panel's steps wait for the person: that photo, then `front`, one turn to the box's front for its name.
  */
 export type ScanCue =
-  | "turn"
-  | "enough"
-  | "check"
-  | "missing"
-  | "either"
-  | "ready"
-  | "far"
-  | "photo"
-  | "frontFirst"
-  | "photoNow"
-  | "front";
+  "turn" | "enough" | "check" | "missing" | "either" | "ready" | "far" | "photo" | "front";
 
 /**
  * How long nothing has changed before a scan with something in doubt or empty says so. All read and sure waits for
