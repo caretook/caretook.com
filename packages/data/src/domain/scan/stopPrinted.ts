@@ -16,9 +16,12 @@ const ENDED_ON = new RegExp(
 );
 
 const MONTH_DAY = String.raw`\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}|\p{L}{3,10}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{1,2}\s+(?:de\s+)?\p{L}{3,10}\.?\s+(?:del?\s+)?\d{4}`;
-/** A day of something else on the row, by the words before it: a refill's, a fill's, the next visit's, or the bottle's end. */
+/**
+ * A day of something else on the row, by the words before it: a refill's, a fill's, the next visit's, or the bottle's
+ * end. Not one the stop itself waits for: "stop after your appointment on 01/15/2027".
+ */
 const ANOTHERS_DAY = new RegExp(
-  String.raw`(?<!\p{L})(?:(?:re)?fill(?:s|ed)?|good|expir(?:es?|ation|y|ed)|exp|valid|use by|discard|due|appointment|appt|visit|follow[- ]?up|see|vence|caduca|resurtir|cita|v[aá]lid[oa])(?!\p{L})[^\d;,\n]{0,25}?(?:${MONTH_DAY})`,
+  String.raw`(?<!(?<!\p{L})(?:at|after|when|once|until|till|before|hasta|cuando|al|despu[eé]s de)\s+(?:\p{L}+\s+){0,2})(?<!\p{L})(?:(?:re)?fill(?:s|ed)?|good|expir(?:es?|ation|y|ed)|exp|valid|use by|discard|due|appointment|appt|visit|follow[- ]?up|see|vence|caduca|resurtir|cita|v[aá]lid[oa])(?!\p{L})[^\d;,\n]{0,25}?(?:${MONTH_DAY})`,
   "giu",
 );
 

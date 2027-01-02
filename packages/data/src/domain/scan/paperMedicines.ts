@@ -1199,7 +1199,7 @@ const HISTORY =
   /\b(?:completed|finished|were|was|been|had|have|has|gave|got|received|treated|took|recibio|recibi|tomaba|tomo|fue|le dimos|se le)\b/;
 /** What stands between what to do and the medicine it is said of ("Stop taking your lisinopril"). */
 const TO_DO =
-  /\b(?:start|begin|stop|stopped|hold|held|holding|pause|paused|quit|discontinued?|no longer (?:take|need)|ya no|suspendimos|do not (?:take|resume|restart)|don t take|continue|keep|resume|restart|increase|decrease|change|empiece|comience|inicie|deje|suspenda|no tome|continue|siga|reanude|aumente|cambie)(?: (?:taking|using|take|with|on|the|your|this|dose|of|to|other|usual|regular|home|medicines?|medications?|sus|otr[oa]s|tomar|tomando|de|a|con|su|la|el|usar))*$/;
+  /\b(?:start|begin|stop|stopped|hold|held|holding|pause|paused|quit|discontinued?|no longer (?:take|need)|ya no|suspendimos|do not (?:take|resume|restart)|don t take|continue|keep|resume|restart|increase|decrease|change|empiece|comience|inicie|deje|suspenda|no tome|continue|siga|reanude|aumente|cambie)(?: (?:taking|using|take|with|on|the|your|this|both|all|also|dose|of|to|other|usual|regular|home|medicines?|medications?|sus|otr[oa]s|tomar|tomando|de|a|con|su|la|el|usar))*$/;
 const ADVICE = /\b(?:do not|don t|avoid|never|not take|no tome|no tomar|evite)\b/;
 const PRESCRIBED = /\b(?:prescribed|recet\w+)\b/;
 const HOW_SENTENCE = /^(?:take|use|inject|inhale|apply|place|tom[ae]|use|inyect\w+|inhale|aplique)\b/i;
@@ -1322,9 +1322,9 @@ const CLAUSE = /[,:;()–—]|\s-\s|(?<=\s)(?=(?:and|but|so|then|y|pero)\s)/giu;
 /** Words of asking or telling somebody: a condition beside them is of when to. */
 const ASKS =
   /\b(?:call|phone|tell|contact|notify|message|ask|talk|speak|let|seek|go to|llame|avise|hable|consulte|digan?os|vaya)\b(?! (?:you|him|her|them)\b)/;
-/** A clause with a word of its own of who does what, which no order before it governs. */
+/** A clause of its own, whose condition is no stop's: who does what, or when to come back or to take it again. */
 const ITS_OWN =
-  /\b(?:call|phone|tell|contact|notify|message|ask|talk|speak|let|seek|llame|avise|hable|consulte|vaya|says?|tells|knows?|decides?|i|you|we|he|she|it|they|can|may|will|should|is|are|was|were|see|go|come|return|report|check|watch|get|start|begin|take|use|resume|restart|continue|keep|drink|eat|rest|bring|measure|weigh|avoid|increase|decrease|change|stop|hold|puede|debe|es|esta|fue|empiece|tome|use|siga|reanude|vuelva|regrese|evite)\b/;
+  /\b(?:i|you|we|he|she|it|they|can|may|will|should|is|are|was|were|says?|tells|knows?|decides?|see|go|come|return|resume|restart|puede|debe|es|esta|fue|reanude|vuelva|regrese)\b/;
 /**
  * Whether the stop a sentence says of the medicine named at `name` only may come: "stop it if you get a rash". Only a
  * condition of the stop's own leaves it open, never one of another clause ("Stop lisinopril and call us if you feel
@@ -1358,7 +1358,7 @@ function stopMayCome(sentence: string, name: number): boolean {
   if (
     clauses.slice(0, at).some(({ words }) => {
       const one = open(words);
-      return one && (!ITS_OWN.test(one.head) || ASKS.test(one.head));
+      return one && ((!ITS_OWN.test(one.head) && !STOP_WORDS.test(one.head)) || ASKS.test(one.head));
     })
   )
     return true;
@@ -1371,13 +1371,21 @@ function stopMayCome(sentence: string, name: number): boolean {
   const later = clauses.slice(at + 1);
   for (const [i, { words }] of later.entries()) {
     const one = open(words);
-    if (ITS_OWN.test(one?.head ?? words)) return false;
+    const head = one?.head ?? words;
+    if (ITS_OWN.test(head) || ASKS.test(head)) return false;
     if (!one) continue;
     const rest = [one.rest, ...later.slice(i + 1).map((more) => more.words)].join(" ");
     return /^(?:unless|salvo)$/.test(one.word) || !ASKS.test(rest);
   }
   return false;
 }
+/** What joins a name to the one before it: "lisinopril, and also your metformin". */
+const JOINS = String.raw`(?:[,;/&+]|(?<!\p{L})(?:and|y|e|or|o|nor|ni))\s*(?:(?:and|y|also|both|your|the|tambi[eé]n|su|el|la)\s+)*$`;
+const JOINED = new RegExp(JOINS, "iu");
+const ONLY_JOINED = new RegExp(String.raw`^\s*${JOINS}`, "iu");
+/** An order told as done, which under a heading of changes is one still: "we started losartan". */
+const TOLD_DONE =
+  /\b(?:started|restarted|resumed|continued|increased|decreased|lowered|raised|reduced|changed)(?: (?:on|taking|you|your|the|to|dose|of))*$/;
 /** Words that open how a medicine is taken. */
 const HOW =
   /^(?:(?:by|at|in|as|with|once|twice|three|four|every|each|daily|nightly|one|two|\d|take|por|cada|una|dos|tres|cuatro|con|al|en|tome|diari)\w*)\b/i;
@@ -1422,15 +1430,27 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
         ];
         from = until;
         const lead = foldHead(ahead);
-        const ended = STOPPED_AFTER.test(foldHead(after)) && !CONTINUE_WORDS.test(foldHead(after));
+        const isEnded = (words: string) =>
+          STOPPED_AFTER.test(foldHead(words)) && !CONTINUE_WORDS.test(foldHead(words));
+        // "Lisinopril and metformin were stopped": what is said after the last name is said of each.
+        let last = i;
+        while (
+          mentions[last + 1] &&
+          ONLY_JOINED.test(source.slice(mentions[last]!.to, mentions[last + 1]!.from).replace(STRENGTH, " "))
+        )
+          last++;
+        const ended =
+          isEnded(after) ||
+          (last > i && !saidBy(ahead) && isEnded(source.slice(mentions[last]!.to, mentions[last + 1]?.from)));
         const own = ended
           ? ("stop" as const)
           : (saidBy(ahead) ?? (PRESCRIBED.test(lead) ? ("new" as const) : undefined));
         // "Stop taking aspirin and ibuprofen": the word carries on to a name with none of its own.
         // Never on past another word: "Do not take ibuprofen while you take warfarin".
         const between = i ? source.slice(mentions[i - 1]!.to, mention.from) : "";
-        const listed = /(?:[,;/&+]|(?<!\p{L})(?:and|y|e|or|o|nor|ni))\s*$/iu.test(between);
-        const carries = !own && listed && /^(?:and|y|or|o)?$/.test(lead);
+        const listed = JOINED.test(between);
+        const carries =
+          !own && listed && /^(?:(?:and|y|or|o|nor|also|both|your|the|tambien|su|el|la)(?: |$))*$/.test(lead);
         const said = own ?? (carries ? before : undefined);
         before = said;
         advised = ADVICE.test(lead) || (carries && advised);
@@ -1440,7 +1460,7 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
           !prescribed &&
           !ended &&
           HISTORY.test(foldHead(source.slice(0, until))) &&
-          !(own && TO_DO.test(lead))
+          !(own && (TO_DO.test(lead) || (changes && TOLD_DONE.test(lead))))
         )
           return;
         // "Do not take ibuprofen": advice, unless it is a medicine the paper lists.
@@ -1465,7 +1485,13 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
             ? following.replace(/[.\s]+$/, "")
             : undefined;
         const directions = said === "stop" ? undefined : HOW.test(tail) && EVERY.test(tail) ? tail : then;
-        if (!strength && !directions && !ended && !(said && (TO_DO.test(lead) || !own))) return;
+        if (
+          !strength &&
+          !directions &&
+          !ended &&
+          !(said && (TO_DO.test(lead) || (changes && TOLD_DONE.test(lead)) || !own))
+        )
+          return;
         const { name, key } = mention;
         // Of changes told in one sentence, its own words alone, where they say it: another's stop is none of its.
         const alone = changes && !!own && said !== "stop" && mentions.length > 1;

@@ -343,7 +343,7 @@ const A_DATE = String.raw`(?:${A_WEEKDAY},?\s+)?(?:(?:${MONTH_NAMES}|jan|feb|mar
 const CALLED_OFF = new RegExp(
   [
     // Not what to do should it be: "If it must be cancelled, call us".
-    String.raw`(?<!\b(?:if|si)\b[^.;,]{0,30}|(?<!\b(?:will|shall)\s)\b(?:be|ser)\s)\b(?:cancell?ed|called off|postponed|cancelad[oa]s?|suspendid[oa]s?)\b(?![^.;]*\b(?:unless|a menos que|salvo que)\b)`,
+    String.raw`(?<!\b(?:if|si)\b[^.;,]{0,30}|\b(?:replac\w+|instead of|in place of)\b[^.;,]*|(?<!\b(?:will|shall)\s)\b(?:be|ser)\s)\b(?:cancell?ed|called off|postponed|cancelad[oa]s?|suspendid[oa]s?)\b(?![^.;]*\b(?:unless|a menos que|salvo que)\b)`,
     String.raw`\b(?:rescheduled(?!:| (?:to|for|on))|reprogramad[oa]s?(?!:| (?:para|al?|el)))\b`,
     String.raw`\b(?:not|no longer) cover\w*\b.*\b(?:after|past|beyond)\b|\bno cubr\w*.*\b(?:despu[eé]s|a partir)\b`,
     String.raw`\bresults? (?:(?:is|are) )?(?:due|expected|ready)\b`,
@@ -354,7 +354,7 @@ const CALLED_OFF = new RegExp(
 /** What somebody pays for, and the words of its last day: one that prints an hour and no last day is a visit. */
 const PAID_FOR =
   /\b(?:insurance|medicare|medicaid|health plan|seguro)\b[^.;]{0,30}\b(?:covers?|pays?|cubre|paga)\b/iu;
-const UNTIL = /\b(?:through|thru|until|till|hasta)\b/iu;
+const UNTIL = new RegExp(String.raw`\b(?:through|thru|until|till|hasta)\s+(?:el\s+)?${A_DATE}`, "iu");
 const AN_HOUR = /\b\d{1,2}(?::\d{2}|\s?[ap]\.?\s?m\b)/iu;
 const isNoVisitThen = (text: string) =>
   CALLED_OFF.test(text) || (PAID_FOR.test(text) && (UNTIL.test(text) || !AN_HOUR.test(text)));

@@ -172,6 +172,7 @@ describe("somebody else's medicine", () => {
       "If your lisinopril was stopped, call us.",
       "If you feel dizzy, stop lisinopril and call us.",
       "Put your lisinopril on hold if you feel dizzy.",
+      "Stop lisinopril and drink fluids if you are vomiting.",
       "Stop lisinopril, unless your doctor tells you to take it.",
     ])
       for (const rows of [changes(line), read(h("Instructions"), p(line))]) {
@@ -207,6 +208,20 @@ describe("somebody else's medicine", () => {
       ["Metformin", undefined],
     ]);
     expect(of("Stop taking lisinopril while you take warfarin.")).toEqual([["Lisinopril", "stop"]]);
+    for (const line of [
+      "Lisinopril and metformin were stopped.",
+      "Stop your lisinopril and your metformin.",
+      "Stop both lisinopril and metformin.",
+      "Stop lisinopril, and also metformin.",
+    ])
+      expect(of(line), line).toEqual([
+        ["Lisinopril", "stop"],
+        ["Metformin", "stop"],
+      ]);
+    expect(of("Lisinopril was stopped and you were started on losartan 50 mg daily.")).toEqual([
+      ["Lisinopril", "stop"],
+      ["Losartan", "new"],
+    ]);
     expect(of("CONTINUE lisinopril 10 mg daily STOP warfarin 5 mg daily")).toEqual([
       ["Lisinopril", "continue"],
       ["Warfarin", "stop"],
