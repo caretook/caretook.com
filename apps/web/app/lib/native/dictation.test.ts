@@ -170,7 +170,7 @@ describe("dictation", () => {
 
   it("a start given up while the phone gets ready answers at once, and the phone is told", async () => {
     let ready = () => {};
-    plugin.start.mockImplementationOnce(() => new Promise<void>((resolve) => (ready = resolve)));
+    plugin.start.mockImplementationOnce(() => new Promise((resolve) => (ready = () => resolve(undefined))));
     const giveUp = new AbortController();
     const onPreview = vi.fn<(text: string) => void>();
     const starting = dictation.listen({
@@ -211,7 +211,7 @@ describe("dictation", () => {
       ["unready", 1],
     ] as const) {
       let refuse = (_: Error) => {};
-      plugin.start.mockImplementationOnce(() => new Promise<void>((_, reject) => (refuse = reject)));
+      plugin.start.mockImplementationOnce(() => new Promise<undefined>((_, reject) => (refuse = reject)));
       const giveUp = new AbortController();
       const signal = giveUp.signal;
       const starting = dictation.listen({

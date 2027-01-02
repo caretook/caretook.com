@@ -336,11 +336,12 @@ private class Speech private constructor(private val language: String, private v
         once(context, patience, done) { listener, main, answer ->
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 // Android 13 fetches without a word, and drops the request with its listener if that goes at once: it
-                // stays, asked again and again, until the language is here or `patience` is over.
+                // stays, asked again and again, until the language is here or `patience` is over. It counts as told once
+                // the listener has stayed a while.
                 listener.triggerModelDownload(request(region))
-                toldToFetch += region
                 val again = object : Runnable {
                     override fun run() {
+                        toldToFetch += region
                         main.postDelayed(this, AGAIN_MS)
                         support(context, listener) { has ->
                             has?.installedOnDeviceLanguages?.firstOf(listOf(region))?.let(answer)
