@@ -301,6 +301,11 @@ const isUpper = (n: number) => Number.isInteger(n) && n >= 60 && n <= 260;
 const GIVEN = new Set(["given", "gave", "gvn", "taken", "took"]);
 /** Words that make a dose one more, never the same one said again ("gave another Tylenol", "one more Tylenol"). */
 const ONE_MORE = new Set(["another", "more", "also", "too", "second", "extra", "again"]);
+/** Words that tell why a second dose was given, or point back at the first: "because she threw it up", "the other dose". */
+const CAME_BACK =
+  /^(?:threw|throw(?:s|ing|n)?|vomit\w*|puk(?:ed?|ing)|spit|spat|spits|spitting|dropped|other)$/;
+/** Words that carry a time in a clause of its own ("…, at 9, she refused it"). */
+const BESIDE_A_TIME = new Set(["at", "about", "around", "oh", "so", "ok", "okay"]);
 /** Words that say when a dose was, which no clock does: "after lunch", "with dinner", "before bed". */
 const SAYS_WHEN =
   /^(?:after|before|with|at|by|during|when|while|until|since|once|then|later|earlier|first|last|next|this|ago|upon|morning|noon|afternoon|evening|night|midnight|bed|bedtime|breakfast|brunch|lunch|lunchtime|dinner|dinnertime|supper|snack|meals?|food|nap|sleep|shower|waking|(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tonight|yesterday)$/;
@@ -766,7 +771,7 @@ const meridiemStep = (
 /**
  * "Gave two Tylenol, wait, gave one Tylenol": one dose, said again with how it went. Only where the one medication
  * said before is the same one, both were given, nothing says when of either ("after lunch" too), nothing else was
- * said between them ("she threw it up") and the new one isn't one more: the words
+ * said between them ("she threw it up"), and the new one isn't one more, nor said to be for the old one's sake: the words
  * of each, for the new ones to take the old ones' place. Null otherwise, for both to stay: a dose too many is seen,
  * one lost isn't. `dose`: the clause after the pause that names it; `how`: that and, past a comma, how it went;
  * `rest`: all that follows the pause.
@@ -792,7 +797,7 @@ const sameDoseAgain = (
   const timed = (run: Run) =>
     run.words.some((w) => SAYS_WHEN.test(w)) || valuesOf(run).some((v) => v.kind === "time");
   if (!given(before) || !given(how) || timed(before) || timed(rest)) return null;
-  if (rest.words.some((w) => ONE_MORE.has(w))) return null;
+  if (rest.words.some((w) => ONE_MORE.has(w) || CAME_BACK.test(w))) return null;
   /** From its first word to its last, all in one clause. */
   const spanOf = (run: Run) => {
     const parts = valuesOf(run).filter((v) => ["status", "amount", "name"].includes(v.kind));
@@ -920,10 +925,39 @@ const correctAt = (
   const doseEnd = clauseEndOf(afterRun, value.from);
   const dose = plain.slice(value.from, doseEnd);
   const isName = (w: string) => w.length >= 3 && isMedication(w);
-  if (marker.setOff && dose.some(isName)) {
+  // "No wait" puts a medication right; only one of several said before is that one again, and no other's.
+  const doseName = dose.find(isName);
+  // Said again whole ("no wait, I gave lisinopril"), it puts right what was given.
+  const isOneOfSeveral =
+    marker.words.includes("wait") &&
+    !plain.slice(0, doseEnd).includes("gave") &&
+    beforeRun.words.includes(doseName ?? "") &&
+    beforeRun.words.some((w) => isName(w) && w !== doseName);
+  if (doseName && (marker.setOff || isOneOfSeveral)) {
     const hasStatus = (ws: readonly string[]) => ws.some((_, k) => statusAt(ws, k) > 0);
     const own = hasStatus(dose);
-    const next = afterRun.stops.has(doseEnd - 1) ? plain.slice(doseEnd, clauseEndOf(afterRun, doseEnd)) : [];
+    // Past a clause that says nothing of how it went, but a time or a strength: "lisinopril, at 9, she refused it".
+    const afterValues = valuesIn(afterRun, isMedication, isSymptom).filter(
+      (v) => v.kind === "time" || (v.kind === "amount" && v.measure === "unit"),
+    );
+    const isAside = (from: number, to: number) =>
+      plain
+        .slice(from, to)
+        .every(
+          (w, k) =>
+            FILLERS.has(w) ||
+            BESIDE_A_TIME.has(w) ||
+            afterValues.some((v) => v.from <= from + k && from + k < v.to),
+        );
+    let nextFrom = doseEnd;
+    let nextEnd = doseEnd;
+    while (afterRun.stops.has(nextEnd - 1) && nextEnd < plain.length) {
+      nextFrom = nextEnd;
+      nextEnd = clauseEndOf(afterRun, nextFrom);
+      // An "and" ends it at once ("lisinopril, and metformin"): nothing more is said of this one.
+      if (nextEnd === nextFrom || !isAside(nextFrom, nextEnd)) break;
+    }
+    const next = plain.slice(nextFrom, nextEnd);
     // "…, wait, it was the lisinopril, she took it with food": which medication is put right, and it was given.
     const putRight =
       plain.slice(0, value.from).some((w) => w === "was" || w === "it's") &&
@@ -938,15 +972,17 @@ const correctAt = (
       const upTo = (to?: number) => runOf(text, after.slice(from, to));
       const again = sameDoseAgain(
         beforeRun,
-        { dose: upTo(doseEnd), how: upTo(own ? doseEnd : doseEnd + next.length), rest: upTo() },
+        { dose: upTo(doseEnd), how: upTo(own ? doseEnd : nextEnd), rest: upTo() },
         reads,
       );
       // Its own sentence, so that how it went is read with it ("lisinopril, she took it too").
       if (!again && !own) {
         const head = text.slice(0, markerStart).replace(TRAILING_FILLERS, "");
-        return {
-          text: `${head}${/[.!?]$/.test(head) || !head ? "" : "."} ${text.slice(after[from]!.start)}`.trim(),
-        };
+        // What stood between is said with the medication ("lisinopril at 9, she refused it"), a mere filler not at all.
+        const aside = after.slice(doseEnd, nextFrom).filter((one) => !FILLERS.has(one.w));
+        const its = [text.slice(after[from]!.start, after[doseEnd - 1]!.end), ...aside.map((one) => one.w)];
+        const tail = `${its.join(" ")}, ${text.slice(after[nextFrom]!.start)}`;
+        return { text: `${head}${/[.!?]$/.test(head) || !head ? "" : "."} ${tail}`.trim() };
       }
       if (!again) return null;
       // Without a status of its own ("wait, one Tylenol, I gave it") its amount is put right below.

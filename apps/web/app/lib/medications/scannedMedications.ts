@@ -75,7 +75,7 @@ export const isSameName = (one: string | null | undefined, other: string | null 
   return a.generic === b.generic || a.brands.includes(b.generic) || b.brands.includes(a.generic);
 };
 
-type Strong = { name: string; strength: string | null; ingredients?: MedicationIngredients | null };
+export type Strong = { name: string; strength: string | null; ingredients?: MedicationIngredients | null };
 
 /**
  * Whether a page's strength is another than the medication's: both say one, and the page's is none of the ways the
@@ -139,6 +139,13 @@ export function isMedicationHere(
   if (!named.length) return false;
   return named.some((one) => isSameStrength({ ...values, ingredients }, one)) ? "here" : "other";
 }
+
+/**
+ * The day a scan says a medication stopped, as it can be kept: none where it is before the day the medication says it
+ * started (the day it was added, often), for then nobody knows.
+ */
+export const keptStopDay = (day: string | null | undefined, startedOn: string | null | undefined) =>
+  !day || (!!startedOn && day < startedOn) ? null : day;
 
 /** What two rows of one medicine share: its name and strength. */
 export const sameMedication = (values: Listed) =>

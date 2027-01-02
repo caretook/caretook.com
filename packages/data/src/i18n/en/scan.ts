@@ -283,6 +283,7 @@ export const scan = defineNamespace("scan", {
       "It isn't clear which directions go with which medication. Check each one's directions before you say yes.",
     // A row's tick, and a value as a line to tap, for a screen reader: "Add Lisinopril 10 mg", "Edit strength, 10 mg".
     tick: "Add {{name}}",
+    tickStop: "Stop {{name}}",
     editValue: "Edit {{label}}, {{value}}",
     enlarge: "Enlarge the photo",
     // The same, shown under it beside its sign.
@@ -471,6 +472,12 @@ export const scan = defineNamespace("scan", {
     add_one: "Add {{count}} medication",
     add_other: "Add {{count}} medications",
     otherStrength: "Another strength is here",
+    // A line the list calls stopped, of a medicine the group still has as current: its tick stops that one.
+    stopSays: "{{name}} is in your medications. This list says it was stopped.",
+    stopLine: "Stop it",
+    stopOther: "The list says {{paper}}, yours is {{was}}",
+    willStop: "Will stop",
+    stoppedHere: "{{name}} is already in your medications as stopped.",
     asStopped: "It says this was stopped, so it is added as stopped.",
     schedule: "Schedule: {{schedule}}",
     // Only near what the directions say: the group's med time nearest to the one said, or hours that may be only while there is pain.

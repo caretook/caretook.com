@@ -7,7 +7,7 @@ import { STRENGTH_UNITS } from "../medications/medicationWords";
 import { foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
 import { isAbout, isKnownHeading } from "./paperParts";
-import { isHeadLike, isOfAPage, isStamp } from "./paperStamps";
+import { isHeadLike, isOfAPage, isStamp, providerCell } from "./paperStamps";
 import { byBox } from "./paperTables";
 import { momentsAndRest, momentText, paperMoments, stayEnds } from "./paperMoment";
 import { plannedVisits } from "./paperPlanned";
@@ -332,7 +332,7 @@ const TO_KEEP =
   /\b(?:appointments?|visits?|check[- ]?ups?|re-?checks?|checks?|exams?|evaluations?|assessments?|tests?|blood (?:work|draw)|labs?|scans?|ultrasound|x-?rays?|mri|ct|ekg|ecg|echocardiogram|mammogram|colonoscopy|biopsy|mapping|(?:yearly|annual) physical|sessions?|fitting|surgery|operation|procedure|therapy|shots?|vaccines?|vacunas?|booked|scheduled|^see|see (?:you|him|her|them)|(?:eye|heart|family|own) doctor|dentist|citas?|consultas?|controles|control|ex[aá]men(?:es)?|an[aá]lisis|pruebas?|cirug[ií]a|ecograf[ií]a|radiograf[ií]a)(?!\p{L})|(?<!\p{L})(?:Dra?)\.\s/iu;
 /** A sentence of what was, or of what a paper tells everybody. */
 const WAS =
-  /\b(?:was|were|had|showed|did|ago|since|last|dated|expires?|valid|nothing by mouth|(?:most|some|many) (?:people|patients)|doctors often|goes away|results? (?:of|will)|for example|for everyone|fue|fueron|hace|desde|pasad[oa])\b/iu;
+  /\b(?:was|were|had|(?<!(?:\S\s+you|\bwho|\bthat)\s+)(?:saw|met|visited)|underwent|showed|did|ago|since|last|dated|expires?|valid|nothing by mouth|(?:most|some|many) (?:people|patients)|doctors often|goes away|results? (?:of|will)|for example|for everyone|fue|fueron|hace|desde|pasad[oa])\b/iu;
 /** A visit called off, a result's day, or what is paid for until a day: a day to come, and no visit on it. */
 const NO_VISIT_THEN = new RegExp(
   [
@@ -362,17 +362,22 @@ const comesIn = (sentence: string) =>
 const THEY_CALL = /\bwill (?:call|ring|phone|contact)\b/iu;
 const CALL_WHEN = /\bsame day\b|\b(?:for|when|about)[:.]?$/iu;
 /** Whether a sentence under a heading that may hold other things says something is to be booked or to come. */
-const isToCome = (sentence: string) =>
-  !WAS.test(sentence) &&
-  !CALL_WHEN.test(sentence) &&
-  ([TO_BOOK, CALLS, CALL_TO_BOOK, THEY_CALL].some((words) => words.test(sentence)) ||
-    (TO_KEEP.test(sentence) && (SPAN.test(sentence) || comesIn(sentence))));
+const isToCome = (said: string) => {
+  const sentence = withoutWho(said);
+  return (
+    !WAS.test(sentence) &&
+    !CALL_WHEN.test(sentence) &&
+    ([TO_BOOK, CALLS, CALL_TO_BOOK, THEY_CALL].some((words) => words.test(sentence)) ||
+      (TO_KEEP.test(sentence) && (SPAN.test(sentence) || comesIn(sentence))) ||
+      (GOES_TO.test(sentence) && comesIn(sentence)))
+  );
+};
 /** A visit's own words where nothing else says it is one: who or where somebody goes, or that they go again. */
 const GOES_TO =
   /^(?:please\s+)?(?:see|return|come back|follow[- ]?up|re-?checks?|repeat|regrese|vuelva|vea|seguimiento)(?!\p{L})|\b(?:follow[- ]?up|doctor|specialist|nurse|\p{L}+olog(?:y|ist)|m[eé]dico|laboratorio|\p{L}+olog[ií]a)(?!\p{L})/iu;
 /** What somebody has or had, told as a story: nothing to come. */
 const STORY =
-  /^(?:(?:the|this) )?(?:patient|pt|resident|paciente)(?!\p{L})|^(?:he|she) (?:is|has|reports|presents)\b|^(?:reports?|presents?|presenting|denies|complains?|states|endorses|pmhx?|hpi|history)(?!\p{L})/iu;
+  /^(?:(?:the|this) )?(?:patient|pt|resident|paciente)(?!\p{L})|^(?:he|she) (?:is|has|reports|presents)\b|^(?:reports?|presents?|presenting|ran|had|felt|developed|noticed|vomited|fell|tolerated|denies|complains?|states|endorses|pmhx?|hpi|history)(?!\p{L})/iu;
 /** An order to do something else, or how somebody is to feel: no visit, even under a heading of visits. */
 const OTHER_THING = new RegExp(
   [
@@ -414,6 +419,26 @@ const isListedVisit = (printed: string) => {
     ![BACK_TO, OTHER_THING].some((words) => words.test(order)) &&
     !(CALLS.test(order) && CALL_FOR_NEWS.test(order))
   );
+};
+/** What parts a story from the order after it: "had surgery, follow up …", "was seen and should see …", "states she will see …". */
+const THEN = /,\s+(?:and\s+)?|\s+and\s+|\s+(?:states|says|reports)\s+(?:that\s+)?/iu;
+/** The order a story ends in, by itself; else the sentence as it is. */
+const orderIn = (sentence: string) => {
+  if (!STORY.test(withoutWho(sentence))) return sentence;
+  for (let at = THEN.exec(sentence), left = sentence; at; at = THEN.exec(left)) {
+    left = left.slice(at.index + at[0].length);
+    // "… and should see PCP": whoever the story is of.
+    const order = withoutWho(left.replace(/^(?=(?:should|will|must|needs?|is to|to)\s)/iu, "Patient "));
+    if (
+      GOES_TO.test(order) &&
+      /^\p{L}/u.test(order) &&
+      comesIn(order) &&
+      !WAS.test(order) &&
+      !STORY.test(order)
+    )
+      return order;
+  }
+  return sentence;
 };
 /** A medicine's strength: its line is no visit's. */
 const HAS_DOSE = new RegExp(String.raw`\d\s?(?:${STRENGTH_UNITS})(?!\p{L})`, "iu");
@@ -461,6 +486,43 @@ const ARRIVES =
   /(?<!\p{L})(?:arrive|arrival(?: time)?|be (?:here|there)|check[- ]?in|report|llegue|llegar|llegada|pres[eé]ntese)(?!\p{L})[^,;()]*/iu;
 /** A line of where, how or how often, and no name. */
 const ABOUT_IT = /^(?:where|location|place|goals|precautions|frequency|preparation|d[oó]nde|lugar)\b/iu;
+/** What a visit's own label says after it, by the value it is: "Location: …", "Provider: …", "Reason for visit: …". */
+const VISIT_LABELS = [
+  ["where", String.raw`(?:(?:visit|appointment|clinic)\s+)?(?:location|place|where)|d[oó]nde|lugar`],
+  ["who", String.raw`provider|with|doctor|physician|clinician|seen by|m[eé]dico|proveedor|con`],
+  [
+    "what",
+    String.raw`(?:reason|purpose)(?:\s+for\s+(?:(?:the|your)\s+)?(?:visit|appointment))?|(?:visit|appointment|encounter)\s+type|type(?:\s+of\s+(?:visit|appointment))?|motivo(?:\s+de\s+la\s+(?:visita|cita))?|tipo(?:\s+de\s+(?:visita|cita))?`,
+  ],
+] as const;
+const ANY_LABEL = new RegExp(
+  `(?<!\\p{L})(?:${VISIT_LABELS.map(([, words]) => `(${words})`).join("|")}|phone|tel|fax|department|address)\\s*:\\s*`,
+  "giu",
+);
+/** A line's words by the labels it prints, `rest` what stands before the first; null for a line that starts no value. */
+function byLabel(words: string) {
+  const labels = [...words.matchAll(ANY_LABEL)];
+  const said: { rest: string; where?: string; who?: string; what?: string } = {
+    rest: wordsOf(words.slice(0, labels[0]?.index)),
+  };
+  labels.forEach((label, i) => {
+    const key = VISIT_LABELS[[1, 2, 3].findIndex((group) => label[group])]?.[0];
+    const value = wordsOf(words.slice(label.index + label[0].length, labels[i + 1]?.index));
+    if (key && value) said[key] ??= value;
+  });
+  return said.where || said.who || said.what ? said : null;
+}
+/** Who somebody is, as a paper's head says it. */
+const PERSONAL =
+  /^(?:(?:fe)?male|married|single|widow(?:ed|er)?|divorced|english|spanish|mujer|hombre|femenino|masculino|casad[oa]|solter[oa]|viud[oa])$/iu;
+/** Words that name a visit by themselves: what or whom it is, or one word alone ("Podiatry"). */
+const isVisitWords = (words: string) =>
+  [TO_KEEP, GOES_TO].some((one) => one.test(words)) ||
+  (/^\p{Lu}\p{L}{4,}$/u.test(words) && !PERSONAL.test(words));
+/** What happened or how somebody is, which names no visit beside it. */
+const tellsPast = (sentence: string) =>
+  STORY.test(sentence) || (WAS.test(sentence) && !TO_KEEP.test(sentence));
+
 /** How far over a visit its own name may stand. */
 const NAME_ABOVE = 8;
 /** What a visit is, where its own words are only a label: a line over it (`above`, the nearest first), or a heading. */
@@ -635,6 +697,10 @@ function nextRows(
     let last: Item | null = null;
     /** A row no visit and nothing to book took: the name of a visit whose day stands under it. */
     let over: string | null = null;
+    /** A day that name prints itself: with another under it, it is another thing's. */
+    let overDay: string | undefined;
+    /** A place by its label, with no visit over it: the next one's. */
+    let spot: { where: string; line: string } | null = null;
     /** The box that name itself stood behind. */
     let overBox: Printed["box"] = null;
     /** Whether what the lines go on from stood behind an empty box: what goes with it is as little said. */
@@ -686,7 +752,10 @@ function nextRows(
         }
         if (moment && !isOther && !NO_VISIT.some((words) => words.test(sentence))) {
           // "It is set for …" is named by the words over it.
-          const own = !part.loose ? wordsOf(rest) : over && POINTS_BACK.test(sentence) ? "" : asName(rest);
+          if (overDay && overDay !== moment.day) over = null;
+          const labels = byLabel(rest);
+          const said = labels ? labels.rest || labels.what || "" : rest;
+          const own = !part.loose ? wordsOf(said) : over && POINTS_BACK.test(sentence) ? "" : asName(said);
           const name = fullName(own || (over && wordsOf(over)) || "", sentence, moment.time, () =>
             nameOver(parts, part, over ? [over] : []),
           );
@@ -694,6 +763,7 @@ function nextRows(
           // Several days in words that don't say which is whose, or a town for who: the whole row waits for a look.
           const several = gone || !!maybe || isUnclearHead(sentence) || !!isSeveral(sentence, how);
           const who = (over && !own ? personIn(over) : undefined) ?? personIn(sentence);
+          const where = place ?? labels?.where ?? spot?.where;
           // A day alone goes with the name over it, and is as little said.
           if (box === null && own) empty = emptyUnder(empty, over);
           last = {
@@ -708,17 +778,19 @@ function nextRows(
                   ...(name && { name }),
                   when: momentText(moment),
                   ...(who && { who }),
-                  ...(place && { where: place }),
+                  ...(where && { where }),
                 },
                 unsure: doubt ? ["when"] : [],
               },
-              source: over && !own ? `${over}\n${sentence}` : sentence,
+              source: [!own && over, where === spot?.where && spot?.line, sentence]
+                .filter(Boolean)
+                .join("\n"),
               ...((doubt || several) && { doubt: "unsure" as const }),
               ...(doubt && !several && { byField: true as const }),
             },
           };
           items.push(last);
-          over = null;
+          [over, spot] = [null, null];
           continue;
         }
         const join: Item | null = last;
@@ -736,16 +808,17 @@ function nextRows(
           }
           continue;
         }
-        const then = sentence.replace(OR_SOONER, "");
+        const order = orderIn(sentence);
+        const then = order.replace(OR_SOONER, "");
         if (
-          !MEDICINE.test(withoutWho(sentence)) &&
+          !MEDICINE.test(withoutWho(order)) &&
           !RETURN_IF.test(then) &&
           sentence.length <= LONGEST &&
           (part.loose
-            ? isToCome(sentence)
-            : isListedVisit(sentence) ||
-              [SPAN, TO_BOOK, CALLS, CALL_TO_BOOK].some((words) => words.test(sentence))) &&
-          (isVisit(sentence) || (!part.loose && isListedVisit(sentence)))
+            ? isToCome(order)
+            : isListedVisit(order) ||
+              [SPAN, TO_BOOK, CALLS, CALL_TO_BOOK].some((words) => words.test(order))) &&
+          (isVisit(order) || (!part.loose && isListedVisit(order)))
         ) {
           if (box === null) empty = emptyUnder(empty, over);
           last = {
@@ -771,6 +844,7 @@ function nextRows(
           const again = !!named && !!values.who && isSamePerson(named, values.who, true);
           const said = time && moments.length === 1 ? rest : sentence;
           const words = wordsOf(again ? withoutPerson(said, named) : said);
+          const labels = byLabel(said);
           const alone =
             !!time &&
             foldHead(wordsOf(rest))
@@ -784,11 +858,18 @@ function nextRows(
           const add: { name?: string; who?: string; where?: string } | null =
             alone || arrives
               ? {}
-              : !values.name
-                ? { name: words, ...(!values.who && named && { who: named }) }
-                : !values.where && PLACE.test(sentence) && words && !(one && named && !again)
-                  ? { where: words }
-                  : null;
+              : labels
+                ? addedBy(labels, values, named)
+                : !values.name
+                  ? (moment && moment.day !== values.when!.slice(0, 10)) ||
+                    tellsPast(sentence) ||
+                    // Under its place stands as often who somebody is as what the visit is.
+                    (values.where && !named && !isVisitWords(sentence))
+                    ? null
+                    : { name: words, ...(!values.who && named && { who: named }) }
+                  : !values.where && PLACE.test(sentence) && words && !(one && named && !again)
+                    ? { where: words }
+                    : null;
           if (add) {
             // An hour in a place's own line may be when it closes, and two under a place when it is open.
             const asks =
@@ -818,7 +899,13 @@ function nextRows(
               byField: true,
             };
         }
-        over = RETURN_IF.test(sentence) || MEDICINE.test(sentence) ? null : sentence;
+        const placed = byLabel(sentence);
+        if (placed?.where && !placed.rest && !placed.who && !placed.what) {
+          [last, spot] = [null, { where: placed.where, line: sentence }];
+          continue;
+        }
+        over = RETURN_IF.test(sentence) || MEDICINE.test(sentence) || tellsPast(sentence) ? null : sentence;
+        overDay = moment?.day;
         if (over) [last, overBox] = [null, box];
         // A line of its own under an unticked name may be its address, or something else's name.
         if (over && box === null && empty) empty = "maybe";
@@ -826,13 +913,36 @@ function nextRows(
     }
   }
   // Behind an empty box it is none where the paper ticks others; where it ticks none the boxes may be its bullets.
-  return items.flatMap(({ row: { byField, ...row }, empty }) =>
+  const named = items.map(({ row, ...item }) => {
+    const { values } = row.reading;
+    // With nothing else to say what it is, it is whom it is with.
+    if (values.name || !values.who) return { ...item, row };
+    return { ...item, row: { ...row, reading: { ...row.reading, values: { ...values, name: values.who } } } };
+  });
+  return named.flatMap(({ row: { byField, ...row }, empty }) =>
     !empty
       ? [{ ...row, ...(byField && { byField }) }]
       : empty === true && parts.some(({ ticks }) => ticks)
         ? []
         : [{ ...row, doubt: "unsure" as const }],
   );
+}
+
+/** What a labelled line under a visit gives it, or null where the visit has it already: the line is another's. */
+function addedBy(
+  { where, who, what, rest }: NonNullable<ReturnType<typeof byLabel>>,
+  values: ScanRow<PaperFindField>["reading"]["values"],
+  named: string | undefined,
+): { name?: string; who?: string; where?: string } | null {
+  const person = values.who ? undefined : (named ?? (who && providerCell(who)));
+  // Whom it is with names it only till the paper says what for.
+  const name = (!values.name || values.name === values.who ? rest || what : undefined) ?? undefined;
+  const add = {
+    ...(name ? { name } : !values.name && (person ?? who) && { name: person ?? who }),
+    ...(person && { who: person }),
+    ...(where && !values.where && { where }),
+  };
+  return Object.keys(add).length ? add : null;
 }
 
 /** A part's sentences, its wrapped lines put together again. */
@@ -910,7 +1020,8 @@ function toldRows(
         if (!moment) {
           // One of several things in a long sentence is told by its own words.
           const said = [sentence, ...sentence.split(/;\s+|,\s+(?:and|but|y)\s+/iu)].find(
-            (one) => one.length <= LONGEST && TO_KEEP.test(one) && comesIn(one),
+            (one) =>
+              one.length <= LONGEST && (TO_KEEP.test(one) || GOES_TO.test(withoutWho(one))) && comesIn(one),
           );
           if (!said) {
             const soon = TO_COME.exec(sentence)?.[0];
@@ -931,20 +1042,33 @@ function toldRows(
         }
         // "I would like to see you on …" names nobody, and the sentence before it speaks of another thing.
         const sees = SEES.test(sentence);
-        const before = !sees && (POINTS_BACK.test(sentence) || !asName(rest)) ? sentences[i - 1] : undefined;
+        const over = sentences[i - 1];
+        const isOvers = (days: readonly (string | undefined)[]) =>
+          days.every((day) => !day || day === moment.day);
+        const before =
+          !sees &&
+          over &&
+          (POINTS_BACK.test(sentence) || (!asName(rest) && isOvers(momentsAndRest(over, how).days)))
+            ? over
+            : undefined;
         const source = before ? `${before}\n${sentence}` : sentence;
         // A day to come with its hour, told to somebody, is theirs to keep, whatever it is called.
         const isKept = TELLS.test(sentence) || /\bcl[ií]nica?\b/iu.test(sentence) || !!personIn(sentence);
         if (!TO_KEEP.test(source) && !(moment.time && isKept)) return [];
         // With no year a day may as well be one gone by: its weekday or an hour beside it says it is kept.
         if (!moment.time && !tellsYear(sentence, moment.day!, foreign)) return [];
+        const said = before ?? rest;
+        const labels = byLabel(said);
         const next = sentences[i + 1];
         const [arrival] = !moment.time && next && ARRIVES.test(next) ? paperMoments(next) : [];
         const time = moment.time ?? (arrival?.day ? undefined : arrival?.time);
         const name = sees
           ? undefined
-          : fullName(shortName(asName(before ?? rest)), sentence, time, () =>
-              nameOver(parts, part, sentences.slice(0, i).reverse()),
+          : fullName(
+              shortName(asName(labels ? labels.rest || labels.what || "" : said)),
+              sentence,
+              time,
+              () => nameOver(parts, part, sentences.slice(0, i).reverse()),
             );
         if (name && IS_LABEL.test(foldHead(name))) return [];
         const who = personIn(sentence) ?? (before && personIn(before));
@@ -953,9 +1077,10 @@ function toldRows(
             reading: {
               values: {
                 part: "visit",
-                ...(name && { name }),
+                ...((name || who) && { name: name || who }),
                 when: momentText({ ...moment, time }),
                 ...(who && { who }),
+                ...(labels?.where && { where: labels.where }),
               },
               unsure: [],
             },
@@ -1001,6 +1126,39 @@ function isSaidTwice(
   return isIn(words, others) || isIn(others, words);
 }
 /**
+ * Whether a visit's row with no name is the visit the other one names: both of one day, at no two hours, and with
+ * nobody and no place that differ. A paper prints a visit's hour and place at its top, and what it was for over its text.
+ */
+function isNamedBy(
+  { reading: { values: one } }: ScanRow<PaperFindField>,
+  { reading: { values: other } }: ScanRow<PaperFindField>,
+): boolean {
+  if (one.part !== "visit" || other.part !== "visit" || one.name || !other.name) return false;
+  const [[on, hour], [otherOn, otherHour]] = [(one.when ?? "").split("T"), (other.when ?? "").split("T")];
+  return (
+    !!on &&
+    otherOn === on &&
+    !(hour && otherHour && hour !== otherHour) &&
+    (["who", "where"] as const).every((key) => !one[key] || !other[key] || one[key] === other[key])
+  );
+}
+/** The rows with each such visit in one: its nameless row takes the name of the row that says what it was for. */
+function namedByOther(rows: readonly ScanRow<PaperFindField>[]) {
+  const gone = new Set<ScanRow<PaperFindField>>();
+  const whole = rows.map((row) => {
+    const named = rows.filter((other) => isNamedBy(row, other));
+    const [other] = named;
+    // Of two names nobody knows whose the hour is.
+    if (!other || named.length > 1 || gone.has(other)) return row;
+    gone.add(other);
+    // Whichever says the hour: a day alone never takes the other's away.
+    const when = [row, other].map((one) => one.reading.values.when).find((one) => one?.includes("T"));
+    const values = { ...other.reading.values, ...row.reading.values, ...(when && { when }) };
+    return { ...row, reading: { ...row.reading, values }, source: `${row.source}\n${other.source}` };
+  });
+  return whole.filter((_, at) => !gone.has(rows[at]!));
+}
+/**
  * The stay a paper is about, the visits it prints a day for and what it says to book, in the paper's order. Then what
  * it says of them where nobody knows its heading to speak of them: for a look, and none the paper says elsewhere too.
  */
@@ -1025,5 +1183,5 @@ export function paperEvents(
   ];
   const all = [...found];
   for (const row of more) if (!all.some((one) => isSaidTwice(one, row))) all.push(row);
-  return [...stayRow(parts, foreign), ...all];
+  return [...stayRow(parts, foreign), ...namedByOther(all)];
 }
