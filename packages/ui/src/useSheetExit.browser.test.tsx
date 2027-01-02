@@ -208,11 +208,23 @@ describe.each(["reduce", "no-preference"])("with prefers-reduced-motion: %s", (v
     await renderInRouter(<RefusedOnce onClose={onClose} />);
     const question = page.getByRole("dialog", { name: "Discard changes?" });
     const close = async () => userEvent.click(page.getByRole("button", { name: "Close" }));
+    // The time a sheet still here is given to go, seen to end.
+    const realTimeout = window.setTimeout.bind(window);
+    let stayed = false;
+    const timers = vi.spyOn(window, "setTimeout").mockImplementation(((
+      callback: (...args: unknown[]) => void,
+      ms?: number,
+      ...args: unknown[]
+    ) =>
+      realTimeout(() => {
+        callback(...args);
+        stayed ||= ms === STILL_HERE_MS && onClose.mock.calls.length > 0;
+      }, ms)) as typeof window.setTimeout);
+    onTestFinished(() => timers.mockRestore());
     await close();
     await userEvent.click(question.getByRole("button", { name: "Discard" }));
     await expect.poll(() => onClose.mock.calls.length).toBe(1);
-    // Past the time a sheet still here is given to go.
-    await new Promise((resolve) => setTimeout(resolve, STILL_HERE_MS * 2));
+    await waitUntil(() => stayed, "the sheet found still here");
     await expect.poll(CLOSING).toBeNull();
     await close();
     await expect.element(question).toBeVisible();
