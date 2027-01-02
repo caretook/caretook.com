@@ -55,7 +55,9 @@ const setPending = (pending: false | Whose) =>
  * meanwhile, it would end whatever session the cookie holds by then. Returns what takes it back.
  */
 export const oweSignOut = (sessionId: string | null, userId: string | null) => {
-  if (sessionId !== null || userId !== null) setPending({ sessionId, userId });
+  // Nothing set, nothing to take back: a marker there is an earlier sign-out's, still owed.
+  if (sessionId === null && userId === null) return () => undefined;
+  setPending({ sessionId, userId });
   return () => setPending(false);
 };
 
