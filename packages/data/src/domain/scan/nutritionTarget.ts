@@ -2,7 +2,7 @@ import type { Nutrient } from "../../db/schema/timeline/nutrition";
 import type { ScanLine, ScanText } from "./scanText";
 import type { Reading, ScanField, ScanTarget } from "./target";
 
-import type { FoodNamer, FrontLine } from "./foodNamed";
+import { type FoodNamer, type FrontLine, printedNames } from "./foodNamed";
 import { FACTS_PANEL } from "./factsPanel";
 import {
   type BigLines,
@@ -35,8 +35,16 @@ export type NutritionField = "name" | "item" | "serving" | "servingsPerContainer
 
 /** What a food's check starts from: everything as printed, for one serving. Nothing of it is stored before the check. */
 export type ScannedNutrition = Omit<NutritionRead, "serving"> & {
-  /** What the front's words name, always to be asked ("": no food we know), and those words as printed. */
-  name: { text: string; rows: readonly string[]; item?: "food" | "drink" } | null;
+  /**
+   * What the front's words name, always to be asked ("": no food we know), and those words as printed. `guesses`: names
+   * those words may be, only ever to pick.
+   */
+  name: {
+    text: string;
+    rows: readonly string[];
+    guesses?: readonly string[];
+    item?: "food" | "drink";
+  } | null;
   /** How much the front says is in the package: a drink's amount where the panel gives none (`packageVolume`). */
   net?: NetContents;
   /** A drink where its serving, or the package that is one serving, is a volume; else what its name is. */
@@ -117,13 +125,21 @@ const FIELDS: readonly ScanField<NutritionField>[] = [
 const itemOf = (serving: string | undefined) =>
   serving !== undefined && servingVolume(serving) !== null ? "drink" : "food";
 
-/** `calls`: the foods a front may name. With none, its words are shown and no name is offered. */
+/** `calls`: the foods a front may name. With none, its own words alone are offered. */
 export function nutritionTarget(calls: FoodNamer = () => []): ScanTarget<NutritionField, ScannedNutrition> {
   const nameOf = (rows: readonly string[], lines: readonly FrontLine[]): ScannedNutrition["name"] => {
     const [named] = calls(lines);
     const more = named && !rows.join(" ").includes(named.line) ? [named.line] : [];
     const all = [...rows, ...more];
-    return all.length ? { text: named?.name ?? "", rows: all, ...(named && { item: named.item }) } : null;
+    const guesses = printedNames(rows, lines, calls.mend);
+    return all.length
+      ? {
+          text: named?.name ?? "",
+          rows: all,
+          ...(guesses.length > 0 && { guesses }),
+          ...(named && { item: named.item }),
+        }
+      : null;
   };
   return {
     rows: "one",

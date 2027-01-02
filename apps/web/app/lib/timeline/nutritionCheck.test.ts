@@ -62,7 +62,6 @@ describe("a scanned food's check", () => {
       "Oat & Honey Crunch",
       "Honey Yogurt",
       "Crunch Bar",
-      "Oat Crunch",
     ]);
     expect(had!.answers.map(({ value }) => value)).toEqual(["1", "6", "0.5", "2"]);
     expect(had!.answers.map(({ under }) => /\d+ kcal/.exec(under ?? "")?.[0])).toEqual([
@@ -209,11 +208,26 @@ describe("a food's panel photographed again from its check", () => {
   });
 });
 
-it("a can's size off its front is its amount, asked of nobody; a name no list has is typed, over the words read", () => {
+it("offers the front's own words as names where no list has one, and keeps them a place beside the group's", () => {
+  const front = { text: "", rows: ["CITRUS CRUNCH", "Handcrafted Since"], guesses: ["Citrus Crunch"] };
+  const asked = (name: ScannedNutrition["name"]) => check({ ...CEREAL, name }).asks()[0]!;
+  expect(asked(front).answers.map(({ value }) => value)).toEqual([
+    "Crunch Bar",
+    "Oat Crunch",
+    "Citrus Crunch",
+  ]);
+  const alone = asked({ ...front, rows: ["CITRUS TWIST"], guesses: ["Citrus Twist"] });
+  expect(alone.answers).toEqual([{ value: "Citrus Twist" }]);
+  expect(alone.typed).toBeUndefined();
+  // Only ever picked.
+  expect(check({ ...CEREAL, name: front }).row().values.name).toBeUndefined();
+});
+
+it("a can's size off its front is its amount, asked of nobody; a front of claims alone has its name typed", () => {
   const net = { volume: 355, row: "12 FL OZ (355 mL)" };
   const drink: ScannedNutrition = {
     ...CAN,
-    name: { text: "", rows: ["MADE-UP SMILES"] },
+    name: { text: "", rows: ["SINCE SMILES"] },
     item: "drink",
     servingsPerContainer: 1,
     net,
@@ -221,7 +235,7 @@ it("a can's size off its front is its amount, asked of nobody; a name no list ha
   const can = check(drink);
   expect(can.open()).toEqual(["name", "had"]);
   const [name] = can.asks();
-  expect(name).toMatchObject({ answers: [], typed: true, printed: "MADE-UP SMILES" });
+  expect(name).toMatchObject({ answers: [], typed: true, printed: "SINCE SMILES" });
   can.say("name", "Fizz");
   can.say("had", "1");
   expect(can.saved()?.details).toMatchObject({ item: "drink", volume: 355 });

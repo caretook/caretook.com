@@ -36,6 +36,7 @@ describe("a food's photos", () => {
     ).toEqual({
       text: "",
       rows: ["OAT & HONEY", "CRUNCH"],
+      guesses: ["Oat & Honey Crunch", "Oat & Honey", "Crunch"],
     });
     expect(photo(FRONT)).toMatchObject({
       name: { text: "Crunch", rows: ["OAT & HONEY", "CRUNCH"] },

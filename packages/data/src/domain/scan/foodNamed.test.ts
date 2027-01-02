@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { foodNamer, type FoodName } from "./foodNamed";
+import { foodNamer, type FoodName, printedNames } from "./foodNamed";
 
 const LISTED: readonly FoodName[] = [
   { name: "Butter", item: "food", flavor: true },
@@ -36,5 +36,33 @@ describe("the food a front names", () => {
   it("is none for a brand or a slogan, and is found in either language", () => {
     expect(names(["MADE-UP", "So good you'll smile"])).toEqual([]);
     expect(names(["FRESA"])).toEqual(["Strawberries"]);
+  });
+});
+
+describe("the names a front's rows may be, to pick", () => {
+  const { mend } = foodNamer([...LISTED, { name: "Honey", item: "food" }]);
+
+  it("are the rows together, then each, written as a name is, with what the package claims left out", () => {
+    expect(printedNames(["CITRUS TWIST", "Handerafted Since"])).toEqual(["Citrus Twist"]);
+    const sizes = [
+      { text: "OAT & HONEY", height: 4, y: 0 },
+      { text: "CRUNCH", height: 9, y: 5 },
+    ];
+    expect(printedNames(["OAT & HONEY", "CRUNCH"], sizes)).toEqual([
+      "Oat & Honey Crunch",
+      "Crunch",
+      "Oat & Honey",
+    ]);
+    expect(printedNames(["Naturally Flavored", "MADE WITH REAL FRUIT"])).toEqual([]);
+    expect(printedNames(["Natural", "BBQ CHIPS"])[0]).toBe("Natural BBQ Chips");
+  });
+
+  it("have no row that is only a part of one alone", () => {
+    expect(printedNames(["MACARONI AND", "CHEESE"])).toEqual(["Macaroni and Cheese", "Cheese"]);
+  });
+
+  it("have a misread word mended only to the one listed word that looks like it", () => {
+    expect(printedNames(["HONEV PUFFS"], [], mend)).toEqual(["Honey Puffs"]);
+    expect(printedNames(["MONEY PUFFS"], [], mend)).toEqual(["Money Puffs"]);
   });
 });

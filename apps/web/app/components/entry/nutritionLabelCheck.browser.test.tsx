@@ -61,8 +61,6 @@ describe("a food's check", () => {
   test("what was read surely stands as lines; the amount alone holds the save, and no name is needed", async () => {
     const { saved, onSaved } = await open();
     expect(waiting()).toBe("2");
-    // Of its fourteen nutrients one was read: the fold says so before anything is saved.
-    expect(at("[data-scan-unread]")?.dataset.scanUnread).toBe("13");
     expect(line("serving")).toContain("2/3 cup (55g)");
     expect(line("calories")).toContain("230");
     expect(asked()).toBe("name");
@@ -113,6 +111,29 @@ describe("a food's check", () => {
       title: "Oat & Honey Crunch",
       details: { energy: 230, nutrients: { protein: 8.5 } },
     });
+  });
+
+  test("a front no list knows offers its own words to tap, and one tap answers", async () => {
+    await open({ ...CEREAL, name: { text: "", rows: ["CITRUS TWIST"], guesses: ["Citrus Twist"] } });
+    expect(at('[data-scan-ask="name"] input')).toBeNull();
+    await answer("name", "Citrus Twist");
+    await expect.poll(asked).toBe("had");
+  });
+
+  test("the open table has a line only for what was seen, and names the rest under it, each still there to add", async () => {
+    await open({ ...CEREAL, insignificant: ["iron"] });
+    await press("[data-scan-table-fold]");
+    const rest = await found(() => at("[data-scan-not-seen]"));
+    expect(document.querySelectorAll("[data-ingredient]")).toHaveLength(1);
+    expect(rest.dataset.scanNotSeen).toBe("12");
+    expect(rest.textContent).toContain("Calcium");
+    expect(rest.textContent).not.toContain("Iron");
+    expect(waiting()).toBe("2");
+    await press("[data-scan-not-seen]");
+    await press('[data-ingredient="calcium"] button');
+    await type("calcium", "260");
+    await expect.poll(() => at('[data-ingredient="calcium"]')?.textContent).toMatch(/260\smg/);
+    expect(at("[data-scan-not-seen]")?.textContent).not.toContain("Calcium");
   });
 
   test("a food turned into a drink is asked how much its serving is before it is saved", async () => {

@@ -73,21 +73,25 @@ export function NutritionLabelCheck({
   const [pictures] = useState(() => (front ? [...panel, front] : panel));
   const [found] = useState(() => [foodRow(scanned, new Date())]);
   const nameOf = (key: FoodField) => (isNutrient(key) ? named(`nutrient.${key}`) : "");
+  /** The nutrients the scan never saw have lines too, to add one. */
+  const [restOpen, setRestOpen] = useState(false);
+  /** A name within a sentence: Spanish writes it small. */
+  const inList = (name: string) =>
+    words.language === "es" ? name.charAt(0).toLowerCase() + name.slice(1) : name;
   const inTable = (key: FoodField) => scanned.panel && !scanned.unread && isNutrient(key);
 
   const table = (row: ReviewRow<FoodField>, at: ReviewTable<FoodField>) => {
     const { values: opened, unsure: asked } = found[0]!.reading;
     const left = NUTRIENT_KEYS.filter((key) => row.unsure.includes(key)).length;
-    /** Rows the photo didn't show, and the panel doesn't say it leaves out: nothing asks about them, so the fold counts them. */
-    const unread = NUTRIENT_KEYS.filter(
-      (key) =>
-        !row.values[key] && !opened[key] && !asked.includes(key) && !scanned.insignificant?.includes(key),
-    ).length;
+    /** A small panel leaves some out: no line stands for what it never showed, until the person wants to add it. */
+    const isSeen = (key: FoodField) =>
+      !!row.values[key] || !!opened[key] || asked.includes(key) || row.unsure.includes(key);
+    const notSeen = NUTRIENT_KEYS.filter((key) => !isSeen(key) && !scanned.insignificant?.includes(key));
     const underOf = (key: FoodField) => {
       const value = row.values[key];
       if (row.unsure.includes(key)) return t(value ? "check.table.notSure" : "check.table.notRead");
       if (value !== opened[key]) return t(value ? "check.table.typed" : "check.table.left");
-      return value ? undefined : t("check.table.notRead");
+      return value || !asked.includes(key) ? undefined : t("check.table.notRead");
     };
     return (
       <>
@@ -103,11 +107,6 @@ export function NutritionLabelCheck({
             <span className="min-w-0 grow">
               {t("food.table", { count: NUTRIENT_KEYS.filter((key) => row.values[key]).length })}
               {left > 0 && <span className="text-muted">{` · ${t("review.toCheck", { count: left })}`}</span>}
-              {unread > 0 && (
-                <span className="text-muted" data-scan-unread={unread}>
-                  {` · ${t("food.unread", { count: unread })}`}
-                </span>
-              )}
             </span>
             <Chevron open={at.open} closed="down" />
           </button>
@@ -121,7 +120,7 @@ export function NutritionLabelCheck({
             heads={{ name: t("food.nutrient"), amount: t("food.perServing") }}
             disabled={at.disabled}
             onTap={(key) => at.onAsk(key as FoodField)}
-            lines={NUTRIENT_KEYS.map((key) => ({
+            lines={NUTRIENT_KEYS.filter((key) => restOpen || isSeen(key)).map((key) => ({
               key,
               name: nameOf(key),
               amount: row.values[key] ?? "",
@@ -131,6 +130,21 @@ export function NutritionLabelCheck({
               ...(at.asking?.key === key && { open: at.asking.card }),
             }))}
           />
+        )}
+        {at.open && notSeen.length > 0 && (
+          <button
+            type="button"
+            className="motion-colors hover:bg-base-200 rounded-field text-muted flex min-h-11 w-full items-center gap-2 py-2 text-start text-sm"
+            aria-expanded={restOpen}
+            disabled={at.disabled}
+            data-scan-not-seen={notSeen.length}
+            onClick={() => setRestOpen(!restOpen)}
+          >
+            <span className="min-w-0 grow">
+              {t("food.notSeen", { names: notSeen.map((key) => inList(nameOf(key))).join(", ") })}
+            </span>
+            <Chevron open={restOpen} closed="down" />
+          </button>
         )}
       </>
     );
