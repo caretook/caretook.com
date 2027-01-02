@@ -69,8 +69,16 @@ describe("a value put right in speech", () => {
     ["Gave her two Tylenol. Wait, I gave her one Tylenol.", "dose 2 one tablet 2:00 PM"],
     ["Gave two tablets of Tylenol, wait, gave one tablet of Tylenol", "dose 2 one tablet 2:00 PM"],
     ["Gave two Tylenol to mom for her headache, wait, gave one Tylenol to mom", "dose 2 one tablet 2:00 PM"],
-    // Its own time goes with a value put right from the sentence before.
-    ["BP 130/80. Wait, 138/82 at 9", "bp 138/82"],
+    // The reason, whole or in part, in either one, is the same dose's.
+    ["Gave two caplets of Tylenol, wait, gave one caplet of Tylenol", "dose 2 null 2:00 PM"],
+    [
+      "Gave two Tylenol, for her headache, wait, gave one Tylenol, for her headache",
+      "dose 2 one tablet 2:00 PM",
+    ],
+    [
+      "Gave two Tylenol for her headache and nausea, wait, gave one Tylenol for her headache and nausea",
+      "dose 2 one tablet 2:00 PM,Nausea null",
+    ],
     [
       "Gave two Tylenol, wait, gave one Tylenol and metformin",
       "dose 2 one tablet 2:00 PM,dose 0 1 tablet 2:00 PM",
@@ -97,6 +105,13 @@ describe("a value put right in speech", () => {
     ],
   ])("%s", (line, record) => {
     expect(said(line)).toEqual(record.split(","));
+  });
+
+  test.each(["at 9", ", at 9"])("a value put right from the sentence before has its own time (%s)", (at) => {
+    const parts = parseQuickEntry(`BP 130/80. Wait, 138/82 ${at}`.replace(" ,", ","), context).parts;
+    const actions = parts.flatMap((part) => part.readings[0]!.actions);
+    expect(actions).toMatchObject([{ type: "logVital", readings: [{ systolic: 138, diastolic: 82 }] }]);
+    expect(actions.map((one) => "occurredAt" in one && clock(one.occurredAt))).toEqual(["9:00 AM"]);
   });
 
   test("a temperature looked at again", () => {
@@ -189,6 +204,8 @@ describe("a medicine with its own status after a pause costs no dose said before
     ...[
       "Gave two tablets of Tylenol, wait, gave one more tablet of Tylenol",
       "Gave two tablets of Tylenol to mom, wait, gave one tablet of Tylenol to dad",
+      "Gave two Tylenol, to mom, wait, gave one Tylenol, to dad",
+      "Gave two Tylenol to her, wait, gave one Tylenol to her husband",
     ].map((line): [string, string[]] => [line, ["2 given 2:00 PM", "2 given 2:00 PM"]]),
     ["Gave two Tylenol, wait, one Tylenol refused", ["2 given 2:00 PM", "2 refused 2:00 PM"]],
     // … and by a time in a sentence that only goes on about the new one.

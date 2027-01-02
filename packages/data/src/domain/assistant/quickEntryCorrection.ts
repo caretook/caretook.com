@@ -947,11 +947,11 @@ const isBareDoses = (run: Run, reads: Reads) => {
  * said between them ("she threw it up"), and the new one isn't one more, nor said to be for the old one's sake: the words
  * of each, for the new ones to take the old ones' place. Null otherwise, for both to stay: a dose too many is seen,
  * one lost isn't. `dose`: the clause after the pause that names it; `how`: that and, past a comma, how it went;
- * `sentence`: the new one's own and those that only go on about it, for when it was; `rest`: all that follows the pause.
+ * `own`: its whole sentence; `sentence`: that and those that only go on about it, for when it was; `rest`: all that follows the pause.
  */
 const sameDoseAgain = (
   before: Run,
-  { dose, how, sentence, rest }: { dose: Run; how: Run; sentence: Run; rest: Run },
+  { dose, how, own, sentence, rest }: { dose: Run; how: Run; own: Run; sentence: Run; rest: Run },
   { isMedication, isSymptom }: Reads,
 ) => {
   const isName = (w: string) => w.length >= 3 && isMedication(w);
@@ -983,12 +983,20 @@ const sameDoseAgain = (
   const now = spanOf(dose);
   if (!was || !now) return null;
   const wasSaid = saidOfDose(before, was.to, isSymptom);
-  const nowSaid = saidOfDose(dose, now.to, isSymptom);
+  const nowSaid = saidOfDose(own, now.to, isSymptom);
   if (before.words.slice(wasSaid.to).some((w) => !FILLERS.has(w))) return null;
   // "to mom, wait, … to dad": somebody else's dose; "to mom for her headache, wait, … to mom" is the same one's.
+  // "to her, wait, … to her husband" isn't.
   const [longer, shorter] =
     wasSaid.aim.length > nowSaid.aim.length ? [wasSaid.aim, nowSaid.aim] : [nowSaid.aim, wasSaid.aim];
-  if (shorter && !`${longer} `.startsWith(`${shorter} `)) return null;
+  if (
+    shorter &&
+    longer !== shorter &&
+    !["to", "for", "and", "&"].some((more) => longer.startsWith(`${shorter} ${more} `))
+  )
+    return null;
+  // An aim too long to read may be somebody else's.
+  if (wasSaid.aim && !nowSaid.aim && nowSaid.isLong) return null;
   // "Gave two Tylenol, wait, Tylenol given": how much isn't said again.
   if (!now.amount && was.amount) return null;
   // What the new words leave out is kept from the old: "to mom", "for her headache".
@@ -1019,7 +1027,7 @@ const saidOfDose = (run: Run, from: number, isSymptom: Reads["isSymptom"]) => {
   const isAim =
     opensAim(form) && end - form <= MAX_AIM && !run.words.slice(form, end).some((w) => OPENS_A_CLAUSE.has(w));
   const to = isAim ? end : form;
-  return { form, to, aim: run.words.slice(form, to).join(" ") };
+  return { form, to, aim: run.words.slice(form, to).join(" "), isLong: opensAim(form) && !isAim };
 };
 /** The most words that say whom or what a dose was for ("to mom for her headache"); more are a clause of their own. */
 const MAX_AIM = 5;
@@ -1455,6 +1463,7 @@ const correctAt = (
         {
           dose: upTo(doseEnd),
           how: upTo(own ? doseEnd : nextEnd),
+          own: upTo(sentence.length),
           sentence: upTo(after.filter((w) => w.end <= toldEnd(text, ownEnd, reads)).length),
           rest: upTo(),
         },
@@ -1741,8 +1750,13 @@ const correctAt = (
     head = head.slice(0, edit.start) + edit.text + head.slice(edit.end);
   const restStart = newWords.at(-1)!.end;
   let rest = text.slice(restStart);
+  // "…, 138/82, at 9": its time, past a comma, where nothing else is said.
+  const isOnlyWhen =
+    sentence.length > value.to &&
+    timesIn(plain.slice(value.to, sentence.length)).size === sentence.length - value.to;
   for (const cut of removed.sort((a, b) => b.start - a.start))
     rest = rest.slice(0, cut.start - restStart) + rest.slice(cut.end - restStart);
+  if (goesOn && isOnlyWhen) rest = rest.replace(/^,/, "");
   // "she refused it": the dose is the one before.
   if (value.kind === "status") rest = rest.replace(/^\s+it\b/i, "");
   return { text: head + rest };
