@@ -1046,11 +1046,22 @@ const standsAlone = (
     (w, k) =>
       (w.length >= 3 && (isMedication(w) || isSymptom(w))) || NAMES_VITAL.has(w) || pressureAt(words, k) > 0,
   );
-  // "She took two", "Dad gave her two" still tell of that dose.
-  if (!hasEntry && words.some((w) => GIVEN.has(w))) return false;
+  if (hasEntry) return true;
+  // With no entry, only a whole sentence of its own or thanks: "Twice", "Crushed in applesauce" and "She refused" go on
+  // about the dose.
+  if (/^thank(?:s|\b)/.test(words[0]!)) return true;
   return (
-    hasEntry ||
-    !words.some((w, k) => SAYS_WHEN.test(w) || numberAt(words, k) !== null || UNITS.has(w) || /\d/.test(w))
+    words.length >= 3 &&
+    /^(?:she|he|they|i|we|mom|mum|dad|her|his)$/.test(words[0]!) &&
+    !words.some(
+      (w, k) =>
+        statusAt(words, k) > 0 ||
+        isNegation(w) ||
+        SAYS_WHEN.test(w) ||
+        numberAt(words, k) !== null ||
+        UNITS.has(w) ||
+        /\d/.test(w),
+    )
   );
 };
 
