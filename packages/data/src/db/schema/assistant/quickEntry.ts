@@ -8631,12 +8631,34 @@ const WAS_AFTER =
 const SOMEBODY_ELSE =
   /(?<![\p{L}\p{N}])(?:sister|brother|friend|neighbou?r|son|daughter|aunt|uncle|cousin|niece|nephew|roommate|visitor|nurse|aide|caregiver|helper|therapist|doctor|dr|grand(?:son|daughter|child))(?![\p{L}\p{N}])/iu;
 const NAMED_WITHIN = /\p{Ll}[,;]?\s+\p{Lu}\p{Ll}/u;
-/** A place by its name, where somebody went: "walked to Target", "ate at Whole Foods"; not "talked to Ann", "went to Ann's". */
-const WENT_TO =
-  /(?<=(?<![\p{L}\p{N}])(?:walk\p{L}*|went|go|drove|ran|rode|hiked|jogged|strolled|shopped|ate|lunch|dinner|breakfast|got|was|been|back|over|trip)\s+(?:back\s+|over\s+|down\s+|up\s+)?(?:to|at|in|into|around|through)\s+(?:the\s+)?)\p{Lu}[\p{L}\p{N}&-]*(?:\s+\p{Lu}[\p{L}\p{N}&-]*)*(?!['’]s?)(?![\p{L}\p{N}])/gu;
+/**
+ * A place by its name, where somebody went or was: "walked to Target", "sat in Central Park"; not "talked to Ann",
+ * "waved at Ann", "went to Ann's".
+ */
+const AT_A_PLACE = new RegExp(
+  "(?<=(?<![\\p{L}\\p{N}])(?:" +
+    "(?:walk\\p{L}*|went|go|drove|ran|rode|flew|travell?ed|hiked|jogged|strolled|got|been|trip)\\s+(?:back\\s+|over\\s+|down\\s+|up\\s+)?(?:to|into|around|through)" +
+    "|in|(?<!(?:look|wav|yell|smil|shout|laugh|star|glanc|mad|angry|upset)\\p{L}*\\s+)at" +
+    ")\\s+(?:the\\s+)?)\\p{Lu}[\\p{L}\\p{N}&-]*(?:\\s+\\p{Lu}[\\p{L}\\p{N}&-]*)*(?!['’]s?)(?![\\p{L}\\p{N}])",
+  "gu",
+);
 /** Whether a name stands within a line, that of somebody else: not the one it opens with, nor a place's. */
-const namesSomebody = (rest: string) =>
-  NAMED_WITHIN.test(rest.replace(ABOUT_THEM, (opening) => opening.toLowerCase()).replace(WENT_TO, "there"));
+const namesSomebody = (rest: string, context: QuickEntryContext) => {
+  const people = new Set(
+    [
+      context.recipient ?? "",
+      ...(context.members ?? []).map(({ name }) => name),
+      ...context.providers.map(({ name }) => name),
+    ].flatMap((name) => name.toLowerCase().split(/\s+/)),
+  );
+  return NAMED_WITHIN.test(
+    rest
+      .replace(ABOUT_THEM, (opening) => opening.toLowerCase())
+      .replace(AT_A_PLACE, (place) =>
+        place.split(/\s+/).some((word) => people.has(word.toLowerCase())) ? place : "there",
+      ),
+  );
+};
 
 /**
  * A note that ends in how the person was, and the symptom apart from it: "She walked to the mailbox and was dizzy
@@ -8653,7 +8675,7 @@ const symptomApart = (part: QuickEntryPart, context: QuickEntryContext): QuickEn
   const plain = rest.replace(/^((?:.*,\s*)?)(?:my|our)\s+/iu, "$1");
   const last = rest.split(/(?<=[.!?;])\s+/).at(-1)!;
   if (!ABOUT_THEM.test(rest) || !ABOUT_THEM.test(last) || NOT_PLAINLY.test(plain)) return [part];
-  if (said[1] && (SOMEBODY_ELSE.test(rest) || namesSomebody(rest))) return [part];
+  if (said[1] && (SOMEBODY_ELSE.test(rest) || namesSomebody(rest, context))) return [part];
   const felt = parsePart(said[2]!, context, null).part.readings.find(
     (r) => r.actions[0]?.type === "logSymptom",
   );

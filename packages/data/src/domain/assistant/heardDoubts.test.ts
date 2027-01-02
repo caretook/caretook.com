@@ -139,6 +139,8 @@ describe("a medicine the app knows", () => {
     ["She took tylenol and metformin", "tylenol"],
     ["Gave metformin with tylenol", "tylenol"],
     ["Gave metformin with her tylenol at 8", "tylenol"],
+    ["Gave metformin with a dose of tylenol", "tylenol"],
+    ["Gave metformin with her morning tylenol", "tylenol"],
   ])("is said to be none of theirs beside one of theirs: %s", (line, name) => {
     const start = line.indexOf(name);
     expect(heard(line)).toEqual([

@@ -214,14 +214,15 @@ const isAside = (words: readonly Word[], at: number, end: number, line: string) 
 
 /** Foods the lists of supplements have, which a dose is taken with: "with honey". */
 const FOODS =
-  /^(?:honey|coffee|(?:\w+ )?tea|apples?|bananas?|lemon|rice|ginger|cranberry|garlic|milk|oats?|water)$/i;
+  /^(?:honey|coffee|(?:\w+ )?tea|apples?|bananas?|lemon|oranges?|grapefruit|prunes?|pineapple|papaya|blueberr(?:y|ies)|cinnamon|cocoa|rice|ginger|cranberry|garlic|milk|oats?|water)$/i;
 /**
  * Whether a name is another medicine given with the one before it, "Gave metoprolol with lisinopril": right after
- * "with", whose it is or how much between.
+ * "with" or "plus", whose it is or how much between.
  */
 const isGivenWith = (line: string, start: number, name: string) =>
   !FOODS.test(name) &&
-  /\bwith\s+(?:(?:her|his|my|their|the|an?|some|one|two|half|\d\S*|mg|tab(?:let)?s?|of)\s+)*$/i.test(
+  !/^\s*juice\b/i.test(line.slice(start + name.length)) &&
+  /\b(?:with|plus)\s+(?:(?:her|his|my|their|the|an?|some|one|two|half|\d\S*|mg|tab(?:let)?s?|of|doses?|morning|noon|evening|night(?:ly)?)\s+)*$/i.test(
     line.slice(0, start),
   );
 
