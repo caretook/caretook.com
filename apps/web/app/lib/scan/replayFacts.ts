@@ -1,9 +1,11 @@
 import type { ScanTarget } from "@caretook/data/domain";
-import type { RecordedRun, ScanRecording } from "./recording";
+import type { RecordedPhoto, RecordedRun, ScanRecording } from "./recording";
 import type { TargetAt } from "./replay";
+import type { PhotoUse } from "./scanSaw";
 
 import { liveReading } from "./liveReading";
 import { forOne } from "./readStill";
+import { codeIn } from "./recording";
 import { atTime, isKnown, momentsOf, said } from "./replay";
 
 // A recording with photos, or of a food, run again to its check: the live views, then its photos as the scan joins
@@ -39,15 +41,22 @@ function checkOf({ events = [] }: ScanRecording) {
   return { left, corrected };
 }
 
-/** Whether a recording can be played to its check: one opened then, whose values say what is right. A printed label's code does. */
+/** Whether a printed label's code says what is right. A photo that ended the scan left it in the views before. */
+function isPrinted(recording: ScanRecording) {
+  const { runs, last } = liveRuns(recording);
+  return !!recording.code || !!runs[last]?.frames.some(({ text }) => codeIn(text));
+}
+
+/** Whether a recording can be played to its check: one opened then, whose values say what is right. */
 export const hasFacts = (recording: ScanRecording) =>
-  !recording.code &&
+  !isPrinted(recording) &&
   (recording.of === "nutritionLabel" || !!recording.photos?.length) &&
   checkOf(recording) !== null;
 
 /**
  * Plays a recording to its check. `rowOf`: what the check makes of a draft. `stateKey`: the key the person's marks
  * have for a fact of the check, where it is another; null for one they could not mark. `skips`: facts no package says.
+ * `photoTarget`: what its photos are read with, by the events' clock; left out, what the live views ended with.
  */
 export function replayFacts(
   recording: ScanRecording,
@@ -56,13 +65,15 @@ export function replayFacts(
     rowOf,
     stateKey = (key) => key,
     skips = [],
+    photoTarget,
   }: {
     rowOf: (draft: unknown) => Checked;
     stateKey?: (key: string) => string | null;
     skips?: readonly string[];
+    photoTarget?: TargetAt<Target>;
   },
 ): FactsReplayed {
-  const draft = draftOf(recording, atTime(target));
+  const draft = draftOf(recording, atTime(target), photoTarget && atTime(photoTarget));
   const now: Checked = draft === null ? { values: {}, unsure: [] } : rowOf(draft);
   const { left, corrected } = checkOf(recording)!;
   const facts: Record<string, Fact> = {};
@@ -104,8 +115,21 @@ export function liveRuns(recording: ScanRecording) {
   return { runs, last: runs.map(({ frames }) => frames.length > 0).lastIndexOf(true) };
 }
 
+/**
+ * What the scan made of its nth photo, and when it was read for that. A recording from before it said so: one picked
+ * from the phone's library stood alone, any other was joined.
+ */
+function useOf({ events = [] }: ScanRecording, { at, live, taken }: RecordedPhoto, n: number) {
+  const use = events.filter((one) => one.what === "use" && one.n === n).at(-1);
+  return { as: (use?.as as PhotoUse) ?? (live || taken ? "joined" : "alone"), readAt: use?.at ?? at };
+}
+
 /** The draft the scan would hand its check; null where nothing was read at all. */
-function draftOf(recording: ScanRecording, targetAt: (at: number) => Target): unknown {
+function draftOf(
+  recording: ScanRecording,
+  targetAt: (at: number) => Target,
+  photoTargetAt?: (at: number) => Target,
+): unknown {
   const { runs, last } = liveRuns(recording);
   const run = runs[last];
   const target = targetAt(Number.MAX_SAFE_INTEGER);
@@ -115,12 +139,19 @@ function draftOf(recording: ScanRecording, targetAt: (at: number) => Target): un
     (recording.events ?? [])
       .filter(({ at, what, last: goesOn }) => what === "fresh" && !goesOn && at <= began)
       .at(-1)?.at ?? 0;
-  const photos = (recording.photos ?? []).flatMap(({ at, text }) => {
-    if (at < since || !text?.lines.length) return [];
-    const seen = forOne({ target } as Parameters<typeof forOne>[0], { text, photo: true });
-    const draft = target.toDraft(target.read(seen), seen);
-    return [{ draft, panel: !!(draft as { panel?: unknown }).panel }];
+  const used = (recording.photos ?? []).flatMap((photo, i) => {
+    const { at, text } = photo;
+    const { as, readAt } = useOf(recording, photo, i + 1);
+    if (at < since || !text?.lines.length || as === "refused") return [];
+    const own = photoTargetAt?.(readAt) ?? target;
+    const seen = forOne({ target: own } as Parameters<typeof forOne>[0], { text, photo: true });
+    const draft = own.toDraft(own.read(seen), seen);
+    return [{ at, as, draft, panel: !!(draft as { panel?: unknown }).panel }];
   });
+  // One that stood alone is in the place of all there was before it, the live views too.
+  const alone = used.map(({ as }) => as).lastIndexOf("alone");
+  const photos = used.slice(Math.max(alone, 0));
+  const dropsLive = alone >= 0 && used[alone]!.at >= (run?.framesFrom ?? 0);
   // As the scan keeps them: one photo of each side, the last of it, and the panel's joined last.
   const [front, panel] = [
     photos.filter((one) => !one.panel).at(-1),
@@ -128,7 +159,10 @@ function draftOf(recording: ScanRecording, targetAt: (at: number) => Target): un
   ];
   const join = (had: unknown, one?: { draft: unknown }) =>
     !one ? had : had === null ? one.draft : (target.join?.(had, one.draft) ?? one.draft);
-  return join(join(run ? liveDraft(runs, last, recording, targetAt, !!front) : null, front), panel);
+  return join(
+    join(run && !dropsLive ? liveDraft(runs, last, recording, targetAt, !!front) : null, front),
+    panel,
+  );
 }
 
 function liveDraft(

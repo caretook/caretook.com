@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { deviceReader, NO_DEVICE_READER, xcodeMajor } from "../build/native.mjs";
 import { COMMITTED_FOLDER } from "./checkRecordings.mjs";
 import { connectedPhone, installCheck, phoneArg, runQuiet } from "./device.mjs";
-import { leftLine, pull, unreadLine } from "./pullRecordings.mjs";
+import { goneLine, leftLine, pull, unreadLine } from "./pullRecordings.mjs";
 import { sheetsLines } from "./pullSheets.mjs";
 import { recordingsDir } from "./recordingsDir.mjs";
 
@@ -43,10 +43,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const kept = await pull(runQuiet, dir, join(ROOT, COMMITTED_FOLDER), phone.id);
     if (kept.unread.length) console.log(unreadLine(dir, kept.unread));
     if (kept.left.length) console.log(leftLine(kept.left));
+    if (kept.gone.length) console.log(goneLine(dir, kept.gone));
     for (const line of sheetsLines(dir, kept.sheets)) console.log(line);
     if (kept.onPhone)
       console.log(
-        `Fetched first: ${kept.onPhone - kept.already - kept.unreadable - kept.left.length} new, ${kept.already} here already.`,
+        `Fetched first: ${kept.onPhone - kept.already - kept.unreadable - kept.left.length - kept.gone.length} new, ${kept.already} here already.`,
       );
     installCheck(runQuiet, phone, APP);
     console.log(`Label check ${env.VITE_SCAN_BUILD} is on the phone.`);

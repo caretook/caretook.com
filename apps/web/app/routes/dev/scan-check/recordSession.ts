@@ -85,6 +85,8 @@ export function recordSession({ mode, header }: { mode: RecordingMode; header: R
       const at = Math.round(now() - opens);
       photos.push({ picture, seen: { at, lit, ...more } });
       note(what, { n: photos.length, live: seen.live, taken: seen.taken, byItself: !!seen.byItself });
+    } else if (seen.saw === "use") {
+      note("use", { n: photos.length, as: seen.as });
     } else if (seen.saw === "lit") {
       light(seen.on);
     } else if (seen.saw === "done") {
