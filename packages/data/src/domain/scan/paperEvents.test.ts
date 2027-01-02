@@ -1021,6 +1021,20 @@ describe("a visit's day, its place and what it is for, each from its own line", 
     expect(next("Patient has an appointment 3/9/2031 with cardiology")).toHaveLength(1);
   });
 
+  it("takes a few words under its place for its name, for a look, where nothing else names it", () => {
+    const top = ["3/20/2031 2:15 PM", "Location: Northside Clinic West"];
+    for (const line of ["Wound care", "Annual wellness", "Hearing aid"])
+      expect(next(...top, line), line).toMatchObject([{ name: line, doubt: "unsure" }]);
+    expect(next(...top, "Wound care", "Lena Okafor, MD")).toMatchObject([
+      { name: "Wound care", who: "Lena Okafor, MD" },
+    ]);
+    const [named] = next(...top, "Wound care", "Reason for visit: Cast check");
+    expect(named).toMatchObject({ name: "Cast check" });
+    expect(named).not.toHaveProperty("doubt");
+    for (const line of ["Lives with daughter", "Mother", "Second floor", "Bring your insurance card"])
+      expect(next(...top, line)[0], line).not.toHaveProperty("name");
+  });
+
   it("is no name for its place, wherever the line that says it stands", () => {
     const where = "Northside Clinic West";
     for (const lines of [

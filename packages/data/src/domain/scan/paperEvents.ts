@@ -514,7 +514,21 @@ function byLabel(words: string) {
 }
 /** Who somebody is, as a paper's head says it. */
 const PERSONAL =
-  /^(?:(?:fe)?male|married|single|widow(?:ed|er)?|divorced|english|spanish|mujer|hombre|femenino|masculino|casad[oa]|solter[oa]|viud[oa])$/iu;
+  /^(?:(?:fe)?male|married|single|widow(?:ed|er)?|divorced|english|spanish|mother|father|wife|husband|spouse|daughter|son|retired|medicare|medicaid|mujer|hombre|femenino|masculino|casad[oa]|solter[oa]|viud[oa]|madre|padre|espos[oa]|hij[oa]|jubilad[oa])$/iu;
+/** Words of a line that tells of somebody, or how to get there, and never what a visit is. */
+const TELLS_OF =
+  /(?<!\p{L})(?:is|are|has|have|lives?|language|interpreter|insurance|allerg\p{L}*|none|floor|parking|entrance|es|est[aá]|tiene|vive|idioma|int[eé]rprete|seguro|al[eé]rgi\p{L}*)(?!\p{L})/iu;
+/** Whether a line under a visit's place may be what the visit is: a few words with no number, label or order in them. */
+const mayName = (line: string) => {
+  const words = line.split(/\s+/);
+  return (
+    /^\p{Lu}/u.test(line) &&
+    words.length <= 5 &&
+    !/[\d:;/.!?]/.test(line) &&
+    !words.some((word) => PERSONAL.test(word)) &&
+    ![TELLS_OF, TELLS, PLACE, OTHER_THING, MEDICINE].some((one) => one.test(line))
+  );
+};
 /** Words that name a visit by themselves: what or whom it is, or one word alone ("Podiatry"). */
 const isVisitWords = (words: string) =>
   [TO_KEEP, GOES_TO].some((one) => one.test(words)) ||
@@ -523,20 +537,6 @@ const isVisitWords = (words: string) =>
 const tellsPast = (sentence: string) =>
   STORY.test(sentence) || (WAS.test(sentence) && !TO_KEEP.test(sentence));
 
-/** How far over a visit its own name may stand. */
-const NAME_ABOVE = 8;
-/** What a visit is, where its own words are only a label: a line over it (`above`, the nearest first), or a heading. */
-function nameOver(parts: readonly PaperPart[], part: PaperPart, above: readonly string[]) {
-  const before = parts[parts.indexOf(part) - 1];
-  // "Appointment: …" makes a part of its own: what it is for stands right over it.
-  const lines = isLabel(part.heading)
-    ? [...above, ...(before?.text.lines.map(({ text }) => text).reverse() ?? [])]
-    : above;
-  const bare = (words: string) =>
-    words
-      .replace(/^[^:]{2,40}:\s+/u, "")
-      .replace(/^(?:[Ee]xam|[Tt]est|[Ss]tudy|[Pp]rocedure|[Ee]xamen|[Ee]studio)\s+(?=\p{Lu})/u, "")
-      .replace(/^(?:(?:get(?:ting)? ready|preparing|prepare) for\s+)?(?:your|su)\s+/iu, "")
 /** A line that opens with who was seen, or that they were: "Seen 11/3/2030 for knee pain". */
 const SEEN = /^(?:last )?(?:seen|vist[oa]|atendid[oa])(?!\p{L})/iu;
 /** Whether a sentence tells of a day before `than`, and prints no later one. */
@@ -558,6 +558,20 @@ const withoutEarlier = (sentence: string, foreign: PaperDates) => {
   return sentence;
 };
 
+/** How far over a visit its own name may stand. */
+const NAME_ABOVE = 8;
+/** What a visit is, where its own words are only a label: a line over it (`above`, the nearest first), or a heading. */
+function nameOver(parts: readonly PaperPart[], part: PaperPart, above: readonly string[]) {
+  const before = parts[parts.indexOf(part) - 1];
+  // "Appointment: …" makes a part of its own: what it is for stands right over it.
+  const lines = isLabel(part.heading)
+    ? [...above, ...(before?.text.lines.map(({ text }) => text).reverse() ?? [])]
+    : above;
+  const bare = (words: string) =>
+    words
+      .replace(/^[^:]{2,40}:\s+/u, "")
+      .replace(/^(?:[Ee]xam|[Tt]est|[Ss]tudy|[Pp]rocedure|[Ee]xamen|[Ee]studio)\s+(?=\p{Lu})/u, "")
+      .replace(/^(?:(?:get(?:ting)? ready|preparing|prepare) for\s+)?(?:your|su)\s+/iu, "")
       .replace(/\s+(?:prep(?:aration)?|instructions|preparaci[oó]n)(?:\s+instructions)?$/iu, "")
       .trim();
   const tells = (words: string) =>
@@ -613,7 +627,11 @@ type Item = {
   empty: boolean | "maybe";
   /** What tells a visit with no day. */
   sentences: readonly string[];
+  /** The line under its place that may be its name, where nothing else says one. */
+  mayBe?: string;
 };
+/** A row of what comes next, with the words that may name it. */
+type NextRow = ScanRow<PaperFindField> & { mayBe?: string };
 /** A printed row; `box`: whether the box it stood behind is ticked, null with none; `line`: the last that wrapped into it; `soon`: a cell of its own that says when, with no day. */
 type Printed = { text: string; place?: string; box: boolean | null; line?: string; soon?: string };
 /** A table's cell that says when a visit with no day is to be. */
@@ -771,6 +789,11 @@ function nextRows(
           [last, over] = [null, null];
           continue;
         }
+        // What a visit's text tells of an earlier day is no visit, and no name: it leaves the one over it as it is.
+        const above: Item | null = last;
+        const visitDay = above?.kind === "visit" ? (above.row.reading.values.when ?? "").slice(0, 10) : "";
+        const latest = [end ?? top ?? "", visitDay].sort().at(-1)!;
+        if (!part.loose && tellsEarlier(sentence, latest, foreign)) continue;
         if (moment && !isOther && !NO_VISIT.some((words) => words.test(sentence))) {
           // "It is set for …" is named by the words over it.
           if (overDay && overDay !== moment.day) over = null;
@@ -789,11 +812,6 @@ function nextRows(
           if (box === null && own) empty = emptyUnder(empty, over);
           last = {
             kind: "visit",
-        // What a visit's text tells of an earlier day is no visit, and no name: it leaves the one over it as it is.
-        const above: Item | null = last;
-        const visitDay = above?.kind === "visit" ? (above.row.reading.values.when ?? "").slice(0, 10) : "";
-        const latest = [end ?? top ?? "", visitDay].sort().at(-1)!;
-        if (!part.loose && tellsEarlier(sentence, latest, foreign)) continue;
             at: items.length,
             empty,
             sentences: [],
@@ -915,6 +933,19 @@ function nextRows(
             };
             continue;
           }
+          // Not plainly a visit's words, but nothing else may say what it is: kept until the rows are whole.
+          if (
+            !values.name &&
+            values.where &&
+            !named &&
+            !moments.length &&
+            !visit.mayBe &&
+            mayName(sentence)
+          ) {
+            visit.mayBe = sentence;
+            visit.row = { ...visit.row, source: `${visit.row.source}\n${sentence}` };
+            continue;
+          }
           // Other words with an hour, and nobody else's name: it may be this visit's.
           if (one && (!named || again) && !visit.row.doubt)
             visit.row = {
@@ -945,13 +976,11 @@ function nextRows(
     if (values.name || !values.who) return { ...item, row };
     return { ...item, row: { ...row, reading: { ...row.reading, values: { ...values, name: values.who } } } };
   });
-  return named.flatMap(({ row: { byField, ...row }, empty }) =>
-    !empty
-      ? [{ ...row, ...(byField && { byField }) }]
-      : empty === true && parts.some(({ ticks }) => ticks)
-        ? []
-        : [{ ...row, doubt: "unsure" as const }],
-  );
+  return named.flatMap(({ row: { byField, ...row }, empty, mayBe }): NextRow[] => {
+    const whole = { ...row, ...(mayBe && { mayBe }) };
+    if (!empty) return [{ ...whole, ...(byField && { byField }) }];
+    return empty === true && parts.some(({ ticks }) => ticks) ? [] : [{ ...whole, doubt: "unsure" as const }];
+  });
 }
 
 /** What a labelled line under a visit gives it, or null where the visit has it already: the line is another's. */
@@ -1169,7 +1198,7 @@ function isNamedBy(
   );
 }
 /** The rows with each such visit in one: its nameless row takes the name of the row that says what it was for. */
-function namedByOther(rows: readonly ScanRow<PaperFindField>[]) {
+function namedByOther(rows: readonly NextRow[]): NextRow[] {
   const gone = new Set<ScanRow<PaperFindField>>();
   const whole = rows.map((row) => {
     const named = rows.filter((other) => isNamedBy(row, other));
@@ -1196,6 +1225,13 @@ function namedByOther(rows: readonly ScanRow<PaperFindField>[]) {
   });
   return whole.filter((_, at) => !gone.has(rows[at]!));
 }
+/** A visit that nothing else names, or only whom it is with, by the line under its place, which waits for a look. */
+const namedByLine = ({ mayBe, ...row }: NextRow): ScanRow<PaperFindField> => {
+  const { values } = row.reading;
+  if (!mayBe || (values.name && values.name !== values.who)) return row;
+  const { byField: _, ...bare } = row;
+  return { ...bare, reading: { ...row.reading, values: { ...values, name: mayBe } }, doubt: "unsure" };
+};
 /**
  * The stay a paper is about, the visits it prints a day for and what it says to book, in the paper's order. Then what
  * it says of them where nobody knows its heading to speak of them: for a look, and none the paper says elsewhere too.
@@ -1219,7 +1255,7 @@ export function paperEvents(
       .map(({ byField: _, ...row }) => ({ ...row, doubt: "unsure" as const })),
     ...toldRows(parts, day, foreign),
   ];
-  const all = [...found];
+  const all: NextRow[] = [...found];
   for (const row of more) if (!all.some((one) => isSaidTwice(one, row))) all.push(row);
-  return [...stayRow(parts, foreign), ...namedByOther(all)];
+  return [...stayRow(parts, foreign), ...namedByOther(all).map(namedByLine)];
 }
