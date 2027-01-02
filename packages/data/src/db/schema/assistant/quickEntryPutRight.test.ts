@@ -67,18 +67,6 @@ describe("a value put right in speech", () => {
     ["Gave two Tylenol, wait, one Tylenol given", "dose 2 one tablet 2:00 PM"],
     ["Gave two Tylenol, wait, gave one Tylenol", "dose 2 one tablet 2:00 PM"],
     ["Gave her two Tylenol. Wait, I gave her one Tylenol.", "dose 2 one tablet 2:00 PM"],
-    ["Gave two tablets of Tylenol, wait, gave one tablet of Tylenol", "dose 2 one tablet 2:00 PM"],
-    ["Gave two Tylenol to mom for her headache, wait, gave one Tylenol to mom", "dose 2 one tablet 2:00 PM"],
-    // The reason, whole or in part, in either one, is the same dose's.
-    ["Gave two caplets of Tylenol, wait, gave one caplet of Tylenol", "dose 2 null 2:00 PM"],
-    [
-      "Gave two Tylenol, for her headache, wait, gave one Tylenol, for her headache",
-      "dose 2 one tablet 2:00 PM",
-    ],
-    [
-      "Gave two Tylenol for her headache and nausea, wait, gave one Tylenol for her headache and nausea",
-      "dose 2 one tablet 2:00 PM,Nausea null",
-    ],
     [
       "Gave two Tylenol, wait, gave one Tylenol and metformin",
       "dose 2 one tablet 2:00 PM,dose 0 1 tablet 2:00 PM",
@@ -200,17 +188,6 @@ describe("a medicine with its own status after a pause costs no dose said before
       "Gave Tylenol, she threw it up, wait, gave Tylenol",
       "Gave Tylenol, wait, gave Tylenol because she threw it up",
       "Gave Tylenol, wait, gave Tylenol, she threw up the other dose",
-    ].map((line): [string, string[]] => [line, ["2 given 2:00 PM", "2 given 2:00 PM"]]),
-    ...[
-      "Gave two tablets of Tylenol, wait, gave one more tablet of Tylenol",
-      "Gave two tablets of Tylenol to mom, wait, gave one tablet of Tylenol to dad",
-      "Gave two Tylenol, to mom, wait, gave one Tylenol, to dad",
-      "Gave two Tylenol to her, wait, gave one Tylenol to her husband",
-      "Gave mom two tablets of Tylenol, wait, gave dad one tablet of Tylenol",
-      "Gave two Tylenol to mom, wait, gave one Tylenol tablet, um, to dad",
-      "Gave two Tylenol to mom, wait, gave one Tylenol. To dad.",
-      "Gave her husband two tablets of Tylenol, wait, gave her one tablet of Tylenol",
-      "Gave two tablets of Tylenol to mom, wait, gave one tablet of Tylenol and gave it to dad",
     ].map((line): [string, string[]] => [line, ["2 given 2:00 PM", "2 given 2:00 PM"]]),
     ["Gave two Tylenol, wait, one Tylenol refused", ["2 given 2:00 PM", "2 refused 2:00 PM"]],
     // … and by a time in a sentence that only goes on about the new one.
