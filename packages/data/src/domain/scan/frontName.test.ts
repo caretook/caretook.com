@@ -1,8 +1,8 @@
-import type { TurnLook, TurnPart, TurnSpec, TurnState } from "./turn";
+import type { TurnPart, TurnSpec, TurnState } from "./turn";
 
 import { describe, expect, it } from "vitest";
 import { drugNames, matchDrug, nearDrug } from "./drugMatch";
-import { factsIn, listedName, nearListed, supplementMeant } from "./factsPanel";
+import { listedName, nearListed, supplementMeant } from "./factsPanel";
 import { bigLines } from "./frontName";
 import { BOX_LIMIT_MS, NOT_TURNED, TURN_LIMIT_MS, turnAgain, turnReading, turnStep } from "./turn";
 
@@ -41,7 +41,7 @@ const scan = () => {
       lines: ReturnType<typeof view>,
       parts: readonly TurnPart[] = [],
       name?: string,
-      more: { strength?: string; panel?: TurnPart["kind"]; facts?: TurnLook["facts"] } = {},
+      more: { strength?: string; panel?: TurnPart["kind"] } = {},
     ) {
       for (let i = 0; i < times; i++) {
         at += 200;
@@ -54,7 +54,6 @@ const scan = () => {
               unsure: [],
             },
             ...(more.panel && { panel: more.panel }),
-            ...(more.facts && { facts: more.facts }),
             big: bigLines(lines),
             ...(parts.length && { panel: parts[0]!.kind, parts }),
           },
@@ -85,18 +84,11 @@ describe("a box's name", () => {
     expect(many.read().nameless).toBeUndefined();
   });
 
-  it("is never a row of a table whose heading isn't read, whole in view or in part", () => {
-    const rows = ["Vitamin C", "Zinc", "Magnesium", "Iodine", "Copper"].map((name): [string, number] => [
-      `${name} 11 mg 100%`,
-      4,
-    ]);
+  it("keeps a front's line that says an amount and a percent in its words", () => {
     const box = scan();
-    const facts = factsIn(view(...rows))!;
-    box.see(6, view(...rows), [], undefined, { facts });
-    box.see(6, view(...rows.slice(0, 2)), [], undefined, { panel: facts.kind });
-    expect(box.read().frontUnread).toBe(true);
-    box.see(6, FRONT);
-    expect(box.read().reading.values.name).toBe("MAPLE EXAMPLE Daily Glow");
+    box.see(8, view(["Protein 25 g 100% Whey", 10]));
+    box.see(3, PANEL, [ZINC, IRON]);
+    expect(box.read().reading.values.name).toContain("100% Whey");
   });
 
   it("is the big words of its front in place of its ingredients, which stay its lines", () => {

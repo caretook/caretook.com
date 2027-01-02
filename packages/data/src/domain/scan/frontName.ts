@@ -1,7 +1,7 @@
 import type { ScanLine } from "./scanText";
 
 import { STRENGTH_UNITS } from "../medications/medicationWords";
-import { factsIn, isTableRow, says, saysHowMuch } from "./factsPanel";
+import { isTableRow, rowsWithNoStart, says } from "./factsPanel";
 import { lettersApart } from "./gatherLines";
 
 // The name of a box or a supplement by the biggest words on it (the user, 2026-12-29). Only a product with a facts
@@ -122,12 +122,12 @@ const mayName = (text: string) => {
  * and its rows say how large a name must be.
  */
 export function bigLines(lines: readonly ScanLine[]): BigLines {
-  const beside = lines.some((line) => PANEL_WORDS.test(line.text));
-  if (!beside && factsIn(lines)) {
-    const rows = lines.map(({ text, box }) => (box && saysHowMuch(text) ? box.height : 0));
-    const heading = HEADING_OF_ROWS * Math.max(0, ...rows);
+  const rows = rowsWithNoStart(lines);
+  if (rows.length) {
+    const heading = HEADING_OF_ROWS * Math.max(0, ...rows.map(({ box }) => box?.height ?? 0));
     return { beside: true, lines: [], ...(heading && { heading }) };
   }
+  const beside = lines.some((line) => PANEL_WORDS.test(line.text));
   const own = (text: string) => PANEL_WORDS.test(text) || PANEL_HEADS.test(text);
   const heading = Math.max(0, ...lines.map(({ text, box }) => (box && own(text) ? box.height : 0)));
   const placed = lines.flatMap(({ text, box }) =>

@@ -287,13 +287,23 @@ const OWN_AMOUNT = new RegExp(String.raw`${AMOUNT.source}(?!\s*/)`, "iu");
  * percents alone, though its units may be misread ("11 rng"): a blood count prints as many.
  */
 const TABLE_ROWS = { amounts: 4, percents: 3 };
-/** Whether a row says an amount, then its percent of a day's: no other print does. */
+/** Whether a row ends in an amount's percent of a day's. */
 export const isTableRow = (text: string) => {
   const amount = amountIn(text);
-  return amount !== null && PERCENT.test(text.slice(amount.end));
+  return amount !== null && /^.*\d\s*%[^\p{L}\p{N}]*$/u.test(text.slice(amount.end));
 };
-/** Whether a row says an amount or a percent. */
-export const saysHowMuch = (text: string) => AMOUNT.test(text) || PERCENT.test(text);
+
+/**
+ * The rows that say how much in a view of a supplement's table without its start, or none: a part of one is enough, for
+ * it is asked only that nothing in such a view names the box. Its amounts and percents may be columns of their own.
+ */
+export function rowsWithNoStart(lines: readonly ScanLine[]): readonly ScanLine[] {
+  if (tableIn(lines)) return [];
+  const amounts = lines.filter(({ text }) => OWN_AMOUNT.test(text));
+  const percents = lines.filter(({ text }) => PERCENT.test(text));
+  const few = lines.some(({ text }) => /daily\s*value/i.test(text)) ? 1 : 2;
+  return amounts.length >= few && percents.length >= few ? [...amounts, ...percents] : [];
+}
 
 /**
  * The facts panel a view shows, its ingredients read or not: by where its table starts, else by rows of amounts
