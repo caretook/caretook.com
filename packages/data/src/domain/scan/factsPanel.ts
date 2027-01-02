@@ -695,10 +695,19 @@ export const isMisread = (a: string, b: string) => {
   return x.every((word, i) => isNear(word, y[i]!, fits));
 };
 
+/** Whether only short words tell two such names apart: "Fish oil EPA" and "Fish oil DPA" may be two ingredients. */
+const isShortWordApart = (a: string, b: string) => {
+  const [x, y] = [wordsIn(a), wordsIn(b)];
+  return (
+    x.length === y.length && x.every((word, i) => word === y[i] || Math.min(word.length, y[i]!.length) <= 3)
+  );
+};
+
 /**
  * The ingredients with each row no list knows counted once: spellings a few letters apart are one, by the one most
  * looks gave, and one so near a listed name is that one misread. Two whose amounts are both sure and differ are two,
- * and so are two that one look read: each is a row of its own.
+ * and so are two that one look read, and two no list knows that only a short word tells apart, each in enough looks:
+ * each is a row of its own.
  */
 function spelledOnce(counted: Readonly<Record<string, CountedPart>>): Readonly<Record<string, CountedPart>> {
   const all = Object.entries(counted);
@@ -711,6 +720,7 @@ function spelledOnce(counted: Readonly<Record<string, CountedPart>>): Readonly<R
       isMisread(known, name) &&
       !one.apart?.includes(known) &&
       !its.apart?.includes(name) &&
+      !(its.unlisted && Math.min(its.looks, one.looks) >= NAMED_IN && isShortWordApart(known, name)) &&
       (much === null || other === null || much === other)
     );
   };

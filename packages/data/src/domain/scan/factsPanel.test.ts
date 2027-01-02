@@ -446,6 +446,10 @@ describe("how a line's amount was read", () => {
     expect(names(red, red, green, green)).toEqual(["Green made-up blend", "Red made-up blend"]);
     const [epa, dpa] = [[row("EPA")], [row("DPA")]];
     expect(names(epa, epa, dpa, dpa)).toEqual(["DPA", "EPA"]);
+    const [oil, other] = [[row("Madeup oil EPA")], [row("Madeup oil DPA")]];
+    expect(names(oil, oil, oil, other, other)).toEqual(["Madeup oil DPA", "Madeup oil EPA"]);
+    // In one look only, it is the other misread.
+    expect(names([...oil, iron], oil, oil, [...other, iron])).toEqual(["Iron", "Madeup oil EPA"]);
     // A photo's one look counts as well.
     const photo = stillReading(SPEC, {
       reading: { values: {}, unsure: [] },
