@@ -1048,12 +1048,16 @@ describe("Scan label", () => {
     ["Drug Facts", DRUG],
     ["Supplement Facts", ["Supplement Facts", "Serving Size 1 capsule", "Zinc 11 mg", "Iron 18 mg"]],
   ])(
-    "a simple %s box read live asks for its front alone, waits for it, and is called by it",
+    "a simple %s box read live asks for its front alone, shows no field such a box never prints, and is called by its front",
     async (heading, rows) => {
       const { show } = await simplePanel(rows);
       expect(document.querySelector("[data-scan-band] [aria-live]")?.textContent).toContain(heading);
       // No ingredient stands where its name belongs.
-      expect(document.querySelector("[data-scan-fields]")?.textContent).not.toMatch(/Aspirin|Zinc/);
+      const fields = document.querySelector("[data-scan-fields]")?.textContent;
+      expect(fields).not.toMatch(/Aspirin|Zinc/);
+      expect(fields).not.toMatch(/Refills|Rx|Prescriber|Pharmacy|filled/);
+      // Two ingredients' amounts are no one strength.
+      expect(/Strength/.test(fields ?? "")).toBe(rows === DRUG);
       await clock.passes(12_000);
       expect([scanCue(), isResting(), filled()]).toEqual(["front", false, undefined]);
       show("Example", "Daily", "made up");

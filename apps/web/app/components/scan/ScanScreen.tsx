@@ -314,11 +314,20 @@ function Screen<Kind extends string>({
   const isFood = scan.panel?.kind === "nutrition";
   const big = guide?.includes("food") ? BIG_OVER_SIX : BIG;
   const isPanel = (scan.panel?.count ?? 0) > 1 && !isFood;
+  const spec = shown?.target.turn;
+  /** What a box with a facts panel prints none of, and of several ingredients the one joined strength: "Ingredients" counts them. */
+  const unprinted: readonly string[] =
+    spec && scan.panel && !isFood
+      ? [...spec.links, ...spec.signs, ...(isPanel ? spec.vital.slice(1) : [])]
+      : [];
   const fields =
     shown?.target.fields.filter(
       ({ key, quiet }) =>
-        !quiet && (!isPanel || key === shown.target.turn?.vital[0] || reading.values[key] !== undefined),
+        !quiet &&
+        !unprinted.includes(key) &&
+        (!isPanel || key === spec?.vital[0] || reading.values[key] !== undefined),
     ) ?? [];
+  const unprintedRead = unprinted.filter((key) => reading.values[key] !== undefined).length;
   /** What a turn can never be sure of: said as read once it is over, with no tick and no "?". */
   const lesser: readonly string[] = shown?.target.turn?.filled ?? [];
   // The example drawings: two rounds as the camera opens, gone for the sitting at the first photo or once
@@ -478,7 +487,7 @@ function Screen<Kind extends string>({
         words={words}
         given={given}
         near={near}
-        besides={(isPanel || (isFood && scan.panel?.count) ? 1 : 0) - (nameHides ? 1 : 0)}
+        besides={(isPanel || (isFood && scan.panel?.count) ? 1 : 0) - (nameHides ? 1 : 0) - unprintedRead}
       />
     );
   // Where the camera may see a label or a page (`scan.kind` is told), nothing says which until one is known, and
