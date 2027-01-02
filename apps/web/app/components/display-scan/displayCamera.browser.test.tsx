@@ -123,6 +123,7 @@ test("the phone locked and unlocked, twice: the camera starts again by itself, a
   const onPhoto = vi.fn();
   await render(<DisplayCamera strip={<p data-strip="">So far</p>} onPhoto={onPhoto} onCancel={() => {}} />);
   await expect.element(button("Take Photo")).toBeEnabled();
+  await expect.poll(capture.hearsApp).toBe(true);
   for (const time of [1, 2]) {
     let come = () => {};
     capture.photoWait = new Promise<void>((done) => (come = done));
@@ -148,6 +149,7 @@ test("a camera that can't start again after a lock says so, with one button to t
   onPhone();
   await render(<DisplayCamera onPhoto={() => {}} onCancel={() => {}} />);
   await expect.poll(outline).not.toBeNull();
+  await expect.poll(capture.hearsApp).toBe(true);
   capture.refuses = "failed";
   capture.leave();
   capture.back();

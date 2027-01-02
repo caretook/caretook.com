@@ -110,6 +110,7 @@ const open = async (
     />
   );
   const { rerender } = await render(screen(loading));
+  await expect.poll(capture.hearsApp).toBe(true);
   /** What the readers read with is here. */
   const loaded = () => rerender(screen(false));
   /** What each hand-over held: its readings, without the words. */
