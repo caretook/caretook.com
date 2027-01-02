@@ -537,6 +537,27 @@ function nameOver(parts: readonly PaperPart[], part: PaperPart, above: readonly 
       .replace(/^[^:]{2,40}:\s+/u, "")
       .replace(/^(?:[Ee]xam|[Tt]est|[Ss]tudy|[Pp]rocedure|[Ee]xamen|[Ee]studio)\s+(?=\p{Lu})/u, "")
       .replace(/^(?:(?:get(?:ting)? ready|preparing|prepare) for\s+)?(?:your|su)\s+/iu, "")
+/** A line that opens with who was seen, or that they were: "Seen 11/3/2030 for knee pain". */
+const SEEN = /^(?:last )?(?:seen|vist[oa]|atendid[oa])(?!\p{L})/iu;
+/** Whether a sentence tells of a day before `than`, and prints no later one. */
+const tellsEarlier = (sentence: string, than: string, foreign: PaperDates) => {
+  if (!than || !(SEEN.test(sentence) || tellsPast(sentence))) return false;
+  const days = momentsAndRest(sentence, { foreign }).moments.flatMap(({ day }) => day ?? []);
+  return days.length > 0 && days.every((day) => day < than && tellsYear(sentence, day, foreign));
+};
+/** A visit's day without what the same line tells of an earlier one: "3/9/2031 Seen 11/3/2030 for knee pain". */
+const withoutEarlier = (sentence: string, foreign: PaperDates) => {
+  for (const gap of [...sentence.matchAll(/\s+/g)].slice(0, 8).reverse()) {
+    const head = sentence.slice(0, gap.index);
+    const { moments, rest } = momentsAndRest(head, { foreign });
+    const [moment] = moments;
+    if (moments.length !== 1 || !moment?.day || wordsOf(rest)) continue;
+    const told = sentence.slice(gap.index).replace(/^[\s,:–—-]+/u, "");
+    return tellsEarlier(told, moment.day, foreign) ? head : sentence;
+  }
+  return sentence;
+};
+
       .replace(/\s+(?:prep(?:aration)?|instructions|preparaci[oó]n)(?:\s+instructions)?$/iu, "")
       .trim();
   const tells = (words: string) =>
@@ -731,7 +752,7 @@ function nextRows(
         continue;
       }
       for (const { sentence, maybe } of (part.loose ? proseSentences : sentencesOf)(text).flatMap((one) =>
-        visitsIn(one, how),
+        visitsIn(withoutEarlier(one, foreign), how),
       )) {
         const { moments, rest } = momentsAndRest(sentence, how);
         const [moment] = moments.filter(({ day }) => day);
@@ -768,6 +789,11 @@ function nextRows(
           if (box === null && own) empty = emptyUnder(empty, over);
           last = {
             kind: "visit",
+        // What a visit's text tells of an earlier day is no visit, and no name: it leaves the one over it as it is.
+        const above: Item | null = last;
+        const visitDay = above?.kind === "visit" ? (above.row.reading.values.when ?? "").slice(0, 10) : "";
+        const latest = [end ?? top ?? "", visitDay].sort().at(-1)!;
+        if (!part.loose && tellsEarlier(sentence, latest, foreign)) continue;
             at: items.length,
             empty,
             sentences: [],

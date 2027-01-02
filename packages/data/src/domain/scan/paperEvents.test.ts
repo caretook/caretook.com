@@ -1004,6 +1004,23 @@ describe("a visit's day, its place and what it is for, each from its own line", 
     expect(under("Plan", "Saw the cardiologist, back in 2 weeks")).toEqual([]);
   });
 
+  it("is the only visit where the same line, or one under it, tells of an earlier one", () => {
+    for (const lines of [
+      ["3/9/2031 Seen 11/3/2030 for knee pain"],
+      ["3/9/2031", "Seen 11/3/2030 for knee pain"],
+      ["3/9/2031", "Patient was seen 11/3/2030 for knee pain"],
+    ])
+      expect(
+        chart(...lines).map(({ when, name }) => ({ when, name })),
+        lines.join(" | "),
+      ).toEqual([{ when: "2031-03-09", name: undefined }]);
+    // What is to come keeps its name, whatever day it looks back to.
+    expect(chart("3/9/2031 Follow up of surgery done 11/3/2030")).toMatchObject([
+      { when: "2031-03-09", name: "Follow up of surgery done" },
+    ]);
+    expect(next("Patient has an appointment 3/9/2031 with cardiology")).toHaveLength(1);
+  });
+
   it("is no name for its place, wherever the line that says it stands", () => {
     const where = "Northside Clinic West";
     for (const lines of [
@@ -1054,6 +1071,11 @@ describe("a visit's hour and place at the top and what it was for over its text"
     const heart = expect.objectContaining({ when: "2031-03-20T09:00", name: "Cardiology" }) as unknown;
     expect(visits("3/20/2031", "3/20/2031 9:00 AM Cardiology")).toEqual([heart]);
     expect(visits("3/20/2031 9:00 AM Cardiology", "3/20/2031")).toEqual([heart]);
+    // An hour its own row doubts is doubted in the one row too.
+    for (const line of ["Arrive by 8:45 AM", "Office hours until 5:00 PM"])
+      expect(next("3/20/2031", "3/20/2031 Cardiology", line), line).toMatchObject([
+        { name: "Cardiology", doubt: "unsure", asked: ["when"] },
+      ]);
     // Another day's is another visit, and so is one at another hour.
     expect(visits(...top, "3/19/2031", "Cast check")).toHaveLength(2);
     expect(visits(...top, "3/9/2031 4:00 PM", "Cast check")).toHaveLength(2);
@@ -1081,8 +1103,3 @@ describe("an order for a visit in a chart's words", () => {
       expect(told(line), line).toEqual([]);
   });
 });
-    // An hour its own row doubts is doubted in the one row too.
-    for (const line of ["Arrive by 8:45 AM", "Office hours until 5:00 PM"])
-      expect(next("3/20/2031", "3/20/2031 Cardiology", line), line).toMatchObject([
-        { name: "Cardiology", doubt: "unsure", asked: ["when"] },
-      ]);
