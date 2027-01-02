@@ -372,8 +372,8 @@ The public site's app pictures live on one public Vercel Blob store, shared by s
    **Jot's picture (`quick-entry`) and the `easy-` pairs need the iPhone app's own screens first.** Without their folders the generator leaves them out with one log line, and the uploader keeps the old ones. For Jot, on a Mac with Xcode:
 
    1. Take the screen per language with `scripts/browser-checks/app-store-screenshots.mjs` (its header has the command), `SHOTS_ONLY=jot`, and `SHOTS_LANG=es` for Spanish.
-   2. It shoots light only. For dark, change `"light"` to `"dark"` in its `simctl("ui", udid, "appearance", …)` line for one more run per language, and put it back.
-   3. Each run overwrites the last one's theme, so copy its JPEG out of the folder it prints, into one folder of your own, as `quick-entry-light.jpg`, `quick-entry-dark.jpg`, `quick-entry-light.es.jpg` and `quick-entry-dark.es.jpg`. All four are read, or only the two of the one language in `LANGS`.
+   2. It shoots light: run it once more per language with `SHOTS_THEME=dark`.
+   3. Copy each run's JPEG out of the folder it prints, into one folder of your own, as `quick-entry-light.jpg`, `quick-entry-dark.jpg`, `quick-entry-light.es.jpg` and `quick-entry-dark.es.jpg`. All four are read, or only the two of the one language in `LANGS`.
    4. Run the generator with `JOT_RESULTS=<that folder>`. The pairs' folder is `PAIR_RESULTS` (`easy-entry-app.mjs`).
 
    The generator shoots every other picture once per language in `LANGS` (default `en,es`): the Spanish pass sets the seed users' saved language, the browser locale and the language cookie to Spanish, stages `marketing-chat.es.html`, and names its files `<name>-<theme>-<width>.es.webp` (the uploader stores them as `…-es-<hash>.webp` in the manifest's `es` set). Both tools refuse a WebP whose width isn't its name's.

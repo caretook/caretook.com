@@ -77,7 +77,8 @@ vi.mock("../native/platform", () => ({
     return () => lifecycle.pause.splice(lifecycle.pause.indexOf(fn), 1);
   },
 }));
-vi.mock("../search/searchTables.sync", () => ({ dropSearchTables: () => Promise.resolve() }));
+const indexDropped = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock("../search/searchTables.sync", () => ({ dropSearchTables: indexDropped }));
 const askToken = vi.hoisted(() =>
   vi.fn<(path: string, options: { signal: AbortSignal }) => Promise<unknown>>(),
 );
@@ -323,6 +324,26 @@ describe("openSync: a stale tab hands over to the session's new user (B-296)", (
     // Not sign-out's wipe (which forgets the owner): `open`'s.
     expect(localStorage.getItem("caretook:sync-owner")).toBe("u2");
     expect(localStorage.getItem("caretook:settings:u1")).toBeNull();
+  });
+});
+
+describe("a wipe that leaves deleted rows in the file", () => {
+  it.each([
+    ["the freed pages", vacuumed],
+    ["the search index", indexDropped],
+  ])("fails for %s, all else done, and goes through the next time", async (_, step) => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+    await openSync("u1");
+    step.mockRejectedValueOnce(new Error("database or disk is full"));
+    await expect(closeSync()).rejects.toThrow();
+    expect(localStorage.getItem("caretook:sync-owner")).toBeNull();
+    expect(await closeSync()).toBe(true);
   });
 });
 

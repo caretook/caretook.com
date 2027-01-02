@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { drugNamesFrom, saleMarks } from "./buildDrugNames.mjs";
+import { drugNamesFrom, labelNames, saleMarks } from "./buildDrugNames.mjs";
 import { csvRows, plainName, supplementNamesFrom } from "./buildSupplementNames.mjs";
 
 const rx = (type, name, suppressed = "N") => {
@@ -81,6 +81,45 @@ describe("the medicine names with RXNREL", () => {
       // Its ingredient is in no medicine kept here: the brand stays a name alone.
       "Madeupra*",
       "Samplide",
+    ]);
+  });
+});
+
+describe("an ingredient RxNorm names otherwise than US labels", () => {
+  const named = (id, type, name) => Object.assign(rx(type, name), { 0: id });
+  const related = (ingredient, relation, other) =>
+    Object.assign(Array(16).fill(""), { 0: ingredient, 4: other, 7: relation });
+  const sold = (generic) => Object.assign(Array(20).fill(""), { 5: generic });
+  const rows = [
+    rx("SCD", "examplic acid 10 MG Oral Tablet"),
+    rx("SCD", "samplate 10 MG Oral Tablet"),
+    rx("SCD", "madeupate 10 MG Oral Tablet"),
+    named("1", "IN", "examplate"),
+    named("2", "IN", "samplate"),
+    named("3", "IN", "madeupate"),
+    named("11", "BN", "Exampra"),
+    named("21", "PIN", "examplic acid"),
+    named("22", "PIN", "samplic acid"),
+    named("23", "PIN", "examplate sodium"),
+    named("24", "PIN", "madeupimethate"),
+  ];
+  const relations = [
+    related("1", "tradename_of", "11"),
+    related("1", "form_of", "21"),
+    related("1", "form_of", "23"),
+    related("2", "form_of", "22"),
+    related("3", "form_of", "24"),
+  ];
+
+  it("goes by the labels' name, its own beside its brands, unless labels say its own or no drug the other", () => {
+    const labels = labelNames(rows, relations, [
+      ...["Examplic acid", "Examplic acid", "Examplate sodium"].map(sold),
+      ...["Samplate sodium", "Samplate sodium", "Samplic acid", "Madeupimethate"].map(sold),
+    ]);
+    expect(drugNamesFrom(rows, new Set(), relations, undefined, labels)).toEqual([
+      "Examplic acid (Examplate, Exampra)",
+      "Madeupate",
+      "Samplate",
     ]);
   });
 });

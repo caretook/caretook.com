@@ -194,7 +194,8 @@ describe("wipeDevice waits for the device file wipe (B-1895)", () => {
   it("logs a file wipe that fails and still resolves", async () => {
     const failure = new Error("IndexedDB broke");
     files.forgetDeviceFiles.mockRejectedValue(failure);
-    await wipeDevice();
+    // Not done: a sign-out stays owed, and wipes again.
+    expect(await wipeDevice()).toBe(false);
     expect(console.error).toHaveBeenCalledWith(expect.any(String), failure);
   });
 

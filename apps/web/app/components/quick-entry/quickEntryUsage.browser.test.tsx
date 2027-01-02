@@ -2,7 +2,7 @@ import type { DeviceRoute } from "../../../test/device";
 
 import type { UsageEvent } from "@caretook/data/domain";
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
@@ -211,6 +211,7 @@ describe("Jot's usage events", () => {
 
   test("a save whose write throws, then Jot closed with the line still typed, is one jot.abandoned", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => logged.mockRestore());
     const device = await open();
     const failed = new Error("disk I/O error");
     vi.spyOn(device.db.drizzle, "transaction").mockRejectedValueOnce(failed);

@@ -22,6 +22,9 @@
 // combination. An ingredient box suggests from the rest; each part of a combination
 // has a line of its own.
 //
+// An ingredient RxNorm names as no US label does ("ursodeoxycholate") goes by its
+// label's name, its own in the brackets: "Ursodiol (Urso, Ursodeoxycholate)" (`labelNames`).
+//
 // After a name stands how it is sold (`saleMarks`): "Acetaminophen:Or". A brand with no mark is sold as its generic
 // is; a name with none anywhere is one the FDA's directory doesn't have.
 
@@ -32,7 +35,7 @@ const OUT = fileURLToPath(new URL("../../apps/web/app/lib/medications/data/drugN
 
 /** RXNCONSO's columns. */
 const [ID, SOURCE, TYPE, NAME, SUPPRESSED] = [0, 11, 12, 14, 16];
-/** RXNREL's: the second is the first's brand where the relation is "tradename_of". */
+/** RXNREL's: the second is the first's brand where the relation is "tradename_of", its exact ingredient where "form_of". */
 const [REL_OF, REL_BRAND, REL_NAME] = [0, 4, 7];
 
 /** Ingredients that are words of directions or of other names, never a medicine's whole name on a label. */
@@ -41,7 +44,7 @@ const NOT_NAMES = new Set(
     "air alcohol calcium chloride citrate copper ethanol glucose gold honey ice iodine iron magnesium oxygen " +
     "petrolatum phosphate potassium salicylate silver sodium starch succinate sucrose sulfate sulfur tartrate " +
     "water wax zinc acetate carbonate nitrate bitartrate docosahexaenoate eicosapentaenoate hypochlorite lactate " +
-    "linoleate monofluorophosphate phenylacetate pyruvate thiosulfate"
+    "linoleate monofluorophosphate phenylacetate pyruvate thiosulfate benzoate"
   ).split(" "),
 );
 /** What a lab report names as a test: to a scan a blood protein is no medicine, its brands are. */
@@ -125,11 +128,50 @@ export function saleMarks(products) {
 }
 
 /**
+ * What US labels call an ingredient that RxNorm names otherwise, by RxNorm's name: one of its exact ingredients that
+ * is another word for it ("ursodiol" of "ursodeoxycholate") or its acid ("valproic acid" of "valproate"), never a salt
+ * or a maker's version, where more of the directory's products go by it. Of several, the most used.
+ */
+export function labelNames(rows, relations, products) {
+  const used = new Map();
+  for (const row of products) {
+    const words = wordsIn(row[GENERIC] ?? "");
+    while (words.length > 1 && SALTS.has(words.at(-1))) words.pop();
+    const name = words.join(" ");
+    used.set(name, (used.get(name) ?? 0) + 1);
+  }
+  const named = (type) =>
+    new Map(
+      rows
+        .filter((row) => row[SOURCE] === "RXNORM" && row[SUPPRESSED] === "N" && row[TYPE] === type)
+        .map((row) => [row[ID], row[NAME]]),
+    );
+  const [ingredients, exact] = [named("IN"), named("PIN")];
+  const found = new Map();
+  for (const row of relations) {
+    const [name, label] = [ingredients.get(row[REL_OF]), exact.get(row[REL_BRAND])];
+    if (row[REL_NAME] !== "form_of" || !name || !label) continue;
+    const words = wordsIn(label);
+    if (NOT_NAMES.has(name) || /[^a-z]/i.test(name) || !/^[a-z]+(?: acid)?$/i.test(label)) continue;
+    const uses = used.get(words.join(" ")) ?? 0;
+    if (uses > (found.get(name)?.uses ?? used.get(name.toLowerCase()) ?? 0)) found.set(name, { label, uses });
+  }
+  return new Map([...found].map(([name, { label }]) => [name, label]));
+}
+
+/**
  * The names to keep from RXNCONSO's rows, a line each. `englishWords`: everyday words, lower case. `relations`:
  * RXNREL's rows, which put each brand after its ingredient or ingredients; without them every name is bare.
- * `saleOf`: how a name is sold (`saleMarks`).
+ * `saleOf`: how a name is sold (`saleMarks`). `labels`: an ingredient's name on labels (`labelNames`).
  */
-export function drugNamesFrom(rows, englishWords = new Set(), relations = [], saleOf = () => "") {
+export function drugNamesFrom(
+  rxRows,
+  englishWords = new Set(),
+  relations = [],
+  saleOf = () => "",
+  labels = new Map(),
+) {
+  let rows = rxRows;
   const marked = (name, mark = saleOf(name)) => (mark ? `${name}:${mark}` : name);
   const byType = (type) => [
     ...new Set(
@@ -150,6 +192,11 @@ export function drugNamesFrom(rows, englishWords = new Set(), relations = [], sa
         .split(" ");
       for (let n = 1; n < words.length; n++) given.add(words.slice(0, n).join(" "));
     }
+  // By its label's name from here on, where a prescribable drug says that too.
+  const relabelled = new Map([...labels].filter(([, label]) => given.has(label.toLowerCase())));
+  rows = rows.map((row) =>
+    row[TYPE] === "IN" && relabelled.has(row[NAME]) ? row.with(NAME, relabelled.get(row[NAME])) : row,
+  );
   const plain = (name) =>
     name.length >= 3 && name.length <= 40 && !/[()[\],;%]|^\W|\d{3}/.test(name) && !NOT_TAKEN.test(name);
   const ingredients = byType("IN").filter(
@@ -200,6 +247,12 @@ export function drugNamesFrom(rows, englishWords = new Set(), relations = [], sa
     brandsOf.set(generic, [...(brandsOf.get(generic) ?? []), written(brand)]);
     branded.add(key);
   }
+  // RxNorm's own name stands with the brands: a name to know it by.
+  for (const [name, label] of relabelled) {
+    if (!kept.has(label.toLowerCase())) continue;
+    const generic = byFold.get(label.toLowerCase());
+    brandsOf.set(generic, [...(brandsOf.get(generic) ?? []), written(name)]);
+  }
   const lines = new Map();
   for (const [key, name] of byFold) if (!branded.has(key)) lines.set(key, marked(name));
   for (const [generic, names] of brandsOf) {
@@ -232,17 +285,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       .split("\n")
       .filter((word) => /^[a-z]/.test(word)),
   );
-  const names = drugNamesFrom(
-    rows,
-    english,
-    read(rel).filter((row) => row[REL_NAME] === "tradename_of"),
-    saleMarks(
-      new TextDecoder("windows-1252")
-        .decode(readFileSync(products))
-        .split(/\r?\n/)
-        .map((line) => line.split("\t")),
-    ),
-  );
+  const relations = read(rel).filter((row) => ["tradename_of", "form_of"].includes(row[REL_NAME]));
+  const directory = new TextDecoder("windows-1252")
+    .decode(readFileSync(products))
+    .split(/\r?\n/)
+    .map((line) => line.split("\t"));
+  const labels = labelNames(rows, relations, directory);
+  const names = drugNamesFrom(rows, english, relations, saleMarks(directory), labels);
   writeFileSync(
     OUT,
     [

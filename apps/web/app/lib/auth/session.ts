@@ -1,5 +1,6 @@
 import type { PushSpared } from "../native/pushMark";
 import type { SyncDb } from "../sync";
+import type { OwedSignOut } from "./signOutMarks";
 
 import { createContext, redirect } from "react-router";
 import { appUrls } from "../app-shell/appUrls";
@@ -8,9 +9,15 @@ import { authClient } from "./auth-client";
 import { inTurn } from "./deviceTurn";
 import { forgetUserData } from "./forgetUserData";
 import { dropKeptChanges, markChangesKept, readChangesKept } from "./keptChanges";
-import { expireKept, OWNER_KEY, USER_KEY } from "./keptMark";
+import { copyOwner, expireKept, OWNER_KEY, USER_KEY } from "./keptMark";
 import { localCopyFate } from "./localCopyRules";
-import { confirmedSessionId, rememberSessionId, signOutPending } from "./signOutMarks";
+import {
+  confirmedSessionId,
+  owedSignOut,
+  rememberSessionId,
+  signOutPending,
+  writeOwed,
+} from "./signOutMarks";
 import { signInUrl } from "../core/redirect";
 import { sessionEpoch } from "./sessionEpoch";
 import { tokenStore } from "../native/tokenStore";
@@ -182,15 +189,18 @@ const roleOf = (user: object) => {
 /** Whether sign-in asks for a second factor: the two-factor plugin's field. */
 const twoFactorOf = (user: object) => (user as { twoFactorEnabled?: unknown }).twoFactorEnabled === true;
 
-/** Close the local database: cleared, or (`keep`) as it is. A failure never stops what comes after. */
+/** Close the local database: cleared, or (`keep`) as it is. A failure (`failed`) never stops what comes after. */
 const closeLocal = (...how: Parameters<typeof closeSync>) =>
-  closeSync(...how).catch((e: unknown) => console.error("Couldn't close local data", e));
+  closeSync(...how).catch((e: unknown) => {
+    console.error("Couldn't close local data", e);
+    return "failed" as const;
+  });
 
 /** How long a wipe waits for the device's files to go before returning without them. */
 export const FILE_WIPE_WAIT_MS = 5_000;
 
-/** Wait for the device file wipe `files`, at most `FILE_WIPE_WAIT_MS`; past that it carries on in the background. */
-const awaitFileWipe = async (files: Promise<void>) => {
+/** Wait for the device file wipe `files`, at most `FILE_WIPE_WAIT_MS`; past that it carries on in the background. Resolves whether they're gone. */
+const awaitFileWipe = async (files: Promise<boolean>) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<"late">((resolve) => {
     timer = setTimeout(() => resolve("late"), FILE_WIPE_WAIT_MS);
@@ -198,13 +208,15 @@ const awaitFileWipe = async (files: Promise<void>) => {
   const done = await Promise.race([files, limit]);
   clearTimeout(timer);
   if (done === "late") console.error("The device file wipe is still running; going on without it");
+  return done !== "late" && done !== false;
 };
 
 /**
  * Wipe the device, sparing the unsent settings changes of the one person (`spare`, none for null) they're kept for,
  * and (`filesWaiting`) their files waiting to upload; `push` says whose reminders on a phone outlast it.
  * `signedInSince`, asked once the copy is closed, says who else signed in meanwhile: what's theirs stays.
- * Returns once the device's files are wiped too, or after `FILE_WIPE_WAIT_MS`.
+ * Returns once the device's files are wiped too, or after `FILE_WIPE_WAIT_MS`: whether the copy was someone else's by
+ * then (`taken`, left alone), and whether nothing is left to wipe (`done`).
  */
 const wipe = async (
   spare: string | null,
@@ -219,8 +231,10 @@ const wipe = async (
   // Marked before the user goes, so another tab never finds the changes with neither.
   const of = next ?? (spare !== null && (markChangesKept(spare) || filesWaiting) && spare);
   forgetSessionUser(next);
-  await awaitFileWipe(forgetUserData({ ...(of && { keepPending: { of } }), ...(push && { push }) }));
-  return wiped;
+  const gone = await awaitFileWipe(
+    forgetUserData({ ...(of && { keepPending: { of } }), ...(push && { push }) }),
+  );
+  return { taken: wiped === false, done: wiped !== "failed" && gone };
 };
 
 /**
@@ -228,9 +242,37 @@ const wipe = async (
  * so no freed page keeps a deleted row) and drop its search index, and forget
  * the cached user and the forget list (`forgetUserData`). Sign-out (an account
  * deletion's too) goes through here, in the device's turn. Changes not uploaded yet,
- * and unsent settings changes, are lost.
+ * and unsent settings changes, are lost. Resolves whether it's all gone: false when a part failed, or still runs.
  */
-export const wipeDevice = (signedInSince?: Since) => wipe(null, signedInSince);
+export const wipeDevice = async (signedInSince?: Since) => (await wipe(null, signedInSince)).done;
+
+/** The sign-out owed is of someone whose place another has taken: the copy and the cached user are theirs. */
+const takenSince = ({ sessionId, userId, owner }: OwedSignOut) => {
+  const signedIn = ![null, sessionId].includes(confirmedSessionId());
+  if (userId === null) return signedIn;
+  return [copyOwner(), cachedUser()?.id].some((id) => id && id !== userId && (signedIn || id !== owner));
+};
+
+/**
+ * The wipe of a sign-out cut short (the app quit) or failed (B-5599), done again in the device's turn, which needs no
+ * server. Resolves whether nothing is owed here any more; until then nobody may be signed in.
+ */
+export const finishOwedWipe = async (): Promise<boolean> => {
+  if (!owedSignOut()?.wipe) return true;
+  return inTurn(async () => {
+    // Another tab, the one signing out itself, may have done it meanwhile.
+    const owed = owedSignOut();
+    if (!owed?.wipe) return true;
+    if (takenSince(owed)) {
+      if (owed.userId) forgetOnly(owed.userId);
+    } else if (!(await wipeDevice(signedInSince(owed.userId)))) return false;
+    // Unless another tab, past its wait for the turn, settled it meanwhile.
+    const left = owedSignOut();
+    if (left?.wipe && left.sessionId === owed.sessionId && left.userId === owed.userId)
+      writeOwed(left.told ? null : { ...left, wipe: false });
+    return true;
+  });
+};
 
 /**
  * A kept copy's limit: the same wipe, in the device's turn, if it's still
@@ -244,7 +286,7 @@ export const wipeKept = (expired: () => boolean): Promise<boolean> => {
   const since = signedInSince(owner ?? "unknown");
   return inTurn(async () => {
     const wipes = expired() && since() === null;
-    return wipes && (await wipe(null, since, owner ? { push: { keepFor: owner } } : {})) !== false;
+    return wipes && !(await wipe(null, since, owner ? { push: { keepFor: owner } } : {})).taken;
   });
 };
 
@@ -338,7 +380,7 @@ const getSession = async () => {
  * and PowerSync before sending any data. When the server says there's no
  * session, the device's copy is wiped, or kept for its owner when changes
  * wait to upload (`endSession`). A sign-out still owed to the server
- * (`pendingSignOut.ts`) is finished first, and the answer is signed out
+ * (`pendingSignOut.ts`) is finished first, the device's wipe before all (`finishOwedWipe`, offline too), and the answer is signed out
  * without asking, unless the cookie holds a newer session than the one
  * being signed out (a magic-link or invite sign-in, B-730): that one is asked
  * about as usual. An answer that is no longer the newest is dropped and asked
@@ -347,6 +389,8 @@ const getSession = async () => {
  */
 const resolveUser = async (): Promise<Resolved> => {
   if (signOutPending()) {
+    // Before the code below, which offline may not load. Not done, nothing opens.
+    if (!(await finishOwedWipe())) return "signedOut";
     // Loaded only when owed. Finishing needs the server, so code that can't be
     // fetched (or comes too late, or fails into staleChunk.ts's reload) is the
     // same as a server that can't be reached: still owed, and signed out.

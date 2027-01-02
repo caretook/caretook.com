@@ -1,6 +1,6 @@
 import { dropKeptChanges, readChangesKept } from "./keptChanges";
 import { keptCopyExpired } from "./localCopyRules";
-import { readTime, writeItem } from "./storedItem";
+import { readItem, readTime, writeItem } from "./storedItem";
 
 // A local copy kept for its owner after the server ended their session with
 // changes still waiting to upload (B-290). The copy
@@ -26,6 +26,8 @@ export const writeKept = (at: number | null) => writeItem(KEPT_KEY, at === null 
 export const USER_KEY = "caretook:session-user";
 /** The database's owner, from sync/ownCopy.ts (too heavy to import here). */
 export const OWNER_KEY = "caretook:sync-owner";
+/** Whose copy the device holds: a file being wiped is still its last owner's (`leaving` in sync/ownCopy.ts). */
+export const copyOwner = () => readItem(OWNER_KEY)?.replace(/^leaving:/, "") || null;
 
 /**
  * Delete settings changes kept without a copy (keptChanges.ts) past the same
