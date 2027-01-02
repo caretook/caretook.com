@@ -7,11 +7,13 @@ import { lettersApart } from "./gatherLines";
 
 /** One printed line of a front. */
 export type FrontLine = { text: string; height: number; y: number };
-/** `flavor`: it is as often what another food tastes of ("strawberry" on a yogurt). `said`: other ways it is printed. */
+/** `flavor`: it is as often what another food tastes of ("strawberry" on a yogurt). `said`: other ways it is printed.
+ * `also`: those of them in the app's language, which a typed name can begin. */
 export type FoodName = {
   name: string;
   item: "food" | "drink";
   said?: readonly string[];
+  also?: readonly string[];
   flavor?: true;
   own?: true;
 };

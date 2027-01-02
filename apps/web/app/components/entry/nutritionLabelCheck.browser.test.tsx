@@ -65,6 +65,10 @@ describe("a food's check", () => {
     const offered = () => [...(box.list?.options ?? [])].map(({ value }) => value);
     await expect.poll(offered).toContain("Oatmeal");
     expect(offered()).not.toContain("Coffee");
+    // Another name for a listed food is offered to who types it.
+    expect(offered()).not.toContain("String cheese");
+    await userEvent.fill(box, "string");
+    await expect.poll(offered).toContain("String cheese");
   });
 
   test("what was read surely stands as lines; the amount alone holds the save, and no name is needed", async () => {

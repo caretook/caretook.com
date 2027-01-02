@@ -17,7 +17,7 @@ const EDGE = 8;
 
 /**
  * A card that opens partly under the foot: its answers are brought clear of it, as far as its question stays in view.
- * Nothing scrolls where they are in view already.
+ * Nothing scrolls where they are in view already. In view is clear of the fade under the head (the scroll padding).
  */
 const clearAnswers = (card: HTMLElement) => {
   const scroller = card.closest<HTMLElement>("[data-scan-scroll]");
@@ -27,10 +27,12 @@ const clearAnswers = (card: HTMLElement) => {
   if (!scroller || !answer) return;
   const room = scroller.getBoundingClientRect();
   const hidden = answer.getBoundingClientRect().bottom + EDGE - room.bottom;
-  const above = card.getBoundingClientRect().top - room.top;
+  const fade = parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0;
+  const top = card.getBoundingClientRect().top - room.top;
+  // The answers come first: for them its edge may go under the fade.
+  if (hidden > 0 && top > 0) scroller.scrollTop += Math.min(hidden, top);
   // The last one was scrolled through (a photo over its question): the next is seen from its top.
-  if (above < 0) scroller.scrollTop += above;
-  if (hidden > 0 && above > 0) scroller.scrollTop += Math.min(hidden, above);
+  else if (top < fade) scroller.scrollTop += Math.max(top - fade, Math.min(top, hidden));
 };
 
 /**

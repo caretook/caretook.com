@@ -1079,8 +1079,12 @@ describe("Scan label", () => {
     const fields = () => document.querySelector("[data-scan-fields]")?.textContent ?? "";
     await expect.poll(fields).toContain("Aspirin");
     expect(fields()).toContain("Refills left");
+    // Long enough for its name to be known: no step asks for the front, and the panel ends the scan.
+    await clock.passes(400);
     side = { lines: DRUG.map((text) => ({ text })) };
-    await expect.poll(fields).not.toMatch(/Refills|Rx|Prescriber|Pharmacy|filled/);
+    await clock.passes(2_000);
+    await expect.poll(scanCue).toBe("enough");
+    expect(fields()).not.toMatch(/Refills|Rx|Prescriber|Pharmacy|filled|Ingredients/);
     expect(fields()).toContain("500 mg");
   });
 

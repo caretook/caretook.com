@@ -61,8 +61,8 @@ export type StripAsk = {
   leaveOut?: string;
   /** The keys the box asks for. */
   inputMode?: "decimal";
-  /** What the box suggests as one types, as the form's own does (a native `datalist`). */
-  suggests?: readonly string[];
+  /** What the box suggests while it holds these words, as the form's own does (a native `datalist`). */
+  suggests?: (typed: string) => readonly string[];
 };
 
 /** A number a device showed, on its line in a card. */
@@ -367,7 +367,10 @@ export function StripQuestion({
       // The box right under what stands over it (which is held at the top while the box is in use).
       if (!own || document.activeElement !== own) return;
       const asks = root.current?.querySelector("h3")?.offsetHeight ?? 0;
-      own.style.scrollMarginTop = `${above.current.offsetHeight + asks + 2 * RING}px`;
+      // The picture is pinned over the fade under the head, so the room left for that (the scroll padding) is its own.
+      const list = own.closest("[data-scan-scroll]");
+      const fade = list ? parseFloat(getComputedStyle(list).scrollPaddingTop) || 0 : 0;
+      own.style.scrollMarginTop = `${above.current.offsetHeight + asks + 2 * RING - fade}px`;
       own.scrollIntoView({ block: "start" });
     };
     const own = box.current;
@@ -585,7 +588,7 @@ export function StripQuestion({
           </BoxFrame>
           {asked.suggests && (
             <datalist id={suggestsId}>
-              {asked.suggests.map((one) => (
+              {asked.suggests(other).map((one) => (
                 <option key={one} value={one} />
               ))}
             </datalist>
