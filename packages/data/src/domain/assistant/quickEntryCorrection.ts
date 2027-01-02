@@ -966,42 +966,58 @@ const sameDoseAgain = (
   if (rest.words.some((w) => ONE_MORE.has(w) || CAME_BACK.test(w))) return null;
   /** From its first word to its last, all in one clause. */
   const spanOf = (run: Run) => {
-    const parts = valuesOf(run).filter((v) => ["status", "amount", "name"].includes(v.kind));
+    const parts = valuesOf(run).filter(
+      (v) =>
+        ["status", "amount", "name"].includes(v.kind) ||
+        (v.kind === "number" && /^caplets?$/.test(run.words[v.to] ?? "")),
+    );
     const from = parts[0]?.from ?? 0;
-    const to = parts.at(-1)?.to ?? 0;
+    let to = parts.at(-1)?.to ?? 0;
     const at = run.words.findIndex(isName);
+    // "two tablets of Tylenol", "one caplet of her Tylenol".
+    if (at >= to && run.words.slice(to, at).every((w) => OF_A_DOSE.has(w))) to = at + 1;
     if (at < from || at >= to || clauseEndOf(run, from) < to) return null;
-    return { from, to, amount: parts.some((v) => v.kind === "amount") };
+    return { from, to, amount: parts.some((v) => v.kind === "amount" || v.kind === "number") };
   };
   const was = spanOf(before);
   const now = spanOf(dose);
   if (!was || !now) return null;
-  const wasSaid = saidOfDose(before, was.to);
-  const nowSaid = saidOfDose(dose, now.to);
+  const wasSaid = saidOfDose(before, was.to, isSymptom);
+  const nowSaid = saidOfDose(dose, now.to, isSymptom);
   if (before.words.slice(wasSaid.to).some((w) => !FILLERS.has(w))) return null;
-  // "to mom, wait, … to dad": somebody else's dose.
-  if (wasSaid.aim && nowSaid.aim && wasSaid.aim !== nowSaid.aim) return null;
+  // "to mom, wait, … to dad": somebody else's dose; "to mom for her headache, wait, … to mom" is the same one's.
+  const [longer, shorter] =
+    wasSaid.aim.length > nowSaid.aim.length ? [wasSaid.aim, nowSaid.aim] : [nowSaid.aim, wasSaid.aim];
+  if (shorter && !`${longer} `.startsWith(`${shorter} `)) return null;
   // "Gave two Tylenol, wait, Tylenol given": how much isn't said again.
   if (!now.amount && was.amount) return null;
   // What the new words leave out is kept from the old: "to mom", "for her headache".
+  const sharedAim = nowSaid.to - nowSaid.form;
+  const isMoreKept = wasSaid.to - wasSaid.form > sharedAim;
   return {
     was,
     now,
-    nowEnd: nowSaid.form,
-    kept: wasSaid.aim && !nowSaid.aim ? { from: wasSaid.form, to: wasSaid.to } : null,
+    nowEnd: isMoreKept ? nowSaid.to : nowSaid.form,
+    kept: isMoreKept ? { from: wasSaid.form + sharedAim, to: wasSaid.to } : null,
     end: wasSaid.to,
   };
 };
 
+/** What may stand between how much and the name: "two tablets of her Tylenol". */
+const OF_A_DOSE = new Set([...UNITS, "caplet", "caplets", "of", "her", "his", "the"]);
+
 /** What is said of a dose right after it, from word `from`: its form ("tablets"), then whom or what it was for ("to mom", "for her headache"). */
-const saidOfDose = (run: Run, from: number) => {
-  const end = run.stops.has(from - 1) ? from : Math.max(from, clauseEndOf(run, from));
+const saidOfDose = (run: Run, from: number, isSymptom: Reads["isSymptom"]) => {
+  const opensAim = (k: number) => ["to", "for"].includes(run.words[k] ?? "");
+  // "two Tylenol, for her headache": past a comma only what it was for.
+  let end = run.stops.has(from - 1) && !opensAim(from) ? from : Math.max(from, clauseEndOf(run, from));
+  // "for her headache and nausea"
+  if (["and", "&"].includes(run.words[end] ?? "") && opensAim(from) && isSymptom(run.words[end + 1] ?? ""))
+    end += 2;
   let form = from;
-  while (form < end && UNITS.has(run.words[form]!)) form++;
+  while (form < end && OF_A_DOSE.has(run.words[form]!)) form++;
   const isAim =
-    ["to", "for"].includes(run.words[form] ?? "") &&
-    end - form <= MAX_AIM &&
-    !run.words.slice(form, end).some((w) => OPENS_A_CLAUSE.has(w));
+    opensAim(form) && end - form <= MAX_AIM && !run.words.slice(form, end).some((w) => OPENS_A_CLAUSE.has(w));
   const to = isAim ? end : form;
   return { form, to, aim: run.words.slice(form, to).join(" ") };
 };
@@ -1098,9 +1114,19 @@ const goesOnAboutDose = (words: readonly string[], isEntry: (k: number) => boole
     const count = numberAt(words, k);
     if (count && UNITS.has(words[k + count.length] ?? "")) return true;
     const status = statusAt(words, k) || (/^(?:declined|withheld|rejected|omitted)$/.test(w) ? 1 : 0);
-    // "refused to eat", "refused to get up"; not "refused to take".
-    if (words[k + status] === "to" && !/^(?:take|have|swallow)$/.test(words[k + status + 1] ?? ""))
-      return false;
+    // "refused to eat", "refused to get up"; not "refused to", "refused to take", "refused to eat or take".
+    if (words[k + status] === "to") {
+      const verb = k + status + 1;
+      let end = verb;
+      while (end < words.length && !opensMore(words[end]!)) end++;
+      const isOfDose = words
+        .slice(verb, end)
+        .some(
+          (w, n) =>
+            /^(?:take|have|swallow)$/.test(w) && !elseAt(["took", ...words.slice(verb + n + 1, end)], 0),
+        );
+      if (end > verb && !isOfDose) return false;
+    }
     // "held her head": a dose said so is named, or "it".
     if (!status || isOfEntry(k + status - 1) || (w === "held" && /^(?:her|his|my)$/.test(next ?? "")))
       return false;
@@ -1703,9 +1729,13 @@ const correctAt = (
     return unplaced;
 
   const untilMark = text.slice(oldEnd, markerStart).replace(TRAILING_FILLERS, "");
-  // "at 8. Wait, it was 9.": one period.
-  const between =
-    /^[.!?]$/.test(untilMark) && /^\s*(?:[.!?]|$)/.test(text.slice(newWords.at(-1)!.end)) ? "" : untilMark;
+  // "at 8. Wait, it was 9.": one period; and none before the new value's own time ("BP 130/80. Wait, 138/82 at 9").
+  const goesOn =
+    /^\s*(?:[.!?]|$)/.test(text.slice(newWords.at(-1)!.end)) ||
+    (value.to < plain.length &&
+      !/[.!?]/.test(text.slice(newWords.at(-1)!.end, after[value.to]!.start)) &&
+      timesIn(plain.slice(value.to)).has(0));
+  const between = /^[.!?]$/.test(untilMark) && goesOn ? "" : untilMark;
   let head = text.slice(0, oldEnd + between.length);
   for (const edit of edits.sort((a, b) => b.start - a.start))
     head = head.slice(0, edit.start) + edit.text + head.slice(edit.end);
