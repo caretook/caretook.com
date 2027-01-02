@@ -249,7 +249,7 @@ export const content = {
           // The printed page is always white, so its light and dark files are the same picture (one hash).
           image: {
             name: "booklet",
-            alt: "Four pages of Grandma Edie's care booklet fanned out: in front, the Timeline page, with three blank rows of boxes for the date and time, symptoms, pain, vitals, food and drink, and notes, then a shift handoff and new to-dos, and a scan code in two corners; behind it, the as-needed doses, the weekly medication chart and the to-do list.",
+            alt: "Four pages of Grandma Edie's care booklet fanned out: in front, the Timeline page, with three blank rows of boxes for the date and time, symptoms, pain, vitals, food and drink, and notes, then a shift handoff and new todos, and a scan code in two corners; behind it, the as-needed doses, the weekly medication chart and the todo list.",
           },
         },
         {
