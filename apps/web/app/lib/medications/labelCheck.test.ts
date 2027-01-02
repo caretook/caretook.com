@@ -418,7 +418,11 @@ describe("the printed row beside a value in hand", () => {
 });
 
 describe("a panel photographed again from its check", () => {
-  const box = (lines: Record<string, string | null>, doubt: readonly string[] = []): ScannedMedication => ({
+  const box = (
+    lines: Record<string, string | null>,
+    doubt: readonly string[] = [],
+    unlisted: readonly string[] = [],
+  ): ScannedMedication => ({
     ...scanned,
     name: "Example Daily",
     strength: null,
@@ -434,6 +438,7 @@ describe("a panel photographed again from its check", () => {
         {
           amounts: strength ? [{ amount: strength }] : [],
           ...(doubt.includes(name) && { doubt: true as const }),
+          ...(unlisted.includes(name) && { unlisted: true as const }),
         },
       ]),
     ),
@@ -483,8 +488,9 @@ describe("a panel photographed again from its check", () => {
   });
 
   test("what was typed of one line never goes to another spelled much like it", () => {
-    const was = box({ "Made-up blend A": "20 mg", "Madeup root": "30 mg" });
-    const photo = box({ "Madeup rood": "40 mg", "Madeup root": "30 mg" });
+    const unlisted = ["Made-up blend A", "Madeup root", "Madeup rood"];
+    const was = box({ "Made-up blend A": "20 mg", "Madeup root": "30 mg" }, [], unlisted);
+    const photo = box({ "Madeup rood": "40 mg", "Madeup root": "30 mg" }, [], unlisted);
     const typed = rowOf(was, { values: { "amount-1": "250 mg" }, byHand: ["amount-1"] });
     const { scanned: now, row } = retakenLabel(was, photo, typed, []);
     expect(checkLines(now, row.values).map(({ name, amount }) => [name, amount])).toEqual([
@@ -492,7 +498,37 @@ describe("a panel photographed again from its check", () => {
       ["Madeup root", "250 mg"],
     ]);
     // Misread in the new photo, and alone there, it is that line still.
-    const again = retakenLabel(was, box({ "Madeup rood": "40 mg", Zinc: "11 mg" }), typed, []);
-    expect(checkLines(again.scanned, again.row.values).map(({ amount }) => amount)).toContain("250 mg");
+    const alone = box({ "Madeup rood": "40 mg", Zinc: "11 mg" }, [], unlisted);
+    const again = retakenLabel(was, alone, typed, []);
+    expect(checkLines(again.scanned, again.row.values).map(({ name, amount }) => [name, amount])).toEqual([
+      ["Madeup rood", "250 mg"],
+      ["Zinc", "11 mg"],
+    ]);
+  });
+
+  test("what was typed stays on its own line where the new photo's is another listed name, or could be either of two", () => {
+    const was = box({ Carnitine: "20 mg", Zinc: "11 mg" });
+    const typed = rowOf(was, { values: { "amount-0": "250 mg" }, byHand: ["amount-0"] });
+    const listed = retakenLabel(was, box({ Carnosine: "40 mg", Zinc: "11 mg" }), typed, []);
+    expect(checkLines(listed.scanned, listed.row.values).map(({ name, amount }) => [name, amount])).toEqual([
+      ["Carnosine", "40 mg"],
+      ["Zinc", "11 mg"],
+      ["Carnitine", "250 mg"],
+    ]);
+    const grape = box({ Grape: "20 mg", Zinc: "11 mg" });
+    const longer = retakenLabel(grape, box({ "Grape seed": "40 mg", Zinc: "11 mg" }), typed, []);
+    expect(checkLines(longer.scanned, longer.row.values).map(({ name, amount }) => [name, amount])).toEqual([
+      ["Grape seed", "40 mg"],
+      ["Zinc", "11 mg"],
+      ["Grape", "250 mg"],
+    ]);
+    const two = box({ "Carnitime X": "40 mg", "Carnitino X": "50 mg" }, [], ["Carnitime X", "Carnitino X"]);
+    const root = box({ "Carnitine X": "20 mg", Zinc: "11 mg" });
+    const either = retakenLabel(root, two, typed, []);
+    expect(checkLines(either.scanned, either.row.values).map(({ name, amount }) => [name, amount])).toEqual([
+      ["Carnitime X", "40 mg"],
+      ["Carnitino X", "50 mg"],
+      ["Carnitine X", "250 mg"],
+    ]);
   });
 });
