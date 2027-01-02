@@ -1052,6 +1052,8 @@ describe("Scan label", () => {
     async (heading, rows) => {
       const { show } = await simplePanel(rows);
       expect(document.querySelector("[data-scan-band] [aria-live]")?.textContent).toContain(heading);
+      // No ingredient stands where its name belongs.
+      expect(document.querySelector("[data-scan-fields]")?.textContent).not.toMatch(/Aspirin|Zinc/);
       await clock.passes(12_000);
       expect([scanCue(), isResting(), filled()]).toEqual(["front", false, undefined]);
       show("Example", "Daily", "made up");

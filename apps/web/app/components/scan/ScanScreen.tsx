@@ -433,7 +433,7 @@ function Screen<Kind extends string>({
           doubt={reading.doubt?.includes(key)}
           plain={lesser.includes(key)}
           settling={settling}
-          unsure={unsureShows && reading.values[unsureShows]}
+          unsure={key === nameKey ? undefined : unsureShows && reading.values[unsureShows]}
         />
       ))}
       {scan.panel && isFood && (
