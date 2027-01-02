@@ -1,5 +1,9 @@
 // What a food is called by the words on its front: the group's own foods and a list of plain names, never the largest
-// words as they stand, which are a brand or a slogan. Pure: whoever scans gives the names.
+// words as they stand, which are a brand or a slogan: those are only ever offered (`printedNames`). Pure: whoever
+// scans gives the names.
+
+import { shape } from "./frontName";
+import { lettersApart } from "./gatherLines";
 
 /** One printed line of a front. */
 export type FrontLine = { text: string; height: number; y: number };
@@ -13,8 +17,10 @@ export type FoodName = {
 };
 /** `line`: the printed words that said so. */
 export type NamedFood = { name: string; item: FoodName["item"]; line: string };
-/** The foods a front's lines name, the likeliest first. */
-export type FoodNamer = (lines: readonly FrontLine[]) => readonly NamedFood[];
+/** The foods a front's lines name, the likeliest first. `mend`: a word as the list has it, where that is sure. */
+export type FoodNamer = ((lines: readonly FrontLine[]) => readonly NamedFood[]) & {
+  mend?: (word: string) => string;
+};
 
 /** A word without its accents and its plural: "Cookies" is "cooky", and so is "cookie". */
 const stem = (word: string) => {
@@ -28,6 +34,26 @@ const stem = (word: string) => {
 const stems = (text: string) => (text.replaceAll("&", " and ").match(/[\p{L}\p{N}]+/gu) ?? []).map(stem);
 /** Of a group's own food, words so short ("of", "no") may be missing from the front. */
 const SHORT = 3;
+
+/** A misread word is mended from this many letters. */
+const MENDED_FROM = 5;
+/** A word misread as no word, as the one listed word that looks like it: "HONEV". Any other stays as it was read. */
+function menderOf(listed: readonly FoodName[]) {
+  const words = new Set(
+    listed.flatMap(({ name, said = [] }) =>
+      [name, ...said].flatMap((text) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []),
+    ),
+  );
+  const known = new Set([...words].map(stem));
+  const byShape = new Map<string, string[]>();
+  for (const word of words)
+    if (word.length >= MENDED_FROM) byShape.set(shape(word), [...(byShape.get(shape(word)) ?? []), word]);
+  return (word: string) => {
+    if (known.has(stem(word))) return word;
+    const [only, ...more] = byShape.get(shape(word)) ?? [];
+    return only && !more.length ? only : word;
+  };
+}
 
 type Match = { food: FoodName; at: ReadonlySet<number>; height: number; line: string };
 
@@ -50,7 +76,7 @@ export function foodNamer(listed: readonly FoodName[], own: readonly FoodName[] 
     const flavor = byWords.get(all.join(" "))?.flavor;
     return { food: { ...food, own: true as const, ...(flavor && { flavor }) }, words: long };
   });
-  return (lines) => {
+  const namer = (lines: readonly FrontLine[]): readonly NamedFood[] => {
     const words = [...lines]
       .sort((a, b) => a.y - b.y)
       .flatMap((line) => stems(line.text).map((word) => ({ word, line })));
@@ -91,4 +117,82 @@ export function foodNamer(listed: readonly FoodName[], own: readonly FoodName[] 
       return [{ name: food.name, item: food.item, line }];
     });
   };
+  return Object.assign(namer, { mend: menderOf(listed) });
+}
+
+/** What stands large on a front and is no name: what it claims, since when, and how it is made, to the line's end. */
+const CLAIMS = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:(?:made\s+(?:with|in|from|by)|source\s+of|net\s+wt|hech[oa]\s+(?:con|en|a)|fuente\s+de)(?![\p{L}\p{N}]).*|(?:since|estd?|established|desde)(?![\p{L}\p{N}])[\s.:]*(?:\d{4})?|(?:great\s+taste|new\s+look|serving\s+suggestion|keep\s+refrigerated|shake\s+well|non[\s-]?gmo|(?:gluten|dairy|fat|sugar)[\s-]free|usda(?:\s+organic)?|family\s+size|sin\s+(?:gluten|az[uú]car)|ag[ií]tese)(?![\p{L}\p{N}]))`,
+  "giu",
+);
+/** Long enough to be told with two letters misread; what is flavored so goes with it. */
+const CLAIM_WORDS = ["handcrafted", "naturally", "artificially", "refrigerate", "artesanal"];
+const FLAVORED = /^flavou?red$/i;
+/** A row without its claims; "" where nothing else of it is a word. */
+function unclaimed(row: string) {
+  let after = false;
+  const words = row
+    .replace(CLAIMS, " ")
+    .split(/\s+/)
+    .filter((printed) => {
+      const word = printed.toLowerCase().replace(/[^\p{L}]/gu, "");
+      // Never a shorter word of its own ("natural").
+      const isClaim = CLAIM_WORDS.some(
+        (claim) => word.length >= claim.length - 1 && lettersApart(word, claim, 2) <= 2,
+      );
+      const goes = isClaim || (after && FLAVORED.test(word));
+      after = isClaim;
+      return !goes;
+    });
+  const left = words.join(" ").replace(/^[\s,.:•|-]+|[\s,.:•|-]+$/gu, "");
+  return /\p{L}{3}/u.test(left) ? left : "";
+}
+/** Small inside a name; a line that starts or ends with one is only a part of it. */
+const SMALL = "and|of|with|the|for|in|y|de|del|con|la|el|en|para";
+const IS_SMALL = new RegExp(`^(?:${SMALL})$`, "i");
+const IS_PART = new RegExp(String.raw`^(?:&|(?:${SMALL})\s)|(?:&|\s(?:${SMALL}))$`, "i");
+/** More words than this are a sentence. */
+const NAME_WORDS = 6;
+
+/** Words printed in capitals, or all small, as a name is written: "CITRUS TWIST" is "Citrus Twist". */
+function asWritten(printed: string, mend: (word: string) => string) {
+  const isSmall = !/\p{Lu}/u.test(printed);
+  return printed.replace(/[\p{L}\p{N}]+(?:['’]\p{L}+)*/gu, (word, at: number) => {
+    const count = (of: RegExp) => word.match(of)?.length ?? 0;
+    const inCapitals = count(/\p{Lu}/gu) > count(/\p{Ll}/gu);
+    const mended = mend(word);
+    if (mended === word && !inCapitals && !isSmall) return word;
+    // "BBQ" is no word to write small.
+    if (/^[^\P{Lu}AEIOUY]{3}$/u.test(word)) return word;
+    const small = mended.toLowerCase();
+    return at > 0 && IS_SMALL.test(small) ? small : small.charAt(0).toUpperCase() + small.slice(1);
+  });
+}
+
+/**
+ * What a front's large rows may call the food, for the person to pick, never to be filled in: the rows together, then
+ * each alone, the largest first. `rows`: from the top down.
+ */
+export function printedNames(
+  rows: readonly string[],
+  lines: readonly FrontLine[] = [],
+  mend: (word: string) => string = (word) => word,
+): string[] {
+  const squeezed = (text: string) => text.toLowerCase().replace(/\s+/g, "");
+  const heightOf = (row: string) =>
+    Math.max(
+      0,
+      ...lines.filter(({ text }) => squeezed(text).includes(squeezed(row))).map((one) => one.height),
+    );
+  const named = rows.flatMap((row) => {
+    const name = unclaimed(row);
+    return name ? [{ name, height: heightOf(row) }] : [];
+  });
+  const together = named.map(({ name }) => name).join(" ");
+  const alone = [...named]
+    .sort((a, b) => b.height - a.height)
+    .map(({ name }) => name)
+    .filter((name) => !IS_PART.test(name));
+  const all = [...(together.split(/\s+/).length <= NAME_WORDS ? [together] : []), ...alone];
+  return [...new Set(all.filter(Boolean).map((row) => asWritten(row, mend)))];
 }

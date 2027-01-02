@@ -110,6 +110,7 @@ const open = async (
     />
   );
   const { rerender } = await render(screen(loading));
+  await expect.poll(capture.hearsApp).toBe(true);
   /** What the readers read with is here. */
   const loaded = () => rerender(screen(false));
   /** What each hand-over held: its readings, without the words. */
@@ -426,6 +427,14 @@ describe("the cue to turn it on", () => {
     capture.show(NUMBER_ONLY);
     const boxes = () => document.querySelectorAll("[data-scan-line]").length;
     await expect.poll(boxes).toBe(NUMBER_ONLY.lines.length);
+    // They end where the band begins, whose words nothing shows through.
+    const room = document.querySelector("[data-scan-line]")!.parentElement!.getBoundingClientRect();
+    const band = document.querySelector("[data-scan-band]")!.getBoundingClientRect();
+    expect(room.height).toBeGreaterThan(0);
+    expect(Math.abs(room.bottom - band.top)).toBeLessThan(1);
+    // The outline keeps all of that room too.
+    const outline = document.querySelector("[data-scan-outline]")!.parentElement!.getBoundingClientRect();
+    expect(outline.height).toBe(room.height);
     await button("Start over").click();
     await expect.poll(() => ticked().length).toBe(1);
     // Held still the camera says nothing more, and the boxes stand over its lines all the same.

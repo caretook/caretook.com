@@ -366,6 +366,8 @@ export function useScan<Kind extends string>({
   const pictures = useRef<readonly ScanPicture[]>([]);
   /** What is in the box so far, by its facts panel. */
   const [panel, setPanel] = useState<PanelSeen | null>(null);
+  /** A medicine's facts panel was seen, whether or not `panel` has ingredients to count: one its name says has none. */
+  const [boxed, setBoxed] = useState(false);
   /**
    * What the live scan had read as its own camera took the photo in hand, for a target that joins the two. `known`:
    * it was known for a label with something read of it, not a value or two picked up off a page.
@@ -375,6 +377,7 @@ export function useScan<Kind extends string>({
     text: string;
     reading: Words;
     panel: PanelSeen | null;
+    boxed: boolean;
     known: boolean;
     /** A food's front, where the scan asked for its photo. */
     front?: ScanPicture;
@@ -415,7 +418,7 @@ export function useScan<Kind extends string>({
     const some = Object.keys(reading.values).length > 0 || panel !== null;
     const known = (!sorts || kind?.is === "label") && some;
     const front = turned.facts?.kind === "nutrition" && photos.find((one) => !one.panel)?.picture;
-    return { draft, text: scanLinesText(text), reading, panel, known, ...(front && { front }) };
+    return { draft, text: scanLinesText(text), reading, panel, boxed, known, ...(front && { front }) };
   };
   /**
    * A still's readings, the followed target's joined with what the scan had of the same thing. Taken for something
@@ -494,6 +497,7 @@ export function useScan<Kind extends string>({
     setHasFile(false);
     setTaken(false);
     setPanel(null);
+    setBoxed(false);
     setShown(next);
   };
 
@@ -801,6 +805,8 @@ export function useScan<Kind extends string>({
         at,
       );
     const inBox = long?.photos.find((one) => one.panel)?.panel ?? amounts;
+    const box = said?.panel ?? said?.facts?.kind ?? inBox?.kind;
+    setBoxed(!!box && box !== "nutrition");
     liveRows.current = food ? food.told : amounts ? amounts.count - amounts.unread : 0;
     setReadLive(!!long?.live);
     // While a photo is asked for nothing counts up: the scan waits for the person.
@@ -992,6 +998,7 @@ export function useScan<Kind extends string>({
       shot.current = null;
       setReading(before.current.reading);
       setPanel(before.current.panel);
+      setBoxed(before.current.boxed);
       return takesPicture!(picture!, named);
     }
     if (!hasText({ text, photo })) return mayBeDevice ? toDevice() : setFileNote({ kind: "noWords" });
@@ -1394,6 +1401,7 @@ export function useScan<Kind extends string>({
     note,
     /** Of a box with several ingredients, how far the live scan is with them. */
     panel: phase === "live" || leftBefore ? panel : null,
+    boxed: (phase === "live" || leftBefore) && boxed,
     /**
      * Opens the phone's own camera or files by a file input. A label held after a photo stays in hand while they
      * cover the page; what the running camera had read goes with the camera, which the hidden page ends.

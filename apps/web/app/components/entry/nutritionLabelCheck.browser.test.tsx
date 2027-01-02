@@ -58,11 +58,18 @@ const waiting = () => at("[data-scan-to-check]")?.dataset.scanToCheck;
 const line = (key: string) => at(`[data-scan-value="${key}"]`)?.textContent;
 
 describe("a food's check", () => {
+  test("the name's box suggests the plain foods the food form does, and no drink", async () => {
+    await open();
+    await press('[data-scan-ask="name"] [data-scan-other]');
+    const box = await found(() => document.querySelector<HTMLInputElement>('[data-scan-ask="name"] input'));
+    const offered = () => [...(box.list?.options ?? [])].map(({ value }) => value);
+    await expect.poll(offered).toContain("Oatmeal");
+    expect(offered()).not.toContain("Coffee");
+  });
+
   test("what was read surely stands as lines; the amount alone holds the save, and no name is needed", async () => {
     const { saved, onSaved } = await open();
     expect(waiting()).toBe("2");
-    // Of its fourteen nutrients one was read: the fold says so before anything is saved.
-    expect(at("[data-scan-unread]")?.dataset.scanUnread).toBe("13");
     expect(line("serving")).toContain("2/3 cup (55g)");
     expect(line("calories")).toContain("230");
     expect(asked()).toBe("name");
@@ -113,6 +120,55 @@ describe("a food's check", () => {
       title: "Oat & Honey Crunch",
       details: { energy: 230, nutrients: { protein: 8.5 } },
     });
+  });
+
+  test("a front no list knows offers its own words to tap, and one tap answers", async () => {
+    await open({ ...CEREAL, name: { text: "", rows: ["CITRUS TWIST"], guesses: ["Citrus Twist"] } });
+    expect(at('[data-scan-ask="name"] input')).toBeNull();
+    await answer("name", "Citrus Twist");
+    await expect.poll(asked).toBe("had");
+  });
+
+  test("the open table has a line only for what was seen, and names the rest under it, each still there to add", async () => {
+    await open({ ...CEREAL, insignificant: ["iron"] });
+    await press("[data-scan-table-fold]");
+    const rest = await found(() => at("[data-scan-not-seen]"));
+    expect(document.querySelectorAll("[data-ingredient]")).toHaveLength(1);
+    expect(rest.dataset.scanNotSeen).toBe("12");
+    expect(rest.textContent).toContain("Calcium");
+    expect(rest.textContent).not.toContain("Iron");
+    expect(waiting()).toBe("2");
+    await page.viewport(320, 640);
+    // As on an iPhone, which holds no scroll by itself.
+    const scroller = rest.closest<HTMLElement>("[data-scan-scroll]")!;
+    scroller.style.overflowAnchor = "none";
+    rest.scrollIntoView({ block: "center" });
+    const top = rest.getBoundingClientRect().top;
+    // Not by the test's own click, which scrolls to what it clicks.
+    rest.click();
+    await expect.poll(() => rest.ariaExpanded).toBe("true");
+    expect(Math.abs(rest.getBoundingClientRect().top - top)).toBeLessThan(2);
+    await press('[data-ingredient="calcium"] button');
+    await type("calcium", "260");
+    await expect.poll(() => at('[data-ingredient="calcium"]')?.textContent).toMatch(/260\smg/);
+    expect(at("[data-scan-not-seen]")?.textContent).not.toContain("Calcium");
+  });
+
+  test("an amount still being typed is not lost by folding the lines, and is saved", async () => {
+    const { saved } = await open();
+    await answer("name", "Oat & Honey Crunch");
+    await answer("had", "1");
+    await press("[data-scan-table-fold]");
+    await press("[data-scan-not-seen]");
+    await press('[data-ingredient="calcium"] button');
+    const ask = await found(() => at('[data-scan-ask="calcium"]'));
+    await userEvent.click(await found(() => ask.querySelector("[data-scan-other]")));
+    await userEvent.fill(await found(() => ask.querySelector("input")), "260");
+    await press("[data-scan-not-seen]");
+    await expect.poll(() => at('[data-ingredient="iron"]')).toBeNull();
+    await press("[data-scan-save]");
+    await expect.poll(async () => (await saved()).length).toBe(1);
+    expect(await saved()).toMatchObject([{ details: { nutrients: { protein: 3.5, calcium: 260 } } }]);
   });
 
   test("a food turned into a drink is asked how much its serving is before it is saved", async () => {

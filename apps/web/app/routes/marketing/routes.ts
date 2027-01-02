@@ -31,6 +31,7 @@ export const marketingRoutes: RouteConfigEntry[] = [
     route("delete-account", "routes/marketing/delete-account/route.tsx"),
     route("accessibility", "routes/marketing/accessibility/route.tsx"),
     route("support", "routes/marketing/support/route.tsx"),
+    route("video", "routes/marketing/video/route.tsx"),
     ...translatedRoutes,
   ]),
   route("sitemap.xml", "routes/marketing/sitemap/route.ts"),

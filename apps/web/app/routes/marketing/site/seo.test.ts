@@ -11,6 +11,9 @@ const SPANISH = MARKETING_PAGES.filter((p) => pageLanguages(p.id).includes("es")
 );
 /** Every page's English address, then the Spanish ones. */
 const SITE = [...MARKETING_PAGES.map((p) => p.path), ...SPANISH];
+/** What the sitemap lists: all but the video's page, which only its Share button hands out (the user's word). */
+const UNLISTED = ["/video", "/es/video"];
+const LISTED = SITE.filter((path) => !UNLISTED.includes(path));
 const sorted = (paths: readonly (string | undefined)[]) => [...paths].sort();
 
 const PRIVATE = [
@@ -31,9 +34,9 @@ describe("sitemapXml", () => {
   const xml = sitemapXml("https://caretook.com");
   const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 
-  it("lists every marketing page as an absolute URL, and exactly the Spanish ones at their /es/ address", () => {
+  it("lists every marketing page but the unlinked one as an absolute URL, and exactly the Spanish ones at their /es/ address", () => {
     expect(SPANISH.length).toBeGreaterThan(0);
-    expect(sorted(locs)).toEqual(sorted(SITE.map((path) => `https://caretook.com${path}`)));
+    expect(sorted(locs)).toEqual(sorted(LISTED.map((path) => `https://caretook.com${path}`)));
   });
 
   it("lists none of the private paths", () => {
@@ -121,7 +124,7 @@ describe("noindex on staging", () => {
 
   it("keeps every page in production's and dev's sitemap", () => {
     for (const appEnv of ["production", undefined]) {
-      expect(sorted(sitemapPaths(appEnv))).toEqual(sorted(SITE));
+      expect(sorted(sitemapPaths(appEnv))).toEqual(sorted(LISTED));
       expect(sitemapXml("https://caretook.com", sitemapPaths(appEnv))).toBe(
         sitemapXml("https://caretook.com"),
       );
@@ -131,7 +134,9 @@ describe("noindex on staging", () => {
   it("leaves both Support addresses out without a support link, and only them", () => {
     const support = pageLanguages("support").map((language) => pagePath("support", language));
     expect(support).toEqual(["/support", "/es/support"]);
-    expect(sorted(sitemapPaths(undefined, false))).toEqual(sorted(SITE.filter((p) => !support.includes(p))));
+    expect(sorted(sitemapPaths(undefined, false))).toEqual(
+      sorted(LISTED.filter((p) => !support.includes(p))),
+    );
     expect(sitemapPaths(undefined, true)).toEqual(sitemapPaths(undefined));
   });
 
