@@ -275,6 +275,31 @@ describe("a box's name", () => {
     }
   });
 
+  it("asks for the front alone once a panel is read surely, or its time is up, and never where it was seen", () => {
+    for (const parts of [[part("Examplol", "10 mg", "drug")], [ZINC, IRON]]) {
+      const panelFirst = scan();
+      panelFirst.see(3, PANEL, parts);
+      expect(panelFirst.read().asksFront).toBeUndefined();
+      panelFirst.see(6, PANEL, parts);
+      expect(panelFirst.read()).toMatchObject({ asksFront: true, frontUnread: true });
+      panelFirst.see(3, FRONT);
+      expect(panelFirst.read().asksFront).toBeUndefined();
+      expect(panelFirst.read().frontFrom).toBeDefined();
+      const frontFirst = scan();
+      frontFirst.see(4, FRONT);
+      frontFirst.see(8, PANEL, parts);
+      expect(frontFirst.read().asksFront).toBeUndefined();
+    }
+    // An amount still to come: the panel stays in view, and its photo is asked for at the end.
+    const unsure = scan();
+    const parts = [ZINC, { ...part("Iron", ""), untold: true as const }];
+    unsure.see(30, PANEL, parts);
+    expect(unsure.read().asksFront).toBeUndefined();
+    unsure.see(BOX_LIMIT_MS / 200, PANEL, parts);
+    expect(unsure.read()).toMatchObject({ photo: true });
+    expect(unsure.read().asksFront).toBeUndefined();
+  });
+
   it("waits longer on an ingredient that one look only has named, but for a form of one read", () => {
     const box = scan();
     box.see(4, FRONT);

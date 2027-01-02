@@ -92,7 +92,7 @@ type TextCapturePlugin = {
   /** It also says how it took the still (its stages' times, its lens): for a try's own log, unread here. */
   photo(options: {
     words: boolean;
-    settled: boolean;
+    itself: boolean;
   }): Promise<{ data: string; width: number; height: number; most?: boolean; near?: boolean } | Failed>;
   readPicture(options: { data: string; fast: boolean; languages: ReadLanguage[] }): Promise<Seen | Failed>;
   readPdf(options: {
@@ -338,7 +338,7 @@ export async function holdCapture(held: boolean, light = false): Promise<void> {
 }
 
 /**
- * How long a still may take. The phone's own stages end sooner, all of them together (TextCapture.swift, about 13
+ * How long a still may take. The phone's own stages end sooner, all of them together (TextCapture.swift, about 14
  * seconds at the very worst), so this is the last guard: said earlier, the next tap would be refused.
  */
 export const STILL_LIMIT_MS = 15_000;
@@ -360,22 +360,19 @@ export type Still = { picture: Blob; pixels: number; most?: boolean; near?: bool
  * It always answers. `null`: no still on this phone at all. `"again"`: this one failed or never came (one that
  * comes later is dropped), and the next may come: the live view stays and says so (B-4037).
  * `words`: it is of print, and the phone takes it once more by itself when it can make out no words in it.
- * `settled`: one nobody tapped for, taken only once the camera says its focus and light stand still; else "unsettled".
+ * `itself`: one nobody tapped for, which only the phone's log tells apart.
  */
-export async function takeStill({ words = false, settled = false } = {}): Promise<
-  Still | "again" | "unsettled" | null
-> {
+export async function takeStill({ words = false, itself = false } = {}): Promise<Still | "again" | null> {
   if (!isNativeApp()) return null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const taken = await Promise.race([
-      loadCapture().then(({ TextCapture }) => TextCapture.photo({ words, settled })),
+      loadCapture().then(({ TextCapture }) => TextCapture.photo({ words, itself })),
       new Promise<Failed>((late) => (timer = setTimeout(() => late({ failed: "timeout" }), STILL_LIMIT_MS))),
     ]);
     if ("failed" in taken) {
       // A capture the camera refused, or never answered, is told apart from "no still here" (`none`), by its kind.
       if (taken.failed === "none") return null;
-      if (taken.failed === "unsettled") return "unsettled";
       console.warn(
         "The camera gave no still",
         taken.failed === "timeout" ? "timeout" : failureOf(taken.failed),

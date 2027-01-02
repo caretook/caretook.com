@@ -153,7 +153,7 @@ export function DisplayCamera({
       if ((!still || typeof still === "string") && mine !== camera.current) return;
       // A still that failed: the live view stays and says to try again. No still on this phone at all: its own
       // camera, now and at the next taps.
-      if (still === "again" || still === "unsettled") return setFailed(true);
+      if (still === "again") return setFailed(true);
       if (!still) {
         noStill.current = true;
         return own.current?.click();

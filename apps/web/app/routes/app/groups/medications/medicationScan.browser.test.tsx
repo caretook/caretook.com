@@ -1014,6 +1014,65 @@ describe("Scan label", () => {
     await expect.poll(scanCue).toBe("front");
   });
 
+  test("a panel whose photo the camera fails by itself asks for no other: the button is the way", async () => {
+    await longPanel([...LONG, "Other ingredients: rice flour", "made-up words"]);
+    capture.photoFails = true;
+    await clock.passes(4_000);
+    await expect.poll(() => capture.photos).toBe(1);
+    await clock.passes(10_000);
+    expect([capture.photos, scanCue(), filled()]).toEqual([1, "photo", "photo"]);
+  });
+
+  /** A simple box shown by its panel, which the camera reads whole (B-5789). */
+  const simplePanel = async (rows: readonly string[]) => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    const sideOf = (...texts: string[]) => ({
+      lines: texts.map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
+    });
+    let side: Parameters<typeof capture.turn>[0] = { lines: rows.map((text) => ({ text })) };
+    clock.eachRead((read) => void capture.turn(side, read));
+    await expect.poll(scanCue).toBe("front");
+    return { show: (...texts: string[]) => void (side = sideOf(...texts)) };
+  };
+  const DRUG = [
+    "Drug Facts",
+    "Active ingredient (in each tablet)",
+    "Aspirin 500 mg",
+    "Uses",
+    "made-up symptoms",
+  ];
+
+  test.each([
+    ["Drug Facts", DRUG],
+    ["Supplement Facts", ["Supplement Facts", "Serving Size 1 capsule", "Zinc 11 mg", "Iron 18 mg"]],
+  ])(
+    "a simple %s box read live asks for its front alone, waits for it, and is called by it",
+    async (heading, rows) => {
+      const { show } = await simplePanel(rows);
+      expect(document.querySelector("[data-scan-band] [aria-live]")?.textContent).toContain(heading);
+      // No ingredient stands where its name belongs.
+      expect(document.querySelector("[data-scan-fields]")?.textContent).not.toMatch(/Aspirin|Zinc/);
+      await clock.passes(12_000);
+      expect([scanCue(), isResting(), filled()]).toEqual(["front", false, undefined]);
+      show("Example", "Daily", "made up");
+      await expect.poll(scanCue).toBe("enough");
+      expect(capture.photos).toBe(0);
+      await userEvent.click(page.getByRole("button", { name: "Done" }));
+      await expect.poll(() => value("name")?.textContent).toBe("Example Daily");
+    },
+  );
+
+  test("a simple box whose front says no name ends on its own, called by its ingredient", async () => {
+    const { show } = await simplePanel(DRUG);
+    show("made up words of a sentence that is no name of a box");
+    await clock.passes(6_000);
+    await expect.poll(scanCue).toBe("enough");
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await expect.poll(() => value("name")?.textContent).toBe("Aspirin");
+  });
+
   test("Retake photo on the check puts the new photo's rows in, and keeps what was typed", async () => {
     const { shoot, whole, turnToFront } = await longPanel();
     await shoot(...whole);
@@ -1179,8 +1238,9 @@ describe("Scan label", () => {
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
     let at = 0;
-    await expect.poll(() => (capture.turn(table, at++), scanCue())).toMatch(/enough|ready/);
-    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    // Its front never shown: Skip leaves that step with what the panel gave.
+    await expect.poll(() => (capture.turn(table, at++), scanCue())).toBe("front");
+    await userEvent.click(page.getByRole("button", { name: "Skip", exact: true }));
     await userEvent.click(await found(() => inCheck("Directions and schedule").query()));
     await expect.poll(() => typed("ingredientName")).toEqual(["Biotin", "Iron", "Magnesium", "Zinc"]);
     expect(typed("ingredientStrength")).toEqual(["30 mcg", "18 mg", "100 mg", "11 mg"]);

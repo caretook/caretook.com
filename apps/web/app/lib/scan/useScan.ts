@@ -108,7 +108,7 @@ type StepPhoto = {
 /**
  * A facts panel too long for the moving camera (B-5419), or a food's: a photo of the panel, which the scan takes by itself once it
  * can, then one turn to the box's front for its name, read live; a front read first isn't asked for again (the user,
- * 2027-01-02: "one turn"). A food's panel the camera read whole by itself takes no photo, and has the front's step alone. Each step waits for the person. No clock ends the scan meanwhile; Done leaves a step, and
+ * 2027-01-02: "one turn"). A panel the camera read whole by itself, whatever it is of, takes no photo, and has the front's step alone. Each step waits for the person. No clock ends the scan meanwhile; Done leaves a step, and
  * keeps what was read.
  */
 type PanelSteps = {
@@ -116,9 +116,8 @@ type PanelSteps = {
   since: number;
   /** The panel in view as it stands still, and since when; none while it isn't whole. */
   still?: { at: number; top: ScanBox; end: ScanBox };
-  /** The photo the scan takes by itself: how often it asked for it, and whether the camera took it. */
-  asked: number;
-  came: boolean;
+  /** The scan asked for the photo by itself: once, whatever came of it. After that the button is the way. */
+  asked: boolean;
   /** The camera is taking one: no other is asked for, and none counts. */
   taking?: boolean;
   /** A photo with fewer rows than the camera had read was refused. Once: the next one tapped for stands. */
@@ -133,8 +132,7 @@ type PanelSteps = {
   over: boolean;
 };
 const STEPS = {
-  asked: 0,
-  came: false,
+  asked: false,
   refused: false,
   live: false,
   photos: [],
@@ -144,15 +142,13 @@ const STEPS = {
 const NAME_HOLD_MS = { sure: 2000, doubt: 4000 };
 /** One that goes on changing is looked at no longer than this. */
 const NAME_MOST_MS = 7000;
-/** A food's front is looked at no longer than this from its first words in view: its name may be one nobody lists. */
+/** The front of what was read live is looked at no longer than this from its first words in view: its name may be one nobody lists. */
 const FRONT_MS = 4000;
 /** A whole panel that stands still this long is photographed by itself, and is asked to be held still from a part of it. */
 const STILL_MS = 1000;
 const STEADY_MS = 300;
 /** Each line of the band stands at least this long. */
 const LINE_MS = 1500;
-/** A photo the camera never settled for is asked for again, so often at most; then the button is the way. */
-const ASKED_MOST = 3;
 const needsFront = ({ named, photos }: PanelSteps) => !named && !photos.some((one) => !one.panel);
 /** The step that waits, or null when both are done. */
 const stepOf = (long: PanelSteps): PanelStep | null =>
@@ -583,13 +579,13 @@ export function useScan<Kind extends string>({
     if (!place) delete long.still;
     else if (!long.still || hasMoved(long.still, place)) long.still = { at, ...place };
     const still = long.still ? at - long.still.at : 0;
-    const may = takesItself && !long.came && !long.taking && long.asked < ASKED_MOST && !readingStill;
+    const may = takesItself && !long.asked && !long.taking && !readingStill;
     const lasts = at - long.since >= LINE_MS;
     const steady = may && lasts && still >= STEADY_MS;
     if (steady && !steadying) steadied.current = at;
     setSteadying((was) => steady || (was && may && at - steadied.current < LINE_MS));
     if (steady && still >= STILL_MS) {
-      long.asked++;
+      long.asked = true;
       delete long.still;
       setSnaps((n) => n + 1);
     }
@@ -607,7 +603,7 @@ export function useScan<Kind extends string>({
       return;
     if (retakes) {
       if (stepWaits()) return;
-      steps.current = { ...STEPS, since: now(), came: true, refused: true, named: true };
+      steps.current = { ...STEPS, since: now(), asked: true, refused: true, named: true };
       turnSaid.current = "photo";
       setPanel({ kind: retakes, count: 0, unread: 0 });
       return setCue("photo");
@@ -712,11 +708,11 @@ export function useScan<Kind extends string>({
       return !!now && !!followed.target.turn?.owes?.(now.draft);
     };
     const foodFront = food && vital ? next.values[vital] : undefined;
-    if (joins && !steps.current && (said?.photo || food?.enough))
+    if (joins && !steps.current && (said?.photo || food?.enough || said?.asksFront))
       steps.current = {
         ...STEPS,
         since: at,
-        live: !!food?.enough,
+        live: !!food?.enough || !!said?.asksFront,
         // Words that name no food may be a side's: the front is read once it is named, or has had its time.
         named: food
           ? foodFront !== undefined
@@ -744,7 +740,9 @@ export function useScan<Kind extends string>({
       long.named =
         at - long.front.at >= NAME_HOLD_MS[next.doubt?.includes(nameKey) ? "doubt" : "sure"] ||
         at - long.front.first >= NAME_MOST_MS;
-    }
+    } else if (long?.live && !long.named && said?.frontFrom !== undefined)
+      // No name can be made out on it: the box is called what its panel says.
+      long.named = at - Math.max(said.frontFrom, long.since) >= FRONT_MS;
     const waits = long && said && !long.over ? stepOf(long) : null;
     /** The last step was just done: the scan is over by that, whatever its clock says. */
     const closes = !!long && !!said && !long.over && !waits;
@@ -791,7 +789,7 @@ export function useScan<Kind extends string>({
           known,
           ...(said.facts && { facts: said.facts }),
           ...(whole && { whole }),
-          ...(long && { shots: long.asked }),
+          ...(long && { shots: Number(long.asked) }),
         },
         at,
       );
@@ -1351,14 +1349,11 @@ export function useScan<Kind extends string>({
     step: phase === "live" && state === "running" && isStep(cue) ? cue : null,
     /** At the panel's photo: it stands whole and nearly still, and the photo is about to be taken. */
     steadying: phase === "live" && steadying && cue === "photo",
-    /** Rises each time the scan wants that photo taken with no tap. `snapped`: the camera was asked, and not refused. */
+    /** Rises each time the scan wants that photo taken with no tap. */
     snaps,
     /** The camera is at a photo, or done with it. */
     taking: (on: boolean) => {
       if (steps.current) steps.current.taking = on;
-    },
-    snapped: () => {
-      if (steps.current) steps.current.came = true;
     },
     missedRows: phase === "live" && missedRows && cue === "photo",
     /** While a step waits: no front named the box yet. */
