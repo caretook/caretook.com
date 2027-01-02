@@ -333,8 +333,16 @@ describe("a sign-out with nobody else signing in", () => {
     const owed: unknown[] = [];
     const note = () => owed.push(JSON.parse(items.get("caretook:sign-out-pending") ?? "null"));
     whileClosing = () => Promise.resolve(note());
-    await (await page(USER.id)).signOut();
-    expect(owed).toMatchObject([{ session: "s-u1", user: "u1" }]);
+    const tab = await page(USER.id);
+    // The mark is left anew as the server is told, the whole wipe done: what stood there until then is the first one.
+    const write = items.set.bind(items);
+    items.set = (key: string, value: string) => {
+      if (key === "caretook:sign-out-pending") note();
+      return write(key, value);
+    };
+    await tab.signOut();
+    const mark: unknown = expect.objectContaining({ session: "s-u1", user: "u1" });
+    expect(owed).toEqual([null, mark, mark]);
   });
 
   it("offline, leaves only what is owed to the server", async () => {
