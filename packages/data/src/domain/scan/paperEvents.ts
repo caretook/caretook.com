@@ -339,16 +339,23 @@ const WAS =
   /\b(?:was|were|had|(?<!(?:\S\s+you|\bwho|\bthat)\s+)(?:saw|met|visited)|underwent|showed|did|ago|since|last|dated|expires?|valid|nothing by mouth|(?:most|some|many) (?:people|patients)|doctors often|goes away|results? (?:of|will)|for example|for everyone|fue|fueron|hace|desde|pasad[oa])\b/iu;
 const A_WEEKDAY = "(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:mon|tue|wed|thu|fri|sat|sun)\\b\\.?)";
 const A_DATE = String.raw`(?:${A_WEEKDAY},?\s+)?(?:(?:${MONTH_NAMES}|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.?\s+\d|\d{1,4}[/.-]\d)`;
-/** A visit called off, a result's day, or what is paid for until a day: a day to come, and no visit on it. */
+/** The verbs that say what became of a visit, one at a time. */
+const BECAME = String.raw`(?:is|are|was|were|has|have|had|got|gets|needs|will|be)`;
+const SOME_WORDS = String.raw`(?:(?!\b${BECAME}\b)[^.;,])*`;
+/** What is told of the old visit, to where a second verb is the new one's: "that you missed", "because it was cancelled". */
+const OF_THE_OLD =
+  String.raw`(?:,?\s*\b(?:(?:that|which)(?:\s+(?:you|we|they))?|you|we|they|(?:because|as|since)\s+(?:it|you|we|they|(?:your|the|our)\s+\p{L}+))\s+` +
+  String.raw`(?:${BECAME}\s+(?:(?:to\s+)?be(?:en)?\s+|to\s+)?)?${SOME_WORDS}(?:\band\s+${BECAME}\s+${SOME_WORDS})?)?`;
 /** One in another's place: "to replace your cancelled visit", and never what a surgeon puts in ("to replace your knee"). */
 const REPLACES =
   String.raw`\breplace(?:ment\s+for)?\s+(?:(?:your|the|a|an|that|this|our|my|his|her)\s+)?` +
   String.raw`(?:(?:\p{L}+\s+){0,2}(?:visits?|appointments?|appt|one|sessions?|check-?up)\b` +
-  String.raw`(?:(?!\b(?:is|are|was|were|has|have|will|be)\b)[^.;,])*(?:\b(?:that|which)\b[^.;,]*)?)?`;
+  String.raw`${SOME_WORDS}${OF_THE_OLD})?`;
+/** A visit called off, a result's day, or what is paid for until a day: a day to come, and no visit on it. */
 const CALLED_OFF = new RegExp(
   [
     // Not what to do should it be: "If it must be cancelled, call us".
-    String.raw`(?<!\b(?:if|si)\b[^.;,]{0,30}|\b(?:replac(?:es|ed|ing)|instead of|in place of)\b[^.;,]*|${REPLACES}|(?<!\b(?:will|shall)\s)\b(?:be|ser)\s)\b(?:cancell?ed|called off|postponed|cancelad[oa]s?|suspendid[oa]s?)\b(?![^.;]*\b(?:unless|a menos que|salvo que)\b)`,
+    String.raw`(?<!\b(?:if|si)\b[^.;,]{0,30}|\b(?:replac(?:es|ed|ing)|instead of|in place of)\b[^.;,]*|${REPLACES}|(?<!\b(?:will|shall|had\s+to)\s)\b(?:be|ser)\s)\b(?:cancell?ed|called off|postponed|cancelad[oa]s?|suspendid[oa]s?)\b(?![^.;]*\b(?:unless|a menos que|salvo que)\b)`,
     String.raw`\b(?:rescheduled(?!:| (?:to|for|on))|reprogramad[oa]s?(?!:| (?:para|al?|el)))\b`,
     String.raw`\b(?:not|no longer) cover\w*\b.*\b(?:after|past|beyond)\b|\bno cubr\w*.*\b(?:despu[eé]s|a partir)\b`,
     String.raw`\bresults? (?:(?:is|are) )?(?:due|expected|ready)\b`,
@@ -560,10 +567,20 @@ const mayName = (line: string) => {
 /** A part of a place: "Main Campus", "East Wing". What the visit is may stand under it. */
 const PART_OF_PLACE =
   /(?<!\p{L})(?:campus|wing|tower|pavilion|annex|lobby|level|unit|north|south|east|west|torre|ala|edificio|pabell[oó]n)(?!\p{L})/iu;
-/** Words that name a visit by themselves: what or whom it is, or one word alone ("Podiatry"). */
-const isVisitWords = (words: string) =>
-  [TO_KEEP, GOES_TO].some((one) => one.test(words)) ||
-  (/^\p{Lu}\p{L}{4,}$/u.test(words) && !PERSONAL.test(words));
+/** A line of an address, by its number: "Unit 4", "123 Main Street", "Springfield, IL 62701". */
+const ADDRESS_LINE = new RegExp(
+  String.raw`^(?:(?:unit|suite|ste|room|rm|floor|level|building|bldg|piso|sala|oficina)\.?\s+#?[\p{L}\d-]{1,5}` +
+    String.raw`|(?:\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|primer|segundo|tercer)\s+(?:floor|piso)` +
+    String.raw`|\d+\s+(?:\p{L}+\.?\s+){1,3}(?:st|street|ave|avenue|road|rd|way|blvd|boulevard|drive|dr|lane|ln|plaza)\.?(?:,?\s+(?:suite|ste|unit|floor)\.?\s+\d+)?` +
+    String.raw`|\p{Lu}[\p{L}. ]+,\s*\p{Lu}{2}\s+\d{5}(?:-\d{4})?)$`,
+  "iu",
+);
+/** Words that say what a visit is for, by themselves: "Wound care", "Hearing aid". */
+const IS_FOR =
+  /(?<!\p{L})(?:care|aid|wellness|physical|screening|dressing|counsel\p{L}+|rehab\p{L}*|imaging|vaccination|immuni[sz]ation|nutrition|massage|hospice|\p{L}+(?:iatr(?:y|ics)|metry|therapy|opedics|scopy|graphy)|cuidado|terapia)(?!\p{L})/iu;
+const saysWhat = (words: string) => [TO_KEEP, GOES_TO, IS_FOR].some((one) => one.test(words));
+/** One word alone that may name a visit ("Podiatry"), and may as well be a town's. */
+const isOneWord = (words: string) => /^\p{Lu}\p{L}{4,}$/u.test(words) && !PERSONAL.test(words);
 /** What happened or how somebody is, which names no visit beside it. */
 const tellsPast = (sentence: string) =>
   STORY.test(sentence) || (WAS.test(sentence) && !TO_KEEP.test(sentence));
@@ -673,6 +690,8 @@ type Item = {
   sentences: readonly string[];
   /** The line under its place that may be its name, where nothing else says one. */
   mayBe?: string;
+  /** Its name is one word under its place, which may be a town's. */
+  maybeTown?: boolean;
   /** What a visit's own line says. */
   told?: string;
 };
@@ -964,13 +983,21 @@ function nextRows(
                   ? (moment && moment.day !== values.when!.slice(0, 10)) ||
                     tellsPast(sentence) ||
                     // Under its place stands as often who somebody is as what the visit is.
-                    (values.where && !named && !isVisitWords(sentence))
+                    (values.where &&
+                      !named &&
+                      ![TO_KEEP, GOES_TO].some((words) => words.test(sentence)) &&
+                      // … and a town under what it is for is no name.
+                      !(
+                        isOneWord(sentence) &&
+                        !(visit.mayBe && IS_FOR.test(visit.mayBe) && !saysWhat(sentence))
+                      ))
                     ? null
                     : { name: words, ...(!values.who && named && { who: named }) }
                   : !values.where && PLACE.test(sentence) && words && !(one && named && !again)
                     ? { where: words }
                     : null;
           if (add) {
+            visit.maybeTown = !!add.name && !!values.where && isOneWord(sentence) && !saysWhat(sentence);
             // An hour in a place's own line may be when it closes, and two under a place when it is open.
             const asks =
               !!one &&
@@ -991,11 +1018,33 @@ function nextRows(
           }
           // Not plainly a visit's words, but nothing else may say what it is: kept until the rows are whole.
           const asLine = sentence.replace(/\.$/, "");
+          const isBare = !!values.where && !named && !moments.length;
+          // A line of its address says nothing of the visit, and the next one may.
+          if (
+            isBare &&
+            ((!values.name && ADDRESS_LINE.test(asLine)) ||
+              (visit.maybeTown &&
+                !saysWhat(asLine) &&
+                (ADDRESS_LINE.test(asLine) || PART_OF_PLACE.test(asLine))))
+          ) {
+            visit.row = { ...visit.row, source: `${visit.row.source}\n${sentence}` };
+            continue;
+          }
+          // One word that may be a town gives its place to the line under it that says what the visit is.
+          if (isBare && visit.maybeTown && mayName(asLine) && saysWhat(asLine)) {
+            visit.maybeTown = false;
+            const { byField: _, ...bare } = visit.row;
+            visit.row = {
+              ...bare,
+              reading: { ...visit.row.reading, values: { ...values, name: asLine } },
+              source: `${visit.row.source}\n${sentence}`,
+              doubt: "unsure",
+            };
+            continue;
+          }
           if (
             !values.name &&
-            values.where &&
-            !named &&
-            !moments.length &&
+            isBare &&
             (!visit.mayBe || PART_OF_PLACE.test(visit.mayBe)) &&
             mayName(asLine)
           ) {
