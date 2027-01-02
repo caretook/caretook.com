@@ -996,6 +996,8 @@ const sameDoseAgain = (
   // Said in more words ("two tablets of", a reason past a comma), whoever only the new one names may be somebody else.
   const isStrict = was.isOf || now.isOf || wasSaid.isFar || nowSaid.isFar;
   if (isForAnother(before, told, isStrict, { isMedication, isSymptom })) return null;
+  // … in all that follows too: "… one tablet of Tylenol and metformin to dad", "… Dad got one too".
+  if (isStrict && namesAnother(before.words, rest.words.slice(nowSaid.to))) return null;
   // "to mom, wait, … to dad": somebody else's dose; "to mom for her headache, wait, … to mom" is the same one's.
   // "to her, wait, … to her husband" isn't.
   const [longer, shorter] =
@@ -1027,18 +1029,41 @@ const WOMEN = new Set(
 );
 const MEN = new Set("him he his dad daddy papa father husband grandpa brother son uncle".split(" "));
 /** Words beside a dose that tell nobody and nothing apart. */
-const TELLS_NOTHING = new Set("to for and & then i we she he her his him my the a an it also".split(" "));
+const TELLS_NOTHING = new Set(
+  "to for and & then i we she he her his him my the a an it also only just actually".split(" "),
+);
+const isPerson = (w = "") => WOMEN.has(w) || MEN.has(w) || THEIR_PEOPLE.includes(w);
+/** Words without the "her" or "his" that says whose somebody is: "her husband" is no woman. */
+const withoutWhose = (words: readonly string[]) =>
+  words.filter((w, k) => !(/^(?:her|his)$/.test(w) && isPerson(words[k + 1])));
+/** Whether a word is for a woman, and for a man. */
+const sexesIn = (words: readonly string[]) =>
+  [WOMEN, MEN].map((set) => withoutWhose(words).some((w) => set.has(w)));
+/** Whether two runs of words name people, and none of them may be the same: "gave her two, wait, gave him one". */
+const isOtherSex = (some: readonly string[], others: readonly string[]) => {
+  const [a, b] = [sexesIn(some), sexesIn(others)];
+  return a.includes(true) && b.includes(true) && !a.some((is, n) => is && b[n]);
+};
+/** Whether the words after a dose may say it, or another, was for somebody else than `old` names. */
+const namesAnother = (old: readonly string[], words: readonly string[]) =>
+  isOtherSex(old, words) ||
+  words.some(
+    (w) =>
+      (isPerson(w) && !/^(?:her|she|his|he|him)$/.test(w) && !old.includes(w)) || w === "to" || w === "for",
+  );
+
 /**
  * Whether what is said around two doses of one medicine may make them two people's, or for two reasons, wherever it
  * stands: "gave mom two tablets, wait, gave dad one tablet", "… to mom, wait, … tablet, um, to dad".
  */
 const isForAnother = (before: Run, told: Run, isStrict: boolean, { isMedication, isSymptom }: Reads) => {
-  const isPerson = (w = "") => WOMEN.has(w) || MEN.has(w) || THEIR_PEOPLE.includes(w);
   const isName = (w: string) => w.length >= 3 && isMedication(w);
   const besides = (run: Run) => {
     const values = valuesIn(run, isMedication, isSymptom).filter((v) => v.kind !== "symptom");
-    return run.words.filter(
-      (w, k) => !isName(w) && !DOSE_FORMS.has(w) && !values.some((v) => v.from <= k && k < v.to),
+    return withoutWhose(
+      run.words.filter(
+        (w, k) => !isName(w) && !DOSE_FORMS.has(w) && !values.some((v) => v.from <= k && k < v.to),
+      ),
     );
   };
   // Up to a clause that tells something else ("and metformin", "she is fine"), not "and to dad", "and nausea", "to mom
@@ -1057,12 +1082,7 @@ const isForAnother = (before: Run, told: Run, isStrict: boolean, { isMedication,
   });
   const old = besides(before);
   const now = besides(end < 0 ? told : { words: told.words.slice(0, end), stops: told.stops });
-  // "gave her two, wait, gave him one"
-  const [oldSexes, nowSexes] = [old, now].map((words) =>
-    [WOMEN, MEN].map((set) => words.some((w) => set.has(w))),
-  );
-  const isSaid = (sexes: readonly boolean[]) => sexes.some(Boolean);
-  if (isSaid(oldSexes!) && isSaid(nowSexes!) && !oldSexes!.some((is, n) => is && nowSexes![n])) return true;
+  if (isOtherSex(old, now)) return true;
   const only = (words: readonly string[], others: readonly string[]) =>
     words.filter((w) => !TELLS_NOTHING.has(w) && !FILLERS.has(w) && !others.includes(w));
   const [oldOnly, nowOnly] = [only(old, now), only(now, old)];

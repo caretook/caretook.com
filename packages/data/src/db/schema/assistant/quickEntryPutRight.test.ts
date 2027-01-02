@@ -209,6 +209,8 @@ describe("a medicine with its own status after a pause costs no dose said before
       "Gave mom two tablets of Tylenol, wait, gave dad one tablet of Tylenol",
       "Gave two Tylenol to mom, wait, gave one Tylenol tablet, um, to dad",
       "Gave two Tylenol to mom, wait, gave one Tylenol. To dad.",
+      "Gave her husband two tablets of Tylenol, wait, gave her one tablet of Tylenol",
+      "Gave two tablets of Tylenol to mom, wait, gave one tablet of Tylenol and gave it to dad",
     ].map((line): [string, string[]] => [line, ["2 given 2:00 PM", "2 given 2:00 PM"]]),
     ["Gave two Tylenol, wait, one Tylenol refused", ["2 given 2:00 PM", "2 refused 2:00 PM"]],
     // … and by a time in a sentence that only goes on about the new one.
