@@ -444,6 +444,8 @@ describe("how a line's amount was read", () => {
     // Nor where a round bottle shows one at a time.
     const [red, green] = [[row("Red made-up blend")], [row("Green made-up blend")]];
     expect(names(red, red, green, green)).toEqual(["Green made-up blend", "Red made-up blend"]);
+    const [epa, dpa] = [[row("EPA")], [row("DPA")]];
+    expect(names(epa, epa, dpa, dpa)).toEqual(["DPA", "EPA"]);
     // A photo's one look counts as well.
     const photo = stillReading(SPEC, {
       reading: { values: {}, unsure: [] },

@@ -524,10 +524,19 @@ export function retakenLabel(
   if (!seen.length) return { scanned: was, row };
   const keyOf = (i: number, of: readonly unknown[]): CheckField =>
     of.length > 1 ? `amount-${i}` : "strength";
-  const before = (name: string) => {
-    const same = old.findIndex((one) => one.name.toLowerCase() === name.toLowerCase());
-    return same < 0 ? old.findIndex((one) => isMisread(one.name, name)) : same;
-  };
+  // Each new row's old one: of its own name first, else one misread, which no other new row is. What was answered of
+  // one ingredient is never another's.
+  const sameAs = (name: string) => old.findIndex((one) => one.name.toLowerCase() === name.toLowerCase());
+  const olds = new Map(seen.map(({ name }) => [name, sameAs(name)]));
+  for (const [name, at] of olds)
+    if (at < 0) {
+      const taken = new Set(olds.values());
+      olds.set(
+        name,
+        old.findIndex((one, i) => !taken.has(i) && isMisread(one.name, name)),
+      );
+    }
+  const before = (name: string) => olds.get(name) ?? sameAs(name);
   const answered = [...(row.byHand ?? []), ...(row.settled ?? [])];
   const found = new Set(seen.map(({ name }) => before(name)));
   const kept = old.filter(

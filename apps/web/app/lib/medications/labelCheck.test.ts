@@ -481,4 +481,18 @@ describe("a panel photographed again from its check", () => {
       ["Biotin", "35 mcg"],
     ]);
   });
+
+  test("what was typed of one line never goes to another spelled much like it", () => {
+    const was = box({ "Made-up blend A": "20 mg", "Madeup root": "30 mg" });
+    const photo = box({ "Madeup rood": "40 mg", "Madeup root": "30 mg" });
+    const typed = rowOf(was, { values: { "amount-1": "250 mg" }, byHand: ["amount-1"] });
+    const { scanned: now, row } = retakenLabel(was, photo, typed, []);
+    expect(checkLines(now, row.values).map(({ name, amount }) => [name, amount])).toEqual([
+      ["Madeup rood", "40 mg"],
+      ["Madeup root", "250 mg"],
+    ]);
+    // Misread in the new photo, and alone there, it is that line still.
+    const again = retakenLabel(was, box({ "Madeup rood": "40 mg", Zinc: "11 mg" }), typed, []);
+    expect(checkLines(again.scanned, again.row.values).map(({ amount }) => amount)).toContain("250 mg");
+  });
 });

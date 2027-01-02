@@ -675,21 +675,24 @@ function isApart(counted: Readonly<Record<string, CountedPart>>, long: string, s
 /** Two printed names so far apart, as a share of the shorter one's letters, are one name read twice. */
 const MISREAD = 0.25;
 const wordsIn = (name: string): readonly string[] => name.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-/** Two words, or names whose words ran together, a few letters apart; a short word may have one of them misread. */
-const isNear = (a: string, b: string) => {
+/** Two words, or names whose words ran together, a few letters apart; `short`: a short word may have one misread. */
+const isNear = (a: string, b: string, short = false) => {
   const least = Math.min(a.length, b.length);
-  const slips = Math.max(Number(least > 1), Math.floor(MISREAD * least));
+  const slips = Math.max(Number(short && least > 1), Math.floor(MISREAD * least));
   return a === b || (slips > 0 && lettersApart(a, b, slips) <= slips);
 };
 /**
  * Whether two printed names are one row's, a few letters of it misread. Word by word: "Red fruit blend" and "Green
- * fruit blend" are two, and so are two whose numbers differ ("Omega-3", "Omega-5").
+ * fruit blend" are two, and so are two whose numbers differ ("Omega-3", "Omega-5"). A short word is misread only
+ * beside a longer one that fits: "EPA" is no "DPA".
  */
 export const isMisread = (a: string, b: string) => {
   const [x, y] = [wordsIn(a), wordsIn(b)];
   const [one, other] = [x, y].map((words) => words.join("").replace(/\D/g, ""));
   if (one && other && one !== other) return false;
-  return x.length === y.length ? x.every((word, i) => isNear(word, y[i]!)) : isNear(x.join(""), y.join(""));
+  if (x.length !== y.length) return isNear(x.join(""), y.join(""));
+  const fits = x.some((word, i) => word.length > 3 && isNear(word, y[i]!));
+  return x.every((word, i) => isNear(word, y[i]!, fits));
 };
 
 /**
