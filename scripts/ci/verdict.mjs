@@ -10,7 +10,7 @@
 // and passed, the verdict sums the tier: tabled files at table seconds, new ones at
 // their measured seconds over their shard's pace (pace.mjs). A total within 2% of the
 // ceiling, or over it, is one more time breach, job `components`, measure
-// `ceiling <N> s, booked`: `fail` only when the total is over the ceiling and the run added
+// `ceiling <N> s, booked (<what it asks for>)`: `fail` only when the total is over the ceiling and the run added
 // seconds, else `warn`; a fail is a `time` verdict when nothing worse applies. With more
 // room than 2% there is no breach. The full text goes to the verdict job's summary either way:
 // the booked total (which moves only when the table is refreshed), beside this run's
@@ -367,9 +367,14 @@ const REFRESH_GAP = 0.03;
  */
 const WARN_ROOM = 0.02;
 
-const TRIM =
-  "To trim: merge cases into a table (`it.each`), move detail to a unit test where it has a home, " +
-  "and delete what another level already covers. Never raise the ceiling.";
+/**
+ * Said with every breach, in its measure too, which the landing prints: the ceiling only warns, by decision,
+ * and one open item holds the numbers, so a landing that meets it owes nothing.
+ */
+const KNOWN = "known: no report or trim needed";
+const KNOWN_TEXT =
+  "Known: this only warns, so neither report it nor trim for it. An open backlog item holds the numbers. " +
+  "Never raise the ceiling.";
 
 /**
  * The tier's total against its ceiling, from every component shard's `tierTime`:
@@ -435,15 +440,15 @@ export function tierCeiling(summaries, ceiling, tier = { job: "components", titl
     "",
     over
       ? addedSeconds
-        ? `Over the ceiling by ${tenths(total - ceiling)} s, and this run added seconds. The landing goes on with a warning: report it, and trim the tier.`
+        ? `Over the ceiling by ${tenths(total - ceiling)} s, and this run added seconds. The landing goes on with a warning.`
         : `Over the ceiling by ${tenths(total - ceiling)} s, but this run added nothing.`
       : `${tenths(ceiling - total)} s under the ceiling.`,
   );
-  if (verdict) lines.push("", TRIM);
+  if (verdict) lines.push("", KNOWN_TEXT);
   return {
     breach: verdict && {
       job: tier.job,
-      measure: `ceiling ${ceiling} s, booked`,
+      measure: `ceiling ${ceiling} s, booked (${KNOWN})`,
       seconds: total,
       verdict,
       armed: true,

@@ -40,6 +40,12 @@ export const SMOKE = process.env.SMOKE === "1";
 export const DEV_FAMILY = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
 export const DEV_FAMILY_TIMELINE = `/app/groups/${DEV_FAMILY}/timeline`;
 
+/**
+ * A line for a wait done: the runner ends a check that prints nothing for 90 s, which two waits in a row can
+ * reach. The helpers below print one between theirs; a passed test.step prints its own.
+ */
+export const progress = (what) => console.log(`  ${what}  [${Math.round(performance.now() / 1000)} s]`);
+
 /** PowerSync's teardown log for a page that closed, broadcast to the next page: never a failure. */
 export const POWERSYNC_TEARDOWN = /\[PowerSync\]: Sync aborted/;
 
@@ -111,9 +117,11 @@ export async function openDevFamily(page, { timeout = 45_000 } = {}) {
     { timeout },
   );
   if (new URL(page.url()).pathname !== "/app") return;
+  progress("the group list is here");
   const link = page.locator('main a[href$="/timeline"]', { hasText: "Grandma Edie" });
   if (!(await link.count())) return;
   await link.click();
+  progress("the group is tapped");
   await page.waitForURL(/\/timeline$/, { timeout });
 }
 
@@ -124,7 +132,9 @@ export async function openDevFamily(page, { timeout = 45_000 } = {}) {
  */
 export async function continueToPassword(page, email) {
   await page.locator('input[name="email"]').fill(email);
+  progress("sign-in: the address is in");
   await page.locator('button[name="intent"][value="continue"]').click();
+  progress("sign-in: Continue is tapped");
   await page.locator('input[name="password"]').waitFor();
 }
 
@@ -179,10 +189,14 @@ export async function signInWithPasskey(page, email, password = PASSWORD) {
   await signIn(page, email, password, { home: true });
   const authenticator = await addVirtualAuthenticator(page);
   await page.goto("/app/settings/sign-in");
+  progress("passkey: the settings page is loaded");
   await page.locator('[data-section="passkeys"]').getByRole("button", { name: "Add a passkey" }).click();
+  progress("passkey: Add is tapped");
   await expect(page.locator("[data-passkey]")).toHaveCount(1, { timeout: 15_000 });
+  progress("passkey: added");
   await signOut(page);
   await page.waitForURL((url) => url.pathname === "/sign-in", { timeout: 15_000 });
+  progress("passkey: signed out");
   // The email box's autofill asks for a passkey at once, and the virtual
   // authenticator answers it unasked: that sign-in or the button's, whichever.
   const landed = () => page.waitForURL((url) => url.pathname.startsWith("/app"), { timeout: 45_000 });
@@ -192,6 +206,7 @@ export async function signInWithPasskey(page, email, password = PASSWORD) {
       .click({ timeout: 10_000 })
       .catch(() => undefined),
   ]);
+  progress("passkey: offered");
   await landed();
   return authenticator;
 }
@@ -210,9 +225,13 @@ export async function signIn(page, email, password = PASSWORD, { home = false } 
   page.on("response", watch);
   const submit = async () => {
     await page.goto("/sign-in");
+    progress("sign-in: the page is loaded");
     await continueToPassword(page, email);
+    progress("sign-in: the password box is here");
     await page.locator('input[name="password"]').fill(password);
+    progress("sign-in: the password is in");
     await passwordSubmit(page).click();
+    progress("sign-in: Sign in is tapped");
     // The first /app load (PowerSync, cold modules) can be slow on a busy machine.
     await page.waitForURL((url) => url.pathname.startsWith("/app"), { timeout: 45_000 });
   };
@@ -233,7 +252,9 @@ export async function signIn(page, email, password = PASSWORD, { home = false } 
         )
         .toBe(200)
         .catch(() => console.log(`/api/auth/token still refuses ${email}; reloading anyway`));
+      progress("sign-in: the token endpoint was asked again");
       await page.reload();
+      progress("sign-in: the page is loaded again");
       if (new URL(page.url()).pathname === "/sign-in") await submit();
       else await page.waitForURL((url) => url.pathname.startsWith("/app"), { timeout: 45_000 });
       if (tokenRefused) console.log(`/api/auth/token answered 401 again`);
@@ -241,13 +262,17 @@ export async function signIn(page, email, password = PASSWORD, { home = false } 
   } finally {
     page.off("response", watch);
   }
+  progress("sign-in: the app is open");
   if (!home) await openDevFamily(page);
+  progress(`signed in as ${email}`);
 }
 
-/** Sign out through the header's account menu. */
+/** Sign out through the header's account menu. The caller waits for the page it lands on. */
 export async function signOut(page) {
   await page.locator('header [data-region="user"] button[aria-label^="Account menu for"]').click();
+  progress("the account menu is tapped");
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+  progress("Sign out is tapped");
 }
 
 /**
