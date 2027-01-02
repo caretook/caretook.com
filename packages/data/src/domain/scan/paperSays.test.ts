@@ -425,6 +425,7 @@ describe("somebody else's medicine", () => {
       "If you cough, start losartan instead of lisinopril.",
       "Start losartan instead of lisinopril for 2 weeks.",
       "Start losartan instead of lisinopril for pain.",
+      "Start losartan instead of lisinopril for one whole month.",
       "Start losartan instead of lisinopril just for today.",
       "Start losartan instead of lisinopril until Monday.",
       "Start losartan as needed instead of lisinopril.",

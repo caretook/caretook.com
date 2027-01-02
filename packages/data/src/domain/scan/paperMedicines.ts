@@ -1252,7 +1252,7 @@ const STOPPED_AFTER =
   /^(?:[^.]{0,60}\s)?(?:(?:was|were|is|are|(?:has|have)\s+(?:(?:both|all|also|now)\s+)?been|should\s+(?:(?:both|all)\s+)?be|fue|fueron|ha\s+sido|han\s+sido|quedan?|estan?)\s+(?:(?:now|also|being|both|all|ya|amb[oa]s)\s+)?(?:stopped|discontinued|held|paused|on hold|put on hold|suspendid[oa]s?|descontinuad[oa]s?)|on hold)\b/;
 /** … and with no verb, where changes are told side by side: "Lisinopril stopped, metformin unchanged". */
 const BARE_STOPPED =
-  /^(?:stopped|discontinued|held|suspendid[oa]s?|descontinuad[oa]s?)(?: (?:today|now|hoy|(?:due to|because|per|by|on|por) .*))?$/;
+  /^(?:stopped|discontinued|held|paused|suspendid[oa]s?|descontinuad[oa]s?)(?: (?:today|now|yesterday|hoy|ayer|(?:last|due to|because|per|by|on|por) .*))?$/;
 /** Medicines spoken of in general, as an example of their kind: nobody's own. */
 const IN_GENERAL =
   /\b(?:(?:some|many|most|other) (?:people|patients|adults)|(?:algunas|muchas) personas|such as|like|includ\w+|for example|sometimes|tales como|por ejemplo|incluy\w+|a veces)\b/;
@@ -1493,9 +1493,9 @@ const SWAPPED_FOR_A_WHILE = new RegExp(
     String.raw`\b(?:until|till|this|tonight|tomorrow|while|during|temporar\w+|as needed|prn|when needed|hasta|esta|durante|mientras|si es necesario|(?:just|only|solo) (?:today|hoy)|(?:today|hoy) (?:only|solo|solamente))\b`,
     String.raw`(?<!\b(?:la|cada) )\bmanana\b`,
     // "for 2 weeks", "for now", "por unos dias"; not "for your blood pressure", "by mouth for life".
-    String.raw`\b(?:for|por|para) (?:(?:up|to|at|least|about|around|over|just|only|the|an?|another|more|next|first|rest|remainder|total|few|couple|several|of|or|short|little|one|two|three|four|five|six|seven|eight|nine|ten|\d+|hasta|solo|el|la|los|las|una?|unos|unas|proxim[oa]s?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez) )*(?:hours?|days?|nights?|weeks?|weekends?|months?|years?|doses?|time|while|bit|now|today|tonight|horas?|dias?|noches?|semanas?|mes|meses|tiempo|ahora|hoy)\b`,
+    String.raw`\b(?:for|por|para) (?:(?:up|to|at|least|about|around|over|just|only|the|an?|another|more|next|first|rest|remainder|total|few|couple|several|of|or|short|little|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|sixty|ninety|full|whole|entire|\d+|hasta|solo|el|la|los|las|una?|unos|unas|proxim[oa]s?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez) )*(?:hours?|days?|nights?|weeks?|weekends?|months?|years?|doses?|time|while|bit|now|today|tonight|horas?|dias?|noches?|semanas?|mes|meses|tiempo|ahora|hoy)\b`,
     // … and for what comes and goes: "for pain", "for your sore throat", "para el dolor".
-    String.raw`\b(?:for|para) (?:\w+ ){0,3}?(?:\w*pains?|\w*aches?|sore|soreness|fevers?|cough|colds?|cramps?|nausea|itch\w*|swelling|stiffness|migraines?|attacks?|flares?|surgery|procedure|trip|dolor(?:es)?|fiebre|tos|nauseas?|colicos?|cirugia)\b`,
+    String.raw`\b(?:for|para) (?:\w+ ){0,3}?(?:\w*pains?|\w*aches?|sore|soreness|fevers?|cough|colds?|cramps?|nausea|vomiting|dizziness|diarrhea|constipation|heartburn|indigestion|congestion|spasms?|rash|hives|itch\w*|swelling|stiffness|migraines?|attacks?|flares?|surgery|procedure|trip|dolor(?:es)?|fiebre|tos|nauseas?|colicos?|cirugia)\b`,
     String.raw`\b(?:instead of|in place of|rather than|en (?:lugar|vez) de)\b.*\b(?:at|before|on|from|starting|al|antes|desde)\b(?! (?:today|hoy)\b)`,
   ].join("|"),
 );
@@ -1708,7 +1708,9 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
             },
             source:
               isBareAll && !isBareOwn
-                ? asSaid.slice(start, mentions[last]!.to) + behindAll.split(/[,;.]/)[0]!
+                ? (asSaid.slice(start, mentions[last]!.to) + behindAll.split(/[,;.]/)[0]!)
+                    .replace(/^[\s,;]+(?:(?:and|y)\s+)?/iu, "")
+                    .trim()
                 : alone
                   ? asSaid
                       .slice(start, until)
