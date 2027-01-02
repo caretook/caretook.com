@@ -1,6 +1,7 @@
 import { tokenStore } from "../native/tokenStore";
 import { authClient } from "./auth-client";
 import { NETWORK_ANSWER_MS, sessionOutcome, withTimeout } from "./sessionRules";
+import { copyOwner } from "./keptMark";
 import { owedSignOut, writeOwed } from "./signOutMarks";
 
 // A sign-out the server hasn't heard about yet (B-290).
@@ -35,7 +36,7 @@ export { confirmedSessionId } from "./signOutMarks";
 export const oweSignOut = (sessionId: string | null, userId: string | null) => {
   // Nothing set, nothing to take back: a marker there is an earlier sign-out's, still owed.
   if (sessionId === null && userId === null) return () => undefined;
-  writeOwed({ sessionId, userId, wipe: true });
+  writeOwed({ sessionId, userId, owner: copyOwner(), wipe: true });
   return () => writeOwed(null);
 };
 
@@ -91,8 +92,9 @@ export const signOutOnServer = async (
   userId: string | null = null,
   wiped = true,
 ): Promise<void> => {
-  writeOwed({ sessionId, userId, wipe: !wiped });
-  if ((await tellServer(userId)) !== "unreached" && wiped) writeOwed(null);
+  const owed = { sessionId, userId, owner: owedSignOut()?.owner, wipe: !wiped };
+  writeOwed(owed);
+  if ((await tellServer(userId)) !== "unreached") writeOwed(wiped ? null : { ...owed, told: true });
 };
 
 /** Whose session the cookie holds now: `{ id, userId, email }` (each `null` for none), or `unknown` with no answer (or a phone's token that can't be read). */

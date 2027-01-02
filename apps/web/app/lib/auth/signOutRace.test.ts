@@ -668,6 +668,46 @@ describe("a sign-out whose wipe was cut short or failed", () => {
     expect(cached()).toBe(OTHER.id);
   });
 
+  it("wipes another person's copy that was there as the sign-out began, once its wipe failed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => void vi.restoreAllMocks());
+    leave(OTHER);
+    auth.getSession.mockResolvedValue(signedIn(USER));
+    whileClosing = () => Promise.reject(new Error("disk I/O error"));
+    const tab = await page(null);
+    await tab.signOut(INVITE);
+    expect([file, mark()]).toMatchObject([OTHER.id, { user: USER.id, wipe: true }]);
+    whileClosing = () => Promise.resolve();
+    offline();
+    await start(tab);
+    expect([file, mark()]).toEqual([null, null]);
+  });
+
+  it("naming nobody, never ends the session of someone who signed in after the server had heard", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => void vi.restoreAllMocks());
+    file = USER.id;
+    items.set(OWNER, USER.id);
+    whileClosing = () => Promise.reject(new Error("disk I/O error"));
+    const tab = await page(null);
+    await tab.signOut();
+    expect(auth.signOut).toHaveBeenCalledTimes(1);
+    whileClosing = () => Promise.resolve();
+    auth.getSession.mockResolvedValue(signedIn(OTHER));
+    await start(tab);
+    expect(auth.signOut).toHaveBeenCalledTimes(1);
+    expect(opened).toEqual([OTHER.id]);
+  });
+
+  it("isn't owed again when another tab settled it while this one wiped", async () => {
+    leave(USER);
+    owe(USER);
+    offline();
+    whileClosing = () => Promise.resolve(void items.delete("caretook:sign-out-pending"));
+    await start(await page(null));
+    expect(mark()).toBeNull();
+  });
+
   it("leaves the device to someone who has taken it since", async () => {
     leave(USER);
     leave(OTHER);

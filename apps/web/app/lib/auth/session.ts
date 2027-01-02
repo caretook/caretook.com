@@ -9,7 +9,7 @@ import { authClient } from "./auth-client";
 import { inTurn } from "./deviceTurn";
 import { forgetUserData } from "./forgetUserData";
 import { dropKeptChanges, markChangesKept, readChangesKept } from "./keptChanges";
-import { expireKept, OWNER_KEY, USER_KEY } from "./keptMark";
+import { copyOwner, expireKept, OWNER_KEY, USER_KEY } from "./keptMark";
 import { localCopyFate } from "./localCopyRules";
 import {
   confirmedSessionId,
@@ -247,11 +247,9 @@ const wipe = async (
 export const wipeDevice = async (signedInSince?: Since) => (await wipe(null, signedInSince)).done;
 
 /** The sign-out owed is of someone whose place another has taken: the copy and the cached user are theirs. */
-const takenSince = ({ sessionId, userId }: OwedSignOut) => {
+const takenSince = ({ sessionId, userId, owner }: OwedSignOut) => {
   if (userId === null) return ![null, sessionId].includes(confirmedSessionId());
-  // A file being wiped is still its last owner's (`leaving` in sync/ownCopy.ts).
-  const owner = readItem(OWNER_KEY)?.replace(/^leaving:/, "");
-  return [owner, cachedUser()?.id].some((id) => id && id !== userId);
+  return [copyOwner(), cachedUser()?.id].some((id) => id && id !== userId && id !== owner);
 };
 
 /**
@@ -267,7 +265,10 @@ export const finishOwedWipe = async (): Promise<boolean> => {
     if (takenSince(owed)) {
       if (owed.userId) forgetOnly(owed.userId);
     } else if (!(await wipeDevice(signedInSince(owed.userId)))) return false;
-    writeOwed({ ...owed, wipe: false });
+    // Unless another tab, past its wait for the turn, settled it meanwhile.
+    const left = owedSignOut();
+    if (left?.wipe && left.sessionId === owed.sessionId && left.userId === owed.userId)
+      writeOwed(left.told ? null : { ...left, wipe: false });
     return true;
   });
 };

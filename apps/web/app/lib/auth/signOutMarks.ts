@@ -15,8 +15,17 @@ export const confirmedSessionId = (): string | null => readItem(SESSION_ID_KEY);
 /** Whether a sign-out is still owed: to the server, or the device's wipe. */
 export const signOutPending = (): boolean => readItem(PENDING_KEY) !== null;
 
-/** A sign-out owed: the session and the user (each null when unknown), and whether the device is still to be wiped. */
-export type OwedSignOut = { sessionId: string | null; userId: string | null; wipe: boolean };
+/**
+ * A sign-out owed: the session and the user (each null when unknown); whose copy the device held as it began, which may
+ * be another person's; whether the device is still to be wiped, and whether the server has heard already.
+ */
+export type OwedSignOut = {
+  sessionId: string | null;
+  userId: string | null;
+  owner?: string | null;
+  wipe?: boolean;
+  told?: boolean;
+};
 
 const named = (id: unknown) => (typeof id === "string" && id !== "" ? id : null);
 
@@ -24,24 +33,26 @@ const named = (id: unknown) => (typeof id === "string" && id !== "" ? id : null)
 export const owedSignOut = (): OwedSignOut | null => {
   const raw = readItem(PENDING_KEY);
   if (raw === null) return null;
-  let marker: { session?: unknown; user?: unknown; wipe?: unknown } | null = null;
+  let marker: Record<string, unknown> | null = null;
   try {
     marker = JSON.parse(raw) as typeof marker;
   } catch {
     // It names nobody.
   }
-  return { sessionId: named(marker?.session), userId: named(marker?.user), wipe: marker?.wipe === true };
+  return {
+    sessionId: named(marker?.session),
+    userId: named(marker?.user),
+    owner: named(marker?.owner),
+    wipe: marker?.wipe === true,
+    told: marker?.told === true,
+  };
 };
 
 /** Leave the marker; `null` removes it. */
-export const writeOwed = (owed: OwedSignOut | null) =>
-  writeItem(
-    PENDING_KEY,
-    owed &&
-      JSON.stringify({
-        at: Date.now(),
-        session: owed.sessionId,
-        user: owed.userId,
-        wipe: owed.wipe || undefined,
-      }),
-  );
+export const writeOwed = (owed: OwedSignOut | null) => {
+  if (!owed) return writeItem(PENDING_KEY, null);
+  const { sessionId: session, userId: user, owner, wipe, told } = owed;
+  // The last three matter only to a wipe.
+  const left = wipe && { wipe, owner, ...(told && { told }) };
+  writeItem(PENDING_KEY, JSON.stringify({ at: Date.now(), session, user, ...left }));
+};

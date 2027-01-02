@@ -246,20 +246,26 @@ const writeOwner = (userId: string | null) => {
  * (IndexedDB's blocks past the new end are deleted). The file itself stays:
  * deleting the IndexedDB database is blocked while PowerSync's shared worker
  * still holds it, and a blocked delete stays queued, so the next sign-in's
- * open waited behind it for good.
+ * open waited behind it for good. Resolves whether it did.
  */
 const purgeFreedPages = (powersync: AbstractPowerSyncDatabase) =>
-  powersync.execute("VACUUM").catch((e: unknown) => console.warn("Couldn't vacuum the local database", e));
+  powersync.execute("VACUUM").then(
+    () => true,
+    (e: unknown) => {
+      console.warn("Couldn't vacuum the local database", e);
+      return false;
+    },
+  );
 
 /**
  * The one wipe of the previous person's rows, whenever the file changes hands
  * (sign-out's `clear`, another person's `open`): the tables, the upload's
- * bookkeeping of the queue that went with them, and the freed pages.
+ * bookkeeping of the queue that went with them, and the freed pages (whether those went).
  */
 const wipeTables = async (powersync: AbstractPowerSyncDatabase) => {
   await powersync.disconnectAndClear();
   forgetUploadBookkeeping();
-  await purgeFreedPages(powersync);
+  return purgeFreedPages(powersync);
 };
 
 /** Make the file `userId`'s, wiped first if it's someone else's. In the file's turn. */
@@ -385,6 +391,8 @@ const deleteOpfsFile = () =>
  * kept from them) it's only closed, and nothing stored is touched: false.
  * The last check and the clear are two steps, so an `open` waits for both
  * (`FILE_TURN`); without Web Locks, one between them still loses its rows.
+ * Throws, all else done, when the search index or the freed pages are left: a
+ * sign-out is then wiped again (`finishOwedWipe`).
  */
 export const clear = async (db: SyncDb | null, whose = wiping.whose ?? [readOwner()]): Promise<boolean> => {
   const powersync = db?.powersync ?? (await createDatabase());
@@ -397,18 +405,25 @@ export const clear = async (db: SyncDb | null, whose = wiping.whose ?? [readOwne
   if (owner !== null && !owner.startsWith(leaving(""))) writeOwner(leaving(owner));
   await powersync.init();
   if (taken()) return spare();
-  await dropSearchTables(powersync).catch((e: unknown) => console.warn("Couldn't drop the search index", e));
+  const dropped = await dropSearchTables(powersync).then(
+    () => true,
+    (e: unknown) => {
+      console.warn("Couldn't drop the search index", e);
+      return false;
+    },
+  );
   return inFileTurn(async () => {
     if (taken()) return spare();
     // From here the file goes, and with it every connection.
     releaseCopy(powersync);
-    await wipeTables(powersync);
+    const purged = await wipeTables(powersync);
     await powersync.close();
     // Opened for someone else since: the owner and the file are theirs.
     if (taken()) return false;
     writeOwner(null);
     writeKept(null);
     await deleteOpfsFile();
+    if (!dropped || !purged) throw new Error("Deleted rows are left in the local database's file");
     return true;
   });
 };
