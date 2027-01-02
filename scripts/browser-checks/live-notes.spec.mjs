@@ -43,6 +43,7 @@ import {
   SHOWS_OFFLINE,
   SMOKE,
   expect,
+  progress,
   psql,
   signIn,
   test,
@@ -58,8 +59,6 @@ const check = (name, ok, detail = "") =>
   });
 const elapsed = () => `[${Math.round((Date.now() - started) / 1000)} s]`;
 const section = (title) => console.log(`\n# ${title}  ${elapsed()}`);
-/** A line for a long step done: the runner ends a check that prints nothing for 90 s. */
-const progress = (what) => console.log(`  ${what}  ${elapsed()}`);
 /**
  * The limit of every wait on another device, the server or a page that opens, and no measure of speed: it
  * ends a hang. A Mac at a load of 282 took more than 15 s to draw the timeline's rows.
@@ -338,17 +337,14 @@ test(
       // (settle() returns at once on a check build).
       if (B) {
         await signIn(B, "caretaker@example.com");
-        progress("caretaker@ signed in");
         await visit(B, TIMELINE);
         await settle(B, `${ROWS} > 0`);
         await visit(B, `/app/groups/${GROUP}/entries/new?kind=note`);
         await settle(B, EDITOR);
       }
       await signIn(A, "member@example.com");
-      progress("member@ signed in");
       if (C) {
         await signIn(C, "viewer@example.com");
-        progress("viewer@ signed in");
       }
       for (const page of members) {
         await visit(page, TIMELINE);
