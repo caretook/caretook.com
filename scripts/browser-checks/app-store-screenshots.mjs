@@ -1,10 +1,10 @@
 // The App Store's pictures (ops/app-store.md, _The screenshots_): the real app,
 // built for the iPhone, in an iPhone 17 Pro Max simulator of its own ("Caretook
-// pictures"), 1320 x 2868, light, with the fictional sample group. Run by hand,
+// pictures"), 1320 x 2868, light (dark with SHOTS_THEME=dark, for the website), with the fictional sample group. Run by hand,
 // not in the manifest: it needs Xcode, and takes minutes to build.
 //
 //   NATIVE_APP_ORIGINS=1 risa serve --restart --built    the worktree's server, open to the app
-//   PORT=<WEB_PORT> PG_CONTAINER=<container> [SHOTS_LANG=es] [SHOTS_ONLY=<pattern>] [SHOTS_CLOCK=18:27] \
+//   PORT=<WEB_PORT> PG_CONTAINER=<container> [SHOTS_LANG=es] [SHOTS_THEME=dark] [SHOTS_ONLY=<pattern>] [SHOTS_CLOCK=18:27] \
 //     node scripts/browser-checks/app-store-screenshots.mjs [--no-build]
 //
 // The build's flags read as production's, so a feature that is off there isn't
@@ -50,7 +50,13 @@ const LOCALES = { en: "en-US", es: "es-MX" };
 // The store's page is in English alone; the website's Spanish pages can use the other.
 const language = process.env.SHOTS_LANG ?? "en";
 if (!LOCALES[language]) fail(`SHOTS_LANG: one of ${Object.keys(LOCALES).join(", ")}`);
-const pictures = join(out, language === "en" ? "pictures" : `pictures-${language}`);
+const theme = process.env.SHOTS_THEME ?? "light";
+if (!["light", "dark"].includes(theme)) fail("SHOTS_THEME: light or dark");
+// A folder for each, so no run takes another's pictures away.
+const pictures = join(
+  out,
+  ["pictures", language !== "en" && language, theme !== "light" && theme].filter(Boolean).join("-"),
+);
 const port = process.env.PORT ?? fail("PORT: the worktree's WEB_PORT");
 const screens = pickedScreens();
 const PHONE = { name: "Caretook pictures", type: "iPhone 17 Pro Max", timeZone: familyTimeZone() };
@@ -80,7 +86,7 @@ step("simulator ready");
 let problem;
 try {
   stage(putBack, { language, timeZone: PHONE.timeZone });
-  simctl("ui", udid, "appearance", "light");
+  simctl("ui", udid, "appearance", theme);
   // The family's own time, so the day fits the clock; full signal, a full battery.
   simctl("status_bar", udid, "override", "--time", familyTime(PHONE.timeZone), "--dataNetwork", "wifi", "--wifiMode", "active",
     "--wifiBars", "3", "--cellularMode", "active", "--cellularBars", "4", "--batteryState", "discharging",
