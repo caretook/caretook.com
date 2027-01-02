@@ -1122,6 +1122,7 @@ describe("Scan label", () => {
     await longPanel();
     // Nothing is in view as it comes back: only what was kept says the step.
     clock.eachRead(() => false);
+    await expect.poll(capture.hearsApp).toBe(true);
     capture.leave();
     await expect.poll(scanCue).not.toBe("photo");
     capture.back();
