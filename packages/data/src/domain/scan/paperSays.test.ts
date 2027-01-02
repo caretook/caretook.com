@@ -385,6 +385,7 @@ describe("somebody else's medicine", () => {
       "Start losartan instead of lisinopril until Monday.",
       "Start losartan as needed instead of lisinopril.",
       "Start losartan instead of lisinopril tonight.",
+      "Start losartan instead of lisinopril from Monday.",
     ])
       expect(under(line)[0], line).not.toHaveProperty("said");
   });

@@ -1484,9 +1484,9 @@ const SAID_OF_SEVERAL =
 /** One medicine in another's place, which ends the other: "Start losartan 50 mg daily instead of lisinopril". */
 const INSTEAD =
   /(?<!\p{L})(?:instead of|in place of|rather than|en (?:lugar|vez) de)(?:\s+(?:taking|using|your|the|tomar|sus?|la|el))*\s*$/iu;
-/** A swap for a time, a symptom or a need, which ends nothing by itself: "… instead of naproxen for pain", "until Monday". */
+/** A swap for a time, a symptom or a need, or of a later day, which ends nothing yet: "… instead of naproxen for pain". */
 const SWAPPED_FOR_A_WHILE =
-  /\b(?:for|until|till|this|tonight|today|tomorrow|while|during|temporar\w+|as needed|prn|when needed|por|para|hasta|hoy|esta|manana|durante|mientras|si es necesario)\b|\b(?:instead of|in place of|rather than|en (?:lugar|vez) de)\b.*\b(?:at|before|al|antes)\b/;
+  /\b(?:for|until|till|this|tonight|today|tomorrow|while|during|temporar\w+|as needed|prn|when needed|por|para|hasta|hoy|esta|manana|durante|mientras|si es necesario)\b|\b(?:instead of|in place of|rather than|en (?:lugar|vez) de)\b.*\b(?:at|before|on|from|starting|al|antes|desde)\b/;
 /** A change only to ask about. */
 const ASKED_FIRST = /\b(?:ask|before|if|unless|pregunte|antes|si)\b/;
 /** Words before the first of several that say it is taken, so that what ends the others is none of its. */
