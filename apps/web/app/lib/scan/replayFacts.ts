@@ -25,7 +25,7 @@ type Target = ScanTarget<string, unknown>;
 
 /** A check's values as the recording has them: as it opened, each correction laid in, and whether it was accepted. */
 function checkOf({ events = [] }: ScanRecording) {
-  const from = events.findLastIndex(({ what }) => what === "check");
+  const from = events.map(({ what }) => what).lastIndexOf("check");
   const opened = events[from]?.values as Record<string, string> | undefined;
   if (!opened) return null;
   const left = { ...opened };
@@ -99,15 +99,15 @@ const against = (is: string, reads: string): FactVerdict | null =>
 function draftOf(recording: ScanRecording, targetAt: (at: number) => Target): unknown {
   const runs: RecordedRun[] = [...(recording.before ?? []), recording];
   // A photo that ends a scan is a run of its own, with the live views laid aside before it.
-  const last = runs.findLastIndex(({ frames }) => frames.length > 0);
+  const last = runs.map(({ frames }) => frames.length > 0).lastIndexOf(true);
   const run = runs[last];
   const target = targetAt(Number.MAX_SAFE_INTEGER);
   // Those from before this scan started from nothing are another's. It is let go of again at Done: no start.
   const began = run?.framesFrom ?? Infinity;
   const since =
-    (recording.events ?? []).findLast(
-      ({ at, what, last: goesOn }) => what === "fresh" && !goesOn && at <= began,
-    )?.at ?? 0;
+    (recording.events ?? [])
+      .filter(({ at, what, last: goesOn }) => what === "fresh" && !goesOn && at <= began)
+      .at(-1)?.at ?? 0;
   const photos = (recording.photos ?? []).flatMap(({ at, text }) => {
     if (at < since || !text?.lines.length) return [];
     const seen = forOne({ target } as Parameters<typeof forOne>[0], { text, photo: true });
@@ -115,7 +115,10 @@ function draftOf(recording: ScanRecording, targetAt: (at: number) => Target): un
     return [{ draft, panel: !!(draft as { panel?: unknown }).panel }];
   });
   // As the scan keeps them: one photo of each side, the last of it, and the panel's joined last.
-  const [front, panel] = [photos.findLast((one) => !one.panel), photos.findLast((one) => one.panel)];
+  const [front, panel] = [
+    photos.filter((one) => !one.panel).at(-1),
+    photos.filter((one) => one.panel).at(-1),
+  ];
   const join = (had: unknown, one?: { draft: unknown }) =>
     !one ? had : had === null ? one.draft : (target.join?.(had, one.draft) ?? one.draft);
   return join(join(run ? liveDraft(runs, last, recording, targetAt, !!front) : null, front), panel);
