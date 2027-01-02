@@ -1070,6 +1070,20 @@ describe("Scan label", () => {
     },
   );
 
+  test("a simple box scanned front first drops the fields it never prints once its panel is seen", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    let side = { lines: [{ text: "Aspirin" }, { text: "500 mg tablets" }] };
+    clock.eachRead((read) => void capture.turn(side, read));
+    const fields = () => document.querySelector("[data-scan-fields]")?.textContent ?? "";
+    await expect.poll(fields).toContain("Aspirin");
+    expect(fields()).toContain("Refills left");
+    side = { lines: DRUG.map((text) => ({ text })) };
+    await expect.poll(fields).not.toMatch(/Refills|Rx|Prescriber|Pharmacy|filled/);
+    expect(fields()).toContain("500 mg");
+  });
+
   test("a simple box whose front says no name ends on its own, called by its ingredient", async () => {
     const { show } = await simplePanel(DRUG);
     show("made up words of a sentence that is no name of a box");

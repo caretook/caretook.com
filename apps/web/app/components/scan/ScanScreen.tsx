@@ -317,8 +317,8 @@ function Screen<Kind extends string>({
   const spec = shown?.target.turn;
   /** What a box with a facts panel prints none of, and of several ingredients the one joined strength: "Ingredients" counts them. */
   const unprinted: readonly string[] =
-    spec && scan.panel && !isFood
-      ? [...spec.links, ...spec.signs, ...(isPanel ? spec.vital.slice(1) : [])]
+    spec && scan.boxed
+      ? [...new Set([...spec.links, ...spec.signs, ...(isPanel ? spec.vital.slice(1) : [])])]
       : [];
   const fields = shown?.target.fields.filter(({ key, quiet }) => !quiet && !unprinted.includes(key)) ?? [];
   const unprintedRead = unprinted.filter((key) => reading.values[key] !== undefined).length;
