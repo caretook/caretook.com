@@ -232,8 +232,10 @@ test("records a food as Jot scans it: its panel's photo, its front, its check, a
   );
   await userEvent.keyboard("{Enter}");
   await expect.poll(asked).toBe("had");
-  await userEvent.click(document.querySelector('[data-scan-ask="had"] [data-scan-answer="1"]')!);
-  await userEvent.click(document.querySelector("[data-scan-save]")!);
+  await userEvent.click(
+    await found(() => document.querySelector('[data-scan-ask="had"] [data-scan-answer="1"]')),
+  );
+  await userEvent.click(await found(() => document.querySelector("[data-scan-save]")));
   await expect.element(page.getByText("As the app · 1 photo")).toBeVisible();
   // Typed in the check, so it is marked already; how much they had is no fact of the package.
   await expect.element(button(/^Name: .*(WRONG|MISSING)/)).toHaveAttribute("aria-pressed", "true");

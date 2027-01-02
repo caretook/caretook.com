@@ -136,7 +136,7 @@ export function recordSession({ mode, header }: { mode: RecordingMode; header: R
       if (kind === "nutritionLabel")
         reading = {
           values: printed(values),
-          unsure: asked.filter((key) => !OF_THE_MEAL.includes(key)) as Reading["unsure"],
+          unsure: asked.filter((key) => !OF_THE_MEAL.includes(key)),
         };
       note("check", { kind, values, asked });
     },

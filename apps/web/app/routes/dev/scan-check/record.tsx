@@ -197,7 +197,7 @@ function Keep({
 }) {
   const fields = useFields(session);
   const [{ reading, coded }] = useState(() => ({
-    reading: session.reading().values as Partial<Record<string, string>>,
+    reading: session.reading().values,
     coded: session.coded(),
   }));
   const photos = session.photos().length;
