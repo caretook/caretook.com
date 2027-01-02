@@ -235,7 +235,7 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   // An earlier sign-out is finished first: while its server half is owed, the next
   // session check would end the new session too, and while the device's wipe is,
   // the last account's data is still here. Each try does both again.
-  const refused = await signInRefusal();
+  const refused = await signInRefusal(isNativeApp());
   if (refused) {
     if (isTwoFactorIntent(intent)) return { intent, error: refused };
     if (import.meta.env.DEMO_BUILD && intent === DEMO_START) return { refusal: { said: refused } };

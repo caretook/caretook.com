@@ -51,7 +51,7 @@ export async function clientAction({ request }: ClientActionFunctionArgs): Promi
   const params = new URL(request.url).searchParams;
   const next = safeRedirect(params.get("next"));
   // An owed sign-out would end the new session at the next check, or has left the last account's data here.
-  const refused = await signInRefusal();
+  const refused = await signInRefusal(true);
   if (refused) return { error: refused };
   // Only a confirmed "nobody" goes on: no answer leaves the link unused.
   const session = await cookieSession();

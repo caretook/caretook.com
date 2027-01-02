@@ -1,4 +1,3 @@
-import { isNativeApp } from "../native/platform";
 import { tokenStore } from "../native/tokenStore";
 import { authClient } from "./auth-client";
 import { NETWORK_ANSWER_MS, sessionOutcome, withTimeout } from "./sessionRules";
@@ -200,9 +199,11 @@ export const finishForSignIn = async (): Promise<PendingSignOut | "unwiped"> => 
   return owedSignOut() ? "unwiped" : "signedOut";
 };
 
-/** What a sign-in says while an earlier sign-out is owed, or null to go on. */
-export const signInRefusal = async (): Promise<"offline" | "unwipedApp" | "unwipedBrowser" | null> => {
+/** What a sign-in says while an earlier sign-out is owed, or null to go on. `inApp`: whether it's the phone app asking. */
+export const signInRefusal = async (
+  inApp: boolean,
+): Promise<"offline" | "unwipedApp" | "unwipedBrowser" | null> => {
   const finished = await finishForSignIn();
-  if (finished === "unwiped") return isNativeApp() ? "unwipedApp" : "unwipedBrowser";
+  if (finished === "unwiped") return inApp ? "unwipedApp" : "unwipedBrowser";
   return finished === "pending" ? "offline" : null;
 };

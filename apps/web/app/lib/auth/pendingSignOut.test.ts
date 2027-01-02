@@ -77,23 +77,32 @@ describe("a sign-out owed by a phone whose wipe keeps failing", () => {
   // The phone's keychain outlives the app: installed again, it would open as the person who signed out.
   it("ends the session and drops its token before it says to install the app again, and asks once", async () => {
     auth.signOut.mockResolvedValue({ error: null });
-    expect(await signInRefusal()).toBe("unwipedApp");
+    expect(await signInRefusal(true)).toBe("unwipedApp");
     expect(keychain.remove).toHaveBeenCalledOnce();
     expect(owed()).toMatchObject({ wipe: true, told: true });
-    expect(await signInRefusal()).toBe("unwipedApp");
+    expect(await signInRefusal(true)).toBe("unwipedApp");
     expect(auth.signOut).toHaveBeenCalledOnce();
+  });
+
+  it("says what helps in a browser there, whose session is a cookie", async () => {
+    vi.stubEnv("BUILD_TARGET", "web");
+    vi.stubGlobal("Capacitor", undefined);
+    auth.signOut.mockResolvedValue({ error: null });
+    expect(await signInRefusal(false)).toBe("unwipedBrowser");
+    expect(auth.signOut).toHaveBeenCalledOnce();
+    expect(keychain.remove).not.toHaveBeenCalled();
   });
 
   it("says offline while the server can't be reached, its token still there", async () => {
     auth.signOut.mockRejectedValue(new TypeError("offline"));
-    expect(await signInRefusal()).toBe("offline");
+    expect(await signInRefusal(true)).toBe("offline");
     expect(keychain.remove).not.toHaveBeenCalled();
     expect(owed()).not.toHaveProperty("told");
   });
 
   it("gives up a token the keychain refuses, the wipe still owed", async () => {
     keychain.get.mockRejectedValue(REFUSED);
-    expect(await signInRefusal()).toBe("unwipedApp");
+    expect(await signInRefusal(true)).toBe("unwipedApp");
     expect(keychain.remove).toHaveBeenCalledOnce();
     expect(owed()).toMatchObject({ wipe: true, told: true });
   });
