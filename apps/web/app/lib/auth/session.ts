@@ -293,13 +293,18 @@ export const wipeKept = (expired: () => boolean): Promise<boolean> => {
     if (!expired() || since() !== null) return false;
     // A wipe that failed before left the file `leaving` its owner.
     const whose = copyOwner();
+    const keptAt = readKept();
     const { taken, done } = await wipe(null, since, whose ? { push: { keepFor: whose } } : {});
     if (taken) return false;
     // Its owner may have signed in and opened it in another tab meanwhile: the mark is gone then, and the file has
     // an owner. Gone with neither, the rows went and a part is left.
     const owned = readItem(OWNER_KEY);
-    const reopened = readKept() === null && owned !== null && owned === copyOwner();
-    if (!done && !reopened && since() === null) writeKept(Date.now() - KEPT_COPY_LIMIT_MS + WIPE_AGAIN_MS);
+    const keptNow = readKept();
+    const reopened = keptNow === null && owned !== null && owned === copyOwner();
+    // Kept anew since, that session ended too: its own mark stands, and the changes waiting have all their time.
+    const keptAnew = keptNow !== null && !Object.is(keptNow, keptAt);
+    if (!done && !reopened && !keptAnew && since() === null)
+      writeKept(Date.now() - KEPT_COPY_LIMIT_MS + WIPE_AGAIN_MS);
     return done;
   });
 };
