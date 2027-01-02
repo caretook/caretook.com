@@ -15,7 +15,7 @@ import { accountUrls, parseSignInMethod, parseTwoFactorEnd, isInvited } from "~/
 import { authClient } from "~/lib/auth/auth-client";
 import { expireKeptCopy } from "~/lib/auth/keptCopy";
 import { passkeyAutofillSupported } from "~/lib/auth/passkeyDevice";
-import { finishForSignIn, finishPendingSignOut } from "~/lib/auth/pendingSignOut";
+import { finishPendingSignOut, signInRefusal } from "~/lib/auth/pendingSignOut";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
 import { NETWORK_ANSWER_MS, withTimeout } from "~/lib/auth/sessionRules";
 import { answerOf } from "~/lib/auth/signInLimit";
@@ -232,15 +232,16 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   // Step one's Continue: on to the password, asking the server nothing, so
   // every address gets the same next step (B-67).
   if (intent === "continue") return { intent: "password", step: "password", email };
-  // An offline sign-out's server half goes first: while it's owed, the next
-  // session check would end the new session too. It fails only offline, or on a
-  // phone whose keychain can neither read nor remove the old session's token.
-  if ((await finishForSignIn()) === "pending") {
-    if (isTwoFactorIntent(intent)) return { intent, error: "offline" };
-    if (import.meta.env.DEMO_BUILD && intent === DEMO_START) return { refusal: { said: "offline" } };
-    if (intent === "passkey") return { intent, step, email, error: "offline" };
-    if (intent === "code") return { intent: "email", sentTo: email, error: "offline" };
-    return { intent: intent === "send-email" ? "email" : "password", step, email, error: "offline" };
+  // An earlier sign-out is finished first: while its server half is owed, the next
+  // session check would end the new session too, and while the device's wipe is,
+  // the last account's data is still here. Each try does both again.
+  const refused = await signInRefusal();
+  if (refused) {
+    if (isTwoFactorIntent(intent)) return { intent, error: refused };
+    if (import.meta.env.DEMO_BUILD && intent === DEMO_START) return { refusal: { said: refused } };
+    if (intent === "passkey") return { intent, step, email, error: refused };
+    if (intent === "code") return { intent: "email", sentTo: email, error: refused };
+    return { intent: intent === "send-email" ? "email" : "password", step, email, error: refused };
   }
 
   if (isTwoFactorIntent(intent)) return finishTwoFactor(intent, formString(form, "code"), redirectTo);

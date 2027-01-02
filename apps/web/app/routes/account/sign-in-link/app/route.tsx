@@ -7,7 +7,7 @@ import { Button } from "~/components/ui/plain";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { expireKeptCopy } from "~/lib/auth/keptCopy";
-import { cookieSession, finishForSignIn, finishPendingSignOut } from "~/lib/auth/pendingSignOut";
+import { cookieSession, finishPendingSignOut, signInRefusal } from "~/lib/auth/pendingSignOut";
 import { signInWithLink } from "~/lib/auth/signInWithLink";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { safeRedirect } from "~/lib/core/redirect";
@@ -50,8 +50,9 @@ type ActionData = { error: PlainAuthMessage } | null;
 export async function clientAction({ request }: ClientActionFunctionArgs): Promise<ActionData> {
   const params = new URL(request.url).searchParams;
   const next = safeRedirect(params.get("next"));
-  // An owed sign-out would end the new session at the next check.
-  if ((await finishForSignIn()) === "pending") return { error: "offline" };
+  // An owed sign-out would end the new session at the next check, or has left the last account's data here.
+  const refused = await signInRefusal();
+  if (refused) return { error: refused };
   // Only a confirmed "nobody" goes on: no answer leaves the link unused.
   const session = await cookieSession();
   if (session === "unknown") return { error: "offline" };

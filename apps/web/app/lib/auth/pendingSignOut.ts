@@ -1,7 +1,9 @@
+import { isNativeApp } from "../native/platform";
 import { tokenStore } from "../native/tokenStore";
 import { authClient } from "./auth-client";
 import { NETWORK_ANSWER_MS, sessionOutcome, withTimeout } from "./sessionRules";
 import { copyOwner } from "./keptMark";
+import type { OwedSignOut } from "./signOutMarks";
 import { owedSignOut, writeOwed } from "./signOutMarks";
 
 // A sign-out the server hasn't heard about yet (B-290).
@@ -140,30 +142,42 @@ const wipeOwed = async () => {
   }
 };
 
+/** The server's half is settled: nothing is owed any more, but the device's wipe where that's still to do. */
+const settled = () => {
+  const left = owedSignOut();
+  writeOwed(left?.wipe ? { ...left, told: true } : null);
+};
+
 /**
- * Finish a pending sign-out, if there is one: the device's wipe first, then the server's half. With the session it's for on
+ * Finish a pending sign-out, if there is one: the device's wipe first, then the server's half, which
+ * a wipe that fails doesn't hold up: an app deleted to be rid of the copy leaves its token on an iPhone. With the session it's for on
  * record, first asks whose session the cookie holds: the same one is signed
  * out, another is kept, none needs nothing more. A marker naming no session
  * signs out whatever the cookie holds, bar anyone else's when it names the user. The marker is cleared once that's
  * settled, never offline.
  */
 export const finishPendingSignOut = async (): Promise<PendingSignOut> => {
-  if (!(await wipeOwed())) return "pending";
+  const wiped = await wipeOwed();
   // Read after the wipe: another tab may have finished it all meanwhile.
   const owed = owedSignOut();
   if (!owed) return "none";
-  const { sessionId, userId } = owed;
+  const told = owed.told ? "signedOut" : await finishOnServer(owed);
+  return wiped ? told : "pending";
+};
+
+/** The server's half of `finishPendingSignOut`. */
+const finishOnServer = async ({ sessionId, userId }: OwedSignOut): Promise<PendingSignOut> => {
   if (sessionId !== null) {
     const holding = await cookieSession();
     if (holding === "unknown") return "pending";
     if (holding.id !== sessionId) {
-      writeOwed(null);
+      settled();
       return holding.id === null ? "signedOut" : "kept";
     }
   }
   const told = await tellServer(userId);
   if (told === "unreached") return "pending";
-  writeOwed(null);
+  settled();
   return told === "kept" ? "kept" : "signedOut";
 };
 
@@ -173,12 +187,22 @@ export const finishPendingSignOut = async (): Promise<PendingSignOut> => {
  * would be owed for ever, with every sign-in refused: the token is given up
  * instead, and nothing is owed. Its session is left to run out on the server,
  * with no one holding its token. One that can't be removed either stays owed:
- * read again later, it would open the app as the person who signed out. So does a device not wiped yet.
+ * read again later, it would open the app as the person who signed out.
+ * `unwiped`: all that's still owed is the device's wipe, which failed again.
  */
-export const finishForSignIn = async (): Promise<PendingSignOut> => {
+export const finishForSignIn = async (): Promise<PendingSignOut | "unwiped"> => {
   const finished = await finishPendingSignOut();
-  if (finished !== "pending" || owedSignOut()?.wipe) return finished;
-  if ((await tokenStore.readable()) || !(await tokenStore.discard())) return finished;
-  writeOwed(null);
-  return "signedOut";
+  if (finished !== "pending") return finished;
+  if (!owedSignOut()?.told) {
+    if ((await tokenStore.readable()) || !(await tokenStore.discard())) return finished;
+    settled();
+  }
+  return owedSignOut() ? "unwiped" : "signedOut";
+};
+
+/** What a sign-in says while an earlier sign-out is owed, or null to go on. */
+export const signInRefusal = async (): Promise<"offline" | "unwipedApp" | "unwipedBrowser" | null> => {
+  const finished = await finishForSignIn();
+  if (finished === "unwiped") return isNativeApp() ? "unwipedApp" : "unwipedBrowser";
+  return finished === "pending" ? "offline" : null;
 };

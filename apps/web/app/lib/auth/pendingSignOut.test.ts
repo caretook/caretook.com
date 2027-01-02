@@ -9,7 +9,7 @@ const keychain = vi.hoisted(() => ({ get: vi.fn(), remove: vi.fn(), set: vi.fn()
 vi.mock("capacitor-secure-storage-plugin", () => ({ SecureStoragePlugin: keychain }));
 
 import { resetTokenCache, tokenStore } from "../native/tokenStore";
-import { finishForSignIn, finishPendingSignOut, oweSignOut } from "./pendingSignOut";
+import { finishForSignIn, finishPendingSignOut, oweSignOut, signInRefusal } from "./pendingSignOut";
 
 const PENDING = "caretook:sign-out-pending";
 const REFUSED = new Error("Keychain error -26275: Unable to decode the provided data.");
@@ -54,19 +54,48 @@ describe("a sign-out owed on a phone whose keychain refuses the token", () => {
     expect(items.has(PENDING)).toBe(true);
   });
 
-  it("stays owed, token and all, while the device isn't wiped", async () => {
-    vi.doMock("./session", () => ({ finishOwedWipe: () => Promise.resolve(false) }));
-    items.set(PENDING, JSON.stringify({ at: 1, session: "s-old", user: "u1", wipe: true }));
-    expect(await finishForSignIn()).toBe("pending");
-    expect(keychain.remove).not.toHaveBeenCalled();
-    expect(items.has(PENDING)).toBe(true);
-  });
-
   it("stays owed, at every try, while the token can't be removed either", async () => {
     keychain.remove.mockRejectedValue(REFUSED);
     expect(await finishForSignIn()).toBe("pending");
     expect(await finishForSignIn()).toBe("pending");
     expect(items.has(PENDING)).toBe(true);
+  });
+});
+
+describe("a sign-out owed by a phone whose wipe keeps failing", () => {
+  beforeEach(() => {
+    vi.doMock("./session", () => ({ finishOwedWipe: () => Promise.resolve(false) }));
+    items.set(PENDING, JSON.stringify({ at: 1, session: "s-old", user: "u1", wipe: true }));
+    keychain.get.mockResolvedValue({ value: "signed.token" });
+    auth.getSession.mockResolvedValue({
+      data: { session: { id: "s-old" }, user: { id: "u1" } },
+      error: null,
+    });
+  });
+  const owed = () => JSON.parse(items.get(PENDING)!) as unknown;
+
+  // The phone's keychain outlives the app: installed again, it would open as the person who signed out.
+  it("ends the session and drops its token before it says to install the app again, and asks once", async () => {
+    auth.signOut.mockResolvedValue({ error: null });
+    expect(await signInRefusal()).toBe("unwipedApp");
+    expect(keychain.remove).toHaveBeenCalledOnce();
+    expect(owed()).toMatchObject({ wipe: true, told: true });
+    expect(await signInRefusal()).toBe("unwipedApp");
+    expect(auth.signOut).toHaveBeenCalledOnce();
+  });
+
+  it("says offline while the server can't be reached, its token still there", async () => {
+    auth.signOut.mockRejectedValue(new TypeError("offline"));
+    expect(await signInRefusal()).toBe("offline");
+    expect(keychain.remove).not.toHaveBeenCalled();
+    expect(owed()).not.toHaveProperty("told");
+  });
+
+  it("gives up a token the keychain refuses, the wipe still owed", async () => {
+    keychain.get.mockRejectedValue(REFUSED);
+    expect(await signInRefusal()).toBe("unwipedApp");
+    expect(keychain.remove).toHaveBeenCalledOnce();
+    expect(owed()).toMatchObject({ wipe: true, told: true });
   });
 });
 
