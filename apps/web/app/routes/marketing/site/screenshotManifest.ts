@@ -45,29 +45,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-light-420-b20140a1.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-light-420-b61a517b.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-light-840-f00babad.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-light-840-3fce23ac.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-dark-420-a6439c4b.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-dark-420-a063d952.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-dark-840-e67f6177.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-dark-840-70c6f2d4.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-light-420-es-dc72f6e4.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-light-420-es-28831f79.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-light-840-es-2dc5f606.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-light-840-es-c53022fb.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-dark-420-es-265625a2.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-dark-420-es-0924ed22.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-dark-840-es-33228814.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-dark-840-es-bcd8919f.webp",
       },
     },
   },

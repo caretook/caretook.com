@@ -5,6 +5,7 @@ import { newSheetCode } from "@caretook/data/domain";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { PRINT_WAIT_MS } from "~/components/print/controls";
+import { isPhoneOrTablet } from "~/lib/core/touchDevice";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { savePrintedSheets } from "~/lib/booklet/printedSheets.sync";
 import { nativePlatform } from "~/lib/native/platform";
@@ -12,10 +13,10 @@ import { getSync } from "~/lib/sync";
 
 // The codes on the sheets made to be scanned. Each press of Print gives every such page a new code, saves what the
 // page shows under it, and only then prints: the codes must be on the page before the phone's dialog opens, which
-// runs no more of the page's code. Once the person is back on the page the codes come off it again: the browser's own
-// menu prints the sheets without any, never a code twice.
+// runs no more of the page's code. After the print they come off it again, so that the browser's own menu prints the
+// sheets without any.
 
-/** How long after a print is called a touch may still be one from before its dialog was up. */
+/** How long after a phone has drawn the sheets a touch may still be one from before its dialog was up. */
 const DIALOG_UP_MS = 1000;
 /** What tells that the person is back on the page: a print's dialog lets none of it through. */
 const BACK_ON_PAGE = ["pointerdown", "pointermove", "keydown"] as const;
@@ -62,13 +63,16 @@ export function useSheetCodes(groupId: string) {
   const [failed, setFailed] = useState(false);
   /** The print being prepared; one called off is no longer it. */
   const current = useRef<object | null>(null);
-  /** The codes on the page, for `check`, which is called outside a render. */
+  /** The codes on the page, for `printing`, which is called outside a render. */
   const onPage = useRef<SheetCodesPages["codes"]>({});
   /** Stops waiting for the person to be back from the last print. */
   const settled = useRef<(() => void) | null>(null);
+  /** Calls off the print being prepared; codes already on the page, printed or not, come off it. */
   const cancel = useCallback(() => {
     current.current = null;
     settled.current?.();
+    onPage.current = {};
+    setCodes({});
   }, []);
   // Left while the codes are made: nothing prints on the next page.
   useEffect(() => cancel, [cancel]);
@@ -114,54 +118,78 @@ export function useSheetCodes(groupId: string) {
       console.error("Print: the sheets have no codes", error);
     }
     const wanted = current.current === print;
-    if (wanted) current.current = null;
-    onPage.current = given;
-    // On the page before this returns.
+    if (wanted) {
+      current.current = null;
+      onPage.current = given;
+    }
+    // On the page before this returns; called off, none are put there.
     flushSync(() => {
-      setCodes(given);
-      setFailed(!saved);
+      if (wanted) {
+        setCodes(given);
+        setFailed(!saved);
+      }
       setPreparing(false);
     });
     return wanted;
   };
 
-  /** Just before the print: a page that changed since its record was saved has lost its code, and the line says so. */
-  const check = useCallback(() => {
+  /**
+   * Prints, and takes the codes off once its dialog has gone. A computer's `print` returns only then, the sheets drawn
+   * (`afterprint`): from there the next touch or key takes them off, or the browser's own print as it begins. A phone's
+   * returns at once, draws the sheets a moment later, and draws them again, with the same events as a print of the
+   * browser's own, whenever the paper is changed in its dialog (iPhone, iOS 26): so there only a touch on the page
+   * takes them off, and none before the sheets were drawn. In the apps nothing but Print prints the page, and each
+   * Print makes new codes.
+   */
+  const printing = useCallback((print: () => void) => {
+    // A page that changed since its record was saved has lost its code, and the line says so.
     for (const page of shown.current.values())
       if (onPage.current[page.kind]?.shown !== JSON.stringify(page)) setFailed(true);
-  }, []);
-
-  /**
-   * Just after the print: takes the codes off once its dialog has gone. Not before, and not by the browser's
-   * `afterprint`: a phone's dialog may still be up then, and draws the page again when its paper is changed. In the
-   * apps nothing but Print prints the page, and each Print makes new codes.
-   */
-  const printed = useCallback(() => {
     settled.current?.();
-    if (nativePlatform() !== "web" || !Object.keys(onPage.current).length) return;
-    const back = () => {
-      stop();
-      onPage.current = {};
-      // Before the browser's own print, which the same key may ask for.
-      flushSync(() => setCodes({}));
-    };
-    const timer = setTimeout(() => {
-      for (const type of BACK_ON_PAGE) window.addEventListener(type, back, { capture: true });
-    }, DIALOG_UP_MS);
+    if (nativePlatform() !== "web" || !Object.keys(onPage.current).length) return print();
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = () => {
       clearTimeout(timer);
-      for (const type of BACK_ON_PAGE) window.removeEventListener(type, back, { capture: true });
+      window.removeEventListener("afterprint", drawn);
+      window.removeEventListener("beforeprint", takeOff);
+      for (const type of BACK_ON_PAGE) window.removeEventListener(type, takeOff, { capture: true });
       settled.current = null;
     };
+    const takeOff = () => {
+      stop();
+      onPage.current = {};
+      // Before the browser's own print draws the page, which the same key may ask for.
+      flushSync(() => setCodes({}));
+    };
+    const hearBack = () => {
+      for (const type of BACK_ON_PAGE) window.addEventListener(type, takeOff, { capture: true });
+    };
+    let returned = false;
+    let drawnBefore = false;
+    const drawn = () => {
+      if (!returned) drawnBefore = true;
+      else {
+        window.removeEventListener("afterprint", drawn);
+        timer = setTimeout(hearBack, DIALOG_UP_MS);
+      }
+    };
     settled.current = stop;
+    window.addEventListener("afterprint", drawn);
+    print();
+    returned = true;
+    if (!drawnBefore) return;
+    if (isPhoneOrTablet(navigator, true)) return drawn();
+    window.removeEventListener("afterprint", drawn);
+    hearBack();
+    window.addEventListener("beforeprint", takeOff);
   }, []);
 
   return {
     pages: useMemo(() => ({ codes, show }), [codes, show]),
     wanted: () => shown.current.size > 0,
     prepare,
-    check,
-    printed,
+    printing,
     cancel,
     preparing,
     failed,

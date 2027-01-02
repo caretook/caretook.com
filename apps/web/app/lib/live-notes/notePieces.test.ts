@@ -107,6 +107,34 @@ describe("a note in pieces", () => {
     expect(joinNotePieces(pieces)).toEqual(note);
   });
 
+  it.each([
+    ["short", "dose"],
+    ["longer", "one tablet at noon with water and a little food, number"],
+  ])("parts a code block of %s lines between them, on its own and in a list's item", (_, words) => {
+    const text = Array.from({ length: 60 }, (_, i) => (i % 9 ? `${words} ${i}` : "")).join("\n");
+    const code: NoteBlock = { kind: "codeBlock", content: [{ kind: "text", text, marks: [] }] };
+    const note: NoteBlock[] = [
+      code,
+      { kind: "bulletList", children: [{ kind: "listItem", children: [code] }] },
+    ];
+    const pieces = notePieces(note);
+    for (const [i, piece] of pieces.entries())
+      expect(
+        itemHeight(
+          notePieceLoad(piece, pieces[i - 1], () => null),
+          120,
+          1,
+        ),
+      ).toBeLessThan(60);
+    expect(flat(joinNotePieces(pieces))).toBe(flat(note));
+    // Each part ends where a line does.
+    for (const half of [pieces.slice(0, 1), pieces.slice(0, 3)]) {
+      const [first] = joinNotePieces(half);
+      const shown = first?.kind === "codeBlock" ? first.content : [];
+      expect(shown.map((inline) => (inline.kind === "text" ? inline.text : "")).join("")).toMatch(/\n$/);
+    }
+  });
+
   it("counts a photo by its height, and a heading with what follows", () => {
     const pieces = notePieces(NOTE);
     const load = (i: number) => notePieceLoad(pieces.at(i)!, pieces.at(i - 1), () => 90);
