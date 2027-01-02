@@ -12,28 +12,46 @@ const read = (heading: string, line: string) =>
     LISTS,
   ).rows.map(({ reading }) => reading.values.name);
 
-describe.each(["Medications", "Medication changes", "What to do next"])("under %s", (heading) => {
-  it.each([
-    "Cook with olive oil instead of butter.",
-    "Start using olive oil instead of butter.",
-    "Avoid coconut oil and butter.",
-    "Use 2 tablespoons of olive oil a day when cooking.",
-    "Replace lard with olive oil.",
-  ])("a sentence about food is no medicine: %s", (line) => {
-    expect(read(heading, line)).toEqual([]);
-  });
+describe.each(["Medications", "Medication changes", "What to do next", "Instructions"])(
+  "under %s",
+  (heading) => {
+    it.each([
+      "Cook with olive oil instead of butter.",
+      "Start using olive oil instead of butter.",
+      "Avoid coconut oil and butter.",
+      "Use 2 tablespoons of olive oil a day when cooking.",
+      "Replace lard with olive oil.",
+      "Limit coconut oil.",
+      "Coconut oil raises cholesterol.",
+    ])("a sentence about food is no medicine: %s", (line) => {
+      expect(read(heading, line)).toEqual([]);
+    });
 
-  it.each([
-    ["Take olive oil 1 tablespoon by mouth daily", "Olive oil"],
-    ["Coconut oil 1000 mg capsule, 1 daily after you eat", "Coconut oil"],
-    ["Put 2 drops of olive oil in the ear twice a day.", "Olive oil"],
-    ["Stop olive oil capsules", "Olive oil"],
-    ["Take krill oil 500 mg daily", "Krill oil"],
-    ["Take lisinopril 10 mg daily and cook with olive oil.", "Lisinopril"],
-  ])("a dose of it is one: %s", (line, name) => {
-    expect(read(heading, line)).toEqual([name]);
-  });
-});
+    it.each([
+      ["Take olive oil 1 tablespoon by mouth daily", "Olive oil"],
+      ["Coconut oil 1000 mg capsule, 1 daily after you eat", "Coconut oil"],
+      ["Put 2 drops of olive oil in the ear twice a day.", "Olive oil"],
+      ["Stop olive oil capsules", "Olive oil"],
+      ["Olive oil as needed for ear wax", "Olive oil"],
+      ["Coconut oil, apply to dry skin", "Coconut oil"],
+      ["Stop using coconut oil on the rash", "Coconut oil"],
+      ["Stop taking olive oil", "Olive oil"],
+      ["Start olive oil", "Olive oil"],
+      ["Olive oil 1 tablespoon daily before eating", "Olive oil"],
+      ["Take krill oil 500 mg daily", "Krill oil"],
+      ["Take lisinopril 10 mg daily and cook with olive oil.", "Lisinopril"],
+    ])("a dose of it is one: %s", (line, name) => {
+      expect(read(heading, line)).toEqual([name]);
+    });
+  },
+);
+
+it.each(["Do not take olive oil", "Olive oil for ear wax", "Olive oil as needed"])(
+  "a list's line keeps its medicine: %s",
+  (line) => {
+    expect(read("Medications", line)).toHaveLength(1);
+  },
+);
 
 it("is one where a list of medicines has its name alone", () => {
   expect(read("Medications", "Olive oil")).toEqual(["Olive oil"]);
