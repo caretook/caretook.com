@@ -8127,7 +8127,10 @@ const AFTER_OTHER =
   /^(?:with|at|for|after|before|in|this|last|today|tonight|yesterday|earlier|too|also|now)$/;
 
 /** Words of what is left or on its way, not of what was given: "tylenol now out of stock". */
-const OF_STOCK = /\b(?:out of|stock|(?:re)?order\w*|refill\w*|ran|running|pharmacy)\b/i;
+const OF_STOCK =
+  /\b(?:out of|stock|(?:re)?order\w*|refill\w*|(?:ran|runs?|running)\s+(?:\w+\s+)?(?:out|low)|from the pharmacy|pharmacy (?:has|had|is|was|called|says|said))\b/i;
+/** What was done before or after it says when it was given, whatever its words: "tylenol before running errands". */
+const BEFORE_OR_AFTER = /\b(?:before|after)\b.*/is;
 
 /**
  * Whether a piece only names a medicine the lists know and the group doesn't have, from the word `from`, with whose
@@ -8137,7 +8140,7 @@ const namesOtherMedicine = (text: string, context: QuickEntryContext, from = 0) 
   const { isMedicine } = context;
   const tokens = tokenize(text);
   if (!isMedicine || kindCue(text) || text.endsWith("?") || tokens.some((t) => isNegating(t.w))) return false;
-  if (OF_STOCK.test(text)) return false;
+  if (OF_STOCK.test(text.replace(BEFORE_OR_AFTER, ""))) return false;
   if (
     tokens.slice(from).some((t) => Object.hasOwn(DOSE_VERBS, t.w)) ||
     mentionsMedication({ chunk: text }, context)

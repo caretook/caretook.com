@@ -66,6 +66,8 @@ describe("a Nutrition Facts panel", () => {
     expect(amounts([...PLAIN, beside])).toEqual(PLAIN_SAYS);
     // Nor where its heading wasn't read, or the list stands on its left.
     expect(amounts([...PLAIN.slice(1), beside])).toEqual(PLAIN_SAYS);
+    // Nor on a tilted photo, where it begins just inside the heading's width.
+    expect(amounts([...PLAIN, { ...beside, box: { ...beside.box, x: 0.39 } }])).toEqual(PLAIN_SAYS);
     const left = { ...beside, box: { ...beside.box, x: 0 } };
     const moved = PLAIN.map((line) => ({ ...line, box: { ...line.box!, x: line.box!.x + 0.3 } }));
     expect(amounts([...moved, left])).toEqual(PLAIN_SAYS);
@@ -87,14 +89,21 @@ describe("a Nutrition Facts panel", () => {
     expect(said.unread).toBeUndefined();
   });
 
+  it("has two columns where one is headed by a serving and the other by the container", () => {
+    const at = (text: string, x: number) => ({ text, box: { x, y: 0.17, width: 0.15, height: 0.02 } });
+    const heads = [at("Per 1 serving", 0.3), at("Per container", 0.55)];
+    expect(nutritionIn([...PLAIN, ...heads]).unread).toBe("columns");
+  });
+
   it("names what a small panel says it leaves out, over two lines", () => {
     const at = (text: string, y: number) => ({ text, box: { x: 0.1, y, width: 0.4, height: 0.02 } });
     const small = [
       ...PLAIN.slice(0, 10),
       at("Not a significant source of trans fat, dietary", 0.7),
-      at("fiber, vitamin D and potassium. *The % Daily", 0.72),
+      at("fiber, vitamin D and", 0.72),
+      { text: "iron.", box: { x: 0.1, y: 0.74, width: 0.03, height: 0.02 } },
     ];
-    expect(nutritionIn(small).insignificant).toEqual(["transFat", "dietaryFiber", "vitaminD", "potassium"]);
+    expect(nutritionIn(small).insignificant).toEqual(["transFat", "dietaryFiber", "vitaminD", "iron"]);
     expect(nutritionIn(PLAIN).insignificant).toBeUndefined();
   });
 
@@ -115,5 +124,21 @@ describe("a Nutrition Facts panel", () => {
       1000,
       null,
     ]);
+  });
+
+  it.each([
+    ["1/2 fl oz", 15],
+    ["1/2 L", 500],
+    ["1 1/2 L", 1500],
+    ["1½ fl oz", 44],
+    ["8 fl oz / 240 mL", 240],
+    [".5 L", 500],
+    ["1,000 mL", 1000],
+    ["1/0 L", null],
+    ["1.5/2 L", null],
+    ["1⁄2 L", 500],
+    ["approx.240 mL", 240],
+  ])("reads the whole of a volume's number: %s", (serving, volume) => {
+    expect(servingVolume(serving)).toBe(volume);
   });
 });

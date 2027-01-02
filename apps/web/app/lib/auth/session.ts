@@ -9,8 +9,8 @@ import { authClient } from "./auth-client";
 import { inTurn } from "./deviceTurn";
 import { forgetUserData } from "./forgetUserData";
 import { dropKeptChanges, markChangesKept, readChangesKept } from "./keptChanges";
-import { copyOwner, expireKept, OWNER_KEY, USER_KEY } from "./keptMark";
-import { localCopyFate } from "./localCopyRules";
+import { copyOwner, expireKept, OWNER_KEY, readKept, USER_KEY, writeKept } from "./keptMark";
+import { KEPT_COPY_LIMIT_MS, localCopyFate } from "./localCopyRules";
 import {
   confirmedSessionId,
   owedSignOut,
@@ -274,19 +274,33 @@ export const finishOwedWipe = async (): Promise<boolean> => {
   });
 };
 
+/** How long a kept copy whose wipe failed waits for its next try. */
+const WIPE_AGAIN_MS = 24 * 60 * 60 * 1000;
+
 /**
  * A kept copy's limit: the same wipe, in the device's turn, if it's still
  * `expired` by then and nobody but its owner has signed in. Resolves whether
- * it wiped: not a copy someone else opened meanwhile. The owner's paused
- * reminders wait on for their sign-in.
+ * it wiped all of it: not a copy someone else opened meanwhile, nor one with a
+ * part left, which stays marked, to be tried again a day later: a wipe that
+ * fails for good doesn't slow each start. The owner's paused reminders wait on
+ * for their sign-in.
  */
 export const wipeKept = (expired: () => boolean): Promise<boolean> => {
   // An owner unknown isn't whoever signs in.
   const owner = readItem(OWNER_KEY);
   const since = signedInSince(owner ?? "unknown");
   return inTurn(async () => {
-    const wipes = expired() && since() === null;
-    return wipes && !(await wipe(null, since, owner ? { push: { keepFor: owner } } : {})).taken;
+    if (!expired() || since() !== null) return false;
+    // A wipe that failed before left the file `leaving` its owner.
+    const whose = copyOwner();
+    const { taken, done } = await wipe(null, since, whose ? { push: { keepFor: whose } } : {});
+    if (taken) return false;
+    // Its owner may have signed in and opened it in another tab meanwhile: the mark is gone then, and the file has
+    // an owner. Gone with neither, the rows went and a part is left.
+    const owned = readItem(OWNER_KEY);
+    const reopened = readKept() === null && owned !== null && owned === copyOwner();
+    if (!done && !reopened && since() === null) writeKept(Date.now() - KEPT_COPY_LIMIT_MS + WIPE_AGAIN_MS);
+    return done;
   });
 };
 

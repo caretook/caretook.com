@@ -107,13 +107,23 @@ const DOUBLED = 2;
 const AT_EDGE = /^\W*(?:serving\s+size|amount\s+per|calories|total\s+fat|sodium)\b/i;
 /**
  * Whether a line is printed beside the panel, not in it: an ingredients list or a footnote next to it is at the height
- * of its rows and ends none of them. The heading is as wide as its panel.
+ * of its rows and ends none of them. The heading is as wide as its panel; on a tilted photo the two overlap a little.
  */
-const isBesidePanel = ({ box }: Placed, edge: Placed | undefined) =>
-  !!edge && (box.x >= edge.box.x + edge.box.width || box.x + box.width <= edge.box.x);
+const OVERLAP = 0.1;
+const isBesidePanel = ({ box }: Placed, edge: Placed | undefined) => {
+  if (!edge) return false;
+  const over = OVERLAP * edge.box.width;
+  return (
+    box.x >= edge.box.x + edge.box.width - over ||
+    (box.x + box.width <= edge.box.x + over && box.x + box.width / 2 < edge.box.x)
+  );
+};
 
-/** "8 servings" and "per container" read as two pieces are one row, and no second column's heading. */
-const SERVINGS = /(?:\d|^)\W*servings?\W*$/i;
+/**
+ * "8 servings" and "per container" read as two pieces are one row, and no second column's heading. "Per 1 serving" is a
+ * column's own.
+ */
+const SERVINGS = /^(?!\W*(?:amount\s+)?per\b).*(?:\d|^)\W*servings?\W*$/i;
 const servingsOf = (row: Placed, rows: readonly Placed[]): Placed | undefined =>
   rows.find(
     (one) =>
@@ -264,12 +274,21 @@ export function nutritionIn(lines: readonly ScanLine[]): NutritionRead {
 }
 
 const FL_OZ: typeof ML_PER_FL_OZ = 29.5735;
-/** How much of a drink a serving is, in mL, as it prints it ("8 fl oz (240 mL)"); null where it says no volume. */
+/** "1/2", "1 1/2"; or a plain number, never the end of a fraction. */
+const FRACTION = String.raw`(?<![\d/.,])(?:(\d+)[\s-]+)?(\d+)\s*/\s*(\d+)`;
+const PLAIN_NUMBER = String.raw`(?<!\d|\d[.,]|\d\s*/\s*)((?<![^\s(])[.,]\d+|\d+(?:[.,]\d+)?)`;
+/**
+ * How much of a drink a serving is, in mL, as it prints it ("8 fl oz (240 mL)", "1/2 L"); null where it says no
+ * volume.
+ */
 export function servingVolume(serving: string): number | null {
+  const said = serving.replace(/[¼-¾⅐-⅞]/g, (one) => ` ${one.normalize("NFKC")}`).replace(/[⁄∕]/g, "/");
+  const before = (number: string, unit: string) =>
+    new RegExp(String.raw`${number}\s*${unit}(?![\p{L}\p{N}])`, "iu").exec(said);
   const of = (unit: string) => {
-    const number = new RegExp(String.raw`(\d+(?:[.,]\d+)?)\s*${unit}(?![\p{L}\p{N}])`, "iu").exec(
-      serving,
-    )?.[1];
+    const part = before(FRACTION, unit);
+    if (part) return Number(part[3]) ? Number(part[1] ?? 0) + Number(part[2]) / Number(part[3]) : null;
+    const number = before(PLAIN_NUMBER, unit)?.[1];
     return number === undefined ? null : numberOf(number);
   };
   const [ml, liters, ounces] = [of("mls?"), of("l"), of(String.raw`fl\.?\s*oz`)];
