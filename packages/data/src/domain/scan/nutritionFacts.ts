@@ -113,7 +113,10 @@ const OVERLAP = 0.1;
 const isBesidePanel = ({ box }: Placed, edge: Placed | undefined) => {
   if (!edge) return false;
   const over = OVERLAP * edge.box.width;
-  return box.x >= edge.box.x + edge.box.width - over || box.x + box.width <= edge.box.x + over;
+  return (
+    box.x >= edge.box.x + edge.box.width - over ||
+    (box.x + box.width <= edge.box.x + over && box.x + box.width / 2 < edge.box.x)
+  );
 };
 
 /**
@@ -273,13 +276,13 @@ export function nutritionIn(lines: readonly ScanLine[]): NutritionRead {
 const FL_OZ: typeof ML_PER_FL_OZ = 29.5735;
 /** "1/2", "1 1/2"; or a plain number, never the end of a fraction. */
 const FRACTION = String.raw`(?<![\d/.,])(?:(\d+)[\s-]+)?(\d+)\s*/\s*(\d+)`;
-const PLAIN_NUMBER = String.raw`(?<![\d.,]|\d\s*/\s*)(\d*[.,]?\d+)`;
+const PLAIN_NUMBER = String.raw`(?<!\d|\d[.,]|\d\s*/\s*)((?<![^\s(])[.,]\d+|\d+(?:[.,]\d+)?)`;
 /**
  * How much of a drink a serving is, in mL, as it prints it ("8 fl oz (240 mL)", "1/2 L"); null where it says no
  * volume.
  */
 export function servingVolume(serving: string): number | null {
-  const said = serving.replace(/[¼-¾⅐-⅞]/g, (one) => ` ${one.normalize("NFKC").replace("⁄", "/")}`);
+  const said = serving.replace(/[¼-¾⅐-⅞]/g, (one) => ` ${one.normalize("NFKC")}`).replace(/[⁄∕]/g, "/");
   const before = (number: string, unit: string) =>
     new RegExp(String.raw`${number}\s*${unit}(?![\p{L}\p{N}])`, "iu").exec(said);
   const of = (unit: string) => {

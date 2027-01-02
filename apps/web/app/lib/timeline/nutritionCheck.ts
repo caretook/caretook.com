@@ -58,7 +58,8 @@ export const acceptFood = (key: FoodField, typed: string): string => {
   if (key === "item") return typed === "drink" ? "drink" : "food";
   if (key === "at") return Number.isNaN(Date.parse(typed)) ? "" : typed;
   if (key === "volume") {
-    const volume = servingVolume(typed) ?? numberIn(typed);
+    // A bare number is mL; one with a unit that gives no volume is none.
+    const volume = servingVolume(typed) ?? (/\p{L}/u.test(typed) ? null : numberIn(typed));
     return volume && within(volume, NUTRITION_LIMITS.volume.max) ? `${plain(volume, 0)} mL` : "";
   }
   const value = numberIn(typed);
@@ -147,11 +148,12 @@ const lacksVolume = ({ item, serving, volume }: Values) => {
   return item === "drink" && !volume && !(printed && within(printed, NUTRITION_LIMITS.volume.max));
 };
 
-/** So many servings of a drink are more than an entry holds: how many is asked again, as one serving's is known. */
-const isTooMuchDrunk = (values: Values) =>
-  !!values.had &&
-  !lacksVolume(values) &&
-  asHad({ values, unsure: [] }, Number(values.had)).missing === "volume";
+/** So many servings of a drink are more than an entry holds, or none of it: how many is asked again, as one serving's is known. */
+const wrongDrunk = (values: Values): "over" | "none" | null => {
+  const had = Number(values.had ?? 0);
+  if (!had || lacksVolume(values) || asHad({ values, unsure: [] }, had).details) return null;
+  return had > 1 ? "over" : "none";
+};
 
 /**
  * What an edit newly leaves to be asked: how much, once emptied (it is asked from the start) or too much of a drink, a
@@ -160,7 +162,7 @@ const isTooMuchDrunk = (values: Values) =>
 const leftBy = (values: Values, key: FoodField): FoodField[] => {
   const had = Number(values.had ?? 0);
   return [
-    ...((!had && key === "had") || isTooMuchDrunk(values) ? (["had"] as const) : []),
+    ...((!had && key === "had") || wrongDrunk(values) ? (["had"] as const) : []),
     ...(lacksVolume(values) ? (["volume"] as const) : []),
     ...(had ? asHad({ values, unsure: [] }, had).over : []),
   ];
@@ -266,7 +268,7 @@ export function foodAsk(scanned: Scanned, row: Row, key: FoodField, around: Arou
         answer(0.5),
         ...(offered === 2 ? [] : [answer(2)]),
       ],
-      ...(isTooMuchDrunk(row.values) ? { says: t("food.tooMuch") } : from),
+      ...(wrongDrunk(row.values) === "over" ? { says: t("food.tooMuch") } : from),
       inputMode: "decimal",
     };
   }

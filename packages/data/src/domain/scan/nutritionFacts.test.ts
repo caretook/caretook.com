@@ -100,9 +100,10 @@ describe("a Nutrition Facts panel", () => {
     const small = [
       ...PLAIN.slice(0, 10),
       at("Not a significant source of trans fat, dietary", 0.7),
-      at("fiber, vitamin D and potassium. *The % Daily", 0.72),
+      at("fiber, vitamin D and", 0.72),
+      { text: "iron.", box: { x: 0.1, y: 0.74, width: 0.03, height: 0.02 } },
     ];
-    expect(nutritionIn(small).insignificant).toEqual(["transFat", "dietaryFiber", "vitaminD", "potassium"]);
+    expect(nutritionIn(small).insignificant).toEqual(["transFat", "dietaryFiber", "vitaminD", "iron"]);
     expect(nutritionIn(PLAIN).insignificant).toBeUndefined();
   });
 
@@ -134,6 +135,9 @@ describe("a Nutrition Facts panel", () => {
     [".5 L", 500],
     ["1,000 mL", 1000],
     ["1/0 L", null],
+    ["1.5/2 L", null],
+    ["1⁄2 L", 500],
+    ["approx.240 mL", 240],
   ])("reads the whole of a volume's number: %s", (serving, volume) => {
     expect(servingVolume(serving)).toBe(volume);
   });
