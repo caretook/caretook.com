@@ -126,6 +126,32 @@ describe("a food's package before the moving camera", () => {
     expect(target.join!(draft, photo(PLAIN)).nutrients.protein).toEqual({ amount: 3.5, row: "Protein 3.5g" });
   });
 
+  it("offers what one look itself doubted, and what an unread amount may be", () => {
+    const twice = [
+      { text: "Nutrition Facts" },
+      { text: "Calories 5, Sodium 190mg, Total Fat 89, Protein 1g, Sodium 380mg, Iron 0mg" },
+    ];
+    const read = { text: "Calories 5, Sodium 190mg, Total Fat 7mg, Protein 1g, Sodium 380mg, Iron 0mg" };
+    const { nutrients } = turned([twice, 2], [[twice[0]!, read], 1]).draft;
+    expect(nutrients.sodium).toMatchObject({ amount: 190, doubt: true, rivals: [380] });
+    expect(nutrients.totalFat).toMatchObject({ amount: 7, doubt: true, rivals: [8, 89] });
+  });
+
+  it("asks about a nutrient read before that the photo has no row for, but for one it says there is none of", () => {
+    const { draft } = turned([PLAIN, 2]);
+    const joined = target.join!(draft, photo(without("Potassium")));
+    expect(joined.nutrients.potassium).toMatchObject({
+      amount: null,
+      doubt: true,
+      rivals: [draft.nutrients.potassium!.amount],
+    });
+    const none = {
+      text: "Not a significant source of potassium.",
+      box: { x: 0.1, y: 0.7, width: 0.5, height: 0.02 },
+    };
+    expect(target.join!(draft, photo([...without("Potassium"), none])).nutrients.potassium).toBeUndefined();
+  });
+
   it("keeps a panel read whole, whatever a later look at it misreads", () => {
     const { turn, draft } = turned([PLAIN, 2], [misread("230", "280"), 3]);
     expect(turn.food?.enough).toBe(true);

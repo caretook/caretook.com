@@ -33,6 +33,8 @@ export type FoodSeen = {
   amounts: Readonly<Partial<Record<Amount, Tally<NutritionValue>>>>;
   /** Rows that were there and said no amount. */
   untold: Readonly<Partial<Record<Amount, NutritionValue>>>;
+  /** What a look's doubtful or unread amount may be, whichever look: only ever to pick. */
+  guesses: Readonly<Partial<Record<Amount, readonly number[]>>>;
   insignificant: Readonly<Partial<Record<Nutrient, number>>>;
   /** The front's lines, by their words. */
   lines: Readonly<Record<string, FrontLine & { looks: number }>>;
@@ -49,6 +51,7 @@ export const NO_FOOD: FoodSeen = {
   servings: {},
   amounts: {},
   untold: {},
+  guesses: {},
   insignificant: {},
   lines: {},
   nets: {},
@@ -121,8 +124,10 @@ export function foodAfter(was: FoodSeen, { panel, front }: FoodLook, at: number)
   const { serving, servingsPerContainer, calories, nutrients, insignificant = [] } = panel;
   const amounts = { ...was.amounts };
   const untold = { ...was.untold };
+  const guesses = { ...was.guesses };
   for (const [key, said] of Object.entries({ calories, ...nutrients }) as [Amount, NutritionValue?][]) {
     if (!said) continue;
+    if (said.rivals) guesses[key] = [...new Set([...(guesses[key] ?? []), ...said.rivals])];
     if (said.amount === null) untold[key] ??= said;
     else
       amounts[key] = more(amounts[key], String(said.amount), { ...said, amount: said.amount }, !said.doubt);
@@ -135,6 +140,7 @@ export function foodAfter(was: FoodSeen, { panel, front }: FoodLook, at: number)
     columns: was.columns || panel.unread === "columns",
     amounts,
     untold,
+    guesses,
     insignificant: less,
     frontFrom: null,
     frontMs,
@@ -205,10 +211,15 @@ export function foodSaid(seen: FoodSeen): FoodSaid {
   const servings = leading(seen.servings);
   const told = (key: Amount): NutritionValue | undefined => {
     const said = leading(seen.amounts[key]);
-    if (!said) return seen.untold[key];
+    const guesses = seen.guesses[key] ?? [];
+    if (!said) {
+      const unread = seen.untold[key];
+      return unread && { ...unread, ...(guesses.length > 0 && { rivals: guesses }) };
+    }
     const { doubt: _, rivals: __, ...value } = said.value;
     if (said.sure) return value;
-    const rivals = rivalsOf(seen.amounts[key]).flatMap(({ amount }) => amount ?? []);
+    const others = rivalsOf(seen.amounts[key]).flatMap(({ amount }) => amount ?? []);
+    const rivals = [...new Set([...others, ...guesses])].filter((one) => one !== value.amount);
     return { ...value, doubt: true, ...(rivals.length > 0 && { rivals }) };
   };
   const calories = told("calories");
