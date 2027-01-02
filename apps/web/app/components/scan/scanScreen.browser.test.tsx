@@ -1921,12 +1921,13 @@ describe("a food's package beside a medicine's reader", () => {
   const rows = (lines: readonly { text: string }[]): NonNullable<Shown> => ({
     lines: lines.map(({ text }) => ({ text })),
   });
-  const start = async (shown: NonNullable<Shown>) => {
+  const start = async (shown: NonNullable<Shown>, retakes?: "nutrition") => {
     onPhone("ios");
     const onDone = vi.fn<(found: ScanFound<"medicine" | "food">) => void>();
     await render(
       <ScanScreen
-        readers={READERS}
+        readers={retakes ? READERS.slice(1) : READERS}
+        retakes={retakes}
         words={{ title: "Scan it", sheet: "Text", how: "Hold it.", nothing: "Nothing.", loading: "Wait." }}
         onDone={onDone}
         onCancel={vi.fn()}
@@ -1955,6 +1956,7 @@ describe("a food's package beside a medicine's reader", () => {
     await expect.poll(cue).toBe("photo");
     expect(shownFields()).not.toMatch(/260|Calcium/);
     expect(shownFields()).toContain("Nutrition Facts");
+    expect(document.body.textContent).not.toContain("Looking for words");
     expect(document.querySelector("[data-scan-band]")?.textContent).toContain("Nutrition Facts");
     // The heading lost in the photo's glare: it is still the panel that was asked for.
     await shoot(PLAIN.slice(1));
@@ -1999,6 +2001,24 @@ describe("a food's package beside a medicine's reader", () => {
     await userEvent.click(button("Done"));
     await expect.poll(() => onDone.mock.calls.length).toBe(1);
     expect(draftOf(onDone).name?.text).toBe("Crunch");
+  });
+
+  test("a slogan on a side, seen before the panel, is no front: it is asked for still", async () => {
+    const { turnTo } = await start({ lines: [{ text: "SO GOOD YOU GRIN", height: 20 }] });
+    await clock.passes(1500);
+    turnTo(rows(PLAIN));
+    await expect.poll(cue).toBe("front");
+    turnTo(front);
+    await expect.poll(cue).toBe("enough");
+    expect(shownFields()).toContain("Crunch");
+  });
+
+  test("a panel's photo taken again with its heading lost is that panel's", async () => {
+    const { onDone, shoot } = await start(rows([]), "nutrition");
+    await expect.poll(cue).toBe("photo");
+    await shoot(PLAIN.slice(1));
+    await expect.poll(() => onDone.mock.calls.length).toBe(1);
+    expect(draftOf(onDone)).toMatchObject({ calories: { amount: 230 } });
   });
 
   test("a front nobody knows a name on ends its step all the same, with no name given", async () => {

@@ -526,7 +526,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// What the page made of a facts panel, for a test build's log: these counts, whole numbers, and nothing else of it.
     @objc func noteFacts(_ call: CAPPluginCall) {
         let keys = ["step", "known", "front", "kind", "looks", "ms", "printed", "named", "told",
-            "head", "end", "inside", "still", "shots"]
+            "head", "end", "inside", "still", "shots", "photo"]
         let counts = keys.reduce(into: [String: Int]()) { $0[$1] = call.getInt($1) }
         CameraLog.note("facts", counts)
         call.resolve()

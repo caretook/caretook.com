@@ -73,6 +73,7 @@ Chips|Papitas
 Chocolate bar|Barra de chocolate
 Chocolate cake|Pastel de chocolate
 ~Chocolate chip cookies|Galletas con chispas de chocolate
+Chocolate pudding|Pudín de chocolate
 ~Cinnamon|Canela
 Cinnamon roll|Rollo de canela
 Clam chowder|Sopa de almejas
@@ -98,6 +99,7 @@ Cupcake|Panquecito
 Custard|Natilla
 Dates|Dátiles
 Deli turkey=sliced turkey|Pavo en rebanadas
+Donut=doughnut|Dona
 Dried fruit|Fruta seca
 Dumplings|Empanaditas al vapor
 Edamame|Edamame
@@ -197,6 +199,7 @@ Peaches and cream|Duraznos con crema
 Peanut butter and jelly=pb&j|Sándwich de crema de cacahuate y mermelada
 Peanut butter crackers|Galletas con crema de cacahuate
 ~Peanuts|Cacahuates=maní
+~Pear|Pera
 Peas|Chícharos=guisantes
 ~Pecans|Nueces pecanas
 ~Peppers|Pimientos
@@ -222,6 +225,7 @@ Pretzels|Pretzels
 Protein bar|Barra de proteína
 Protein powder|Proteína en polvo
 Prunes|Ciruelas pasas
+Pudding|Pudín
 ~Pumpkin|Calabaza
 Pumpkin pie|Pay de calabaza
 Quesadilla|Quesadilla
@@ -271,6 +275,7 @@ Sweet potato fries|Papas fritas de camote
 Swiss cheese|Queso suizo
 Tacos|Tacos
 Tamales|Tamales
+Tapioca pudding=tapioca|Pudín de tapioca
 Tater tots|Bolitas de papa
 Toast|Pan tostado
 Tofu|Tofu

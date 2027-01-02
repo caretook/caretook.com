@@ -571,6 +571,8 @@ export type CountedPart = {
   rows?: Readonly<Record<string, string>>;
   /** The names that say all of this one and more, read in one look with it: rows of their own. */
   beside?: readonly string[];
+  /** The names spelled much as this one, read in one look with it, where no list has one of the two: other rows. */
+  apart?: readonly string[];
   /** No list has it: the name is its printed words. `other`: the looks of the spelling read next most often. */
   unlisted?: true;
   other?: number;
@@ -672,32 +674,48 @@ function isApart(counted: Readonly<Record<string, CountedPart>>, long: string, s
 
 /** Two printed names so far apart, as a share of the shorter one's letters, are one name read twice. */
 const MISREAD = 0.25;
-/** Whether two printed names are one row's, a few letters of it misread. */
+const wordsIn = (name: string): readonly string[] => name.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+/** Two words, or names whose words ran together, a few letters apart; a short word may have one of them misread. */
+const isNear = (a: string, b: string) => {
+  const least = Math.min(a.length, b.length);
+  const slips = Math.max(Number(least > 1), Math.floor(MISREAD * least));
+  return a === b || (slips > 0 && lettersApart(a, b, slips) <= slips);
+};
+/**
+ * Whether two printed names are one row's, a few letters of it misread. Word by word: "Red fruit blend" and "Green
+ * fruit blend" are two, and so are two whose numbers differ ("Omega-3", "Omega-5").
+ */
 export const isMisread = (a: string, b: string) => {
-  const [x, y] = [a, b].map((name) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")) as [string, string];
-  const slips = Math.floor(MISREAD * Math.min(x.length, y.length));
-  return x === y || (slips > 0 && lettersApart(x, y, slips) <= slips);
+  const [x, y] = [wordsIn(a), wordsIn(b)];
+  const [one, other] = [x, y].map((words) => words.join("").replace(/\D/g, ""));
+  if (one && other && one !== other) return false;
+  return x.length === y.length ? x.every((word, i) => isNear(word, y[i]!)) : isNear(x.join(""), y.join(""));
 };
 
 /**
  * The ingredients with each row no list knows counted once: spellings a few letters apart are one, by the one most
- * looks gave, and one so near a listed name is that one misread. Two whose amounts are both sure and differ are two.
+ * looks gave, and one so near a listed name is that one misread. Two whose amounts are both sure and differ are two,
+ * and so are two that one look read: each is a row of its own.
  */
 function spelledOnce(counted: Readonly<Record<string, CountedPart>>): Readonly<Record<string, CountedPart>> {
   const all = Object.entries(counted);
   if (!all.some(([, one]) => one.unlisted)) return counted;
   const kept = new Map(all.filter(([, one]) => !one.unlisted));
   const listed = [...kept].filter(([name]) => name);
-  const isOther = (a: CountedPart, b: CountedPart) => {
-    const [one, other] = [amountOf(a), amountOf(b)];
-    return one !== null && other !== null && one !== other;
+  const isSame = ([known, its]: [string, CountedPart], name: string, one: CountedPart) => {
+    const [much, other] = [amountOf(its), amountOf(one)];
+    return (
+      isMisread(known, name) &&
+      !one.apart?.includes(known) &&
+      !its.apart?.includes(name) &&
+      (much === null || other === null || much === other)
+    );
   };
   for (const [name, one] of all
     .filter(([, { unlisted }]) => unlisted)
     .sort(([, a], [, b]) => b.looks - a.looks)) {
-    if (listed.some(([known, its]) => isMisread(known, name) && !isOther(its, one))) continue;
-    const [lead, was] =
-      [...kept].find(([known, its]) => its.unlisted && isMisread(known, name) && !isOther(its, one)) ?? [];
+    if (listed.some((known) => isSame(known, name, one))) continue;
+    const [lead, was] = [...kept].find((known) => known[1].unlisted && isSame(known, name, one)) ?? [];
     if (!lead || !was) {
       kept.set(name, one);
       continue;

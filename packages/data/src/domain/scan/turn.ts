@@ -6,6 +6,7 @@ import {
   AMOUNT_IN,
   type CountedPart,
   hasNew,
+  isMisread,
   joinedParts,
   type LineRead,
   lineReads,
@@ -397,11 +398,17 @@ const countedParts = (was: TurnState["parts"], seen: readonly TurnPart[]): TurnS
   for (const { name, amount, kind, untold, row, unlisted } of seen) {
     const had: Omit<CountedPart, "kind"> = parts[name] ?? { looks: 0, amounts: {} };
     const beside = seen.flatMap((other) => (longer(other.name, name) ? [other.name] : []));
+    const apart = seen.flatMap((other) =>
+      other.name && name && other.name !== name && (unlisted || other.unlisted) && isMisread(other.name, name)
+        ? [other.name]
+        : [],
+    );
     parts[name] = {
       ...had,
       kind,
       ...(unlisted && { unlisted }),
       ...((had.beside || beside.length > 0) && { beside: [...new Set([...(had.beside ?? []), ...beside])] }),
+      ...((had.apart || apart.length > 0) && { apart: [...new Set([...(had.apart ?? []), ...apart])] }),
       looks: had.looks + 1,
       ...(row && { rows: { ...had.rows, [amount]: row } }),
       ...(untold

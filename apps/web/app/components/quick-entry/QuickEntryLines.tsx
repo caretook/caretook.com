@@ -1176,6 +1176,7 @@ function Lines({
         <RetakeScan
           reader={readers.label}
           panel={checking.scanned.panel ?? "supplement"}
+          first={!checking.pictures?.length}
           onCancel={() => setRetaking(null)}
           onTaken={({ readings, pictures }) => {
             const photo = readings.find(({ kind }) => kind === checking.kind);
@@ -1199,6 +1200,7 @@ function Lines({
         <RetakeScan
           reader={nutritionReader}
           panel="nutrition"
+          first={!checking.found?.pictures?.length}
           onCancel={() => setRetaking(null)}
           onTaken={({ readings, pictures }) => {
             const photo = readings.find(({ kind }) => kind === checking.kind);

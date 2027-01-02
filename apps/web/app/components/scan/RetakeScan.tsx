@@ -7,8 +7,19 @@ import { Button } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { ScanScreen } from "./ScanScreen";
 
-/** "Retake photo", at the right of a check's table: the one way back to the camera from a scanned panel's check. */
-export function RetakePhoto({ disabled, onPress }: { disabled?: boolean; onPress: () => void }) {
+/**
+ * "Retake photo", at the right of a check's table: the one way back to the camera from a scanned panel's check. `first`:
+ * the panel was read live, and no photo of it was taken yet.
+ */
+export function RetakePhoto({
+  first,
+  disabled,
+  onPress,
+}: {
+  first: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
   const t = useText(scan);
   return (
     <Button
@@ -19,7 +30,7 @@ export function RetakePhoto({ disabled, onPress }: { disabled?: boolean; onPress
       data-scan-retake=""
       onClick={onPress}
     >
-      {t("panel.retake")}
+      {t(first ? "photo" : "panel.retake")}
     </Button>
   );
 }
@@ -28,16 +39,19 @@ export function RetakePhoto({ disabled, onPress }: { disabled?: boolean; onPress
 export function RetakeScan<Kind extends string>({
   reader,
   panel,
+  first,
   onTaken,
   onCancel,
 }: {
   reader: OneReader<Kind>;
   panel: PanelKind;
+  /** As `RetakePhoto` has it. */
+  first: boolean;
   onTaken: (found: ScanFound<Kind>) => void;
   onCancel: () => void;
 }) {
   const t = useText(scan);
-  const title = t("panel.retake");
+  const title = t(first ? "photo" : "panel.retake");
   return (
     <ScanScreen
       readers={[reader]}

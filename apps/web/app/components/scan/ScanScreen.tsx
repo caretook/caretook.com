@@ -386,7 +386,9 @@ function Screen<Kind extends string>({
     inShoot.current = mine;
     // It always answers: the still, that this one failed or never came ("again"), or that this phone has none.
     // A device's screen is no print: a second photo for want of words would only keep the person holding still.
+    scan.taking(true);
     const still = await takeStill({ words: scan.kind !== "device", settled: byItself });
+    scan.taking(false);
     if (inShoot.current === mine) inShoot.current = 0;
     if (mine !== turn.current) return;
     setShooting(false);
@@ -471,7 +473,8 @@ function Screen<Kind extends string>({
       <div role="status" className="border-base-300 rounded-box border">
         <ScanRow lead={<FileLead file={inHand} reading />} name={t("jot.reading")} />
       </div>
-    ) : (
+    ) : // Waiting for a panel's photo it looks for nothing: the band says what to do.
+    scan.step === "photo" && note.kind === "looking" ? null : (
       <ScanStatus
         note={note}
         words={words}

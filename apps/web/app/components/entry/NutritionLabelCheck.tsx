@@ -111,7 +111,9 @@ export function NutritionLabelCheck({
             </span>
             <Chevron open={at.open} closed="down" />
           </button>
-          {onRetake && <RetakePhoto disabled={at.disabled} onPress={() => onRetake(row)} />}
+          {onRetake && (
+            <RetakePhoto first={!panel.length} disabled={at.disabled} onPress={() => onRetake(row)} />
+          )}
         </div>
         {at.open && (
           <IngredientTable

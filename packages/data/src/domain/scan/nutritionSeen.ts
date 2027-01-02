@@ -39,6 +39,8 @@ export type FoodSeen = {
   nets: Tally<NetContents>;
   /** Since when a front with words is in view, once the panel isn't. */
   frontFrom: number | null;
+  /** How long fronts were in view before that, in ms. */
+  frontMs: number;
 };
 export const NO_FOOD: FoodSeen = {
   heading: false,
@@ -51,6 +53,7 @@ export const NO_FOOD: FoodSeen = {
   lines: {},
   nets: {},
   frontFrom: null,
+  frontMs: 0,
 };
 
 /** In so many looks a value is sure, where none read another. */
@@ -113,7 +116,8 @@ export function foodAfter(was: FoodSeen, { panel, front }: FoodLook, at: number)
     };
   }
   if (!panel) return was;
-  if (isAllRead(was)) return { ...was, frontFrom: null };
+  const frontMs = was.frontMs + (was.frontFrom === null ? 0 : Math.max(0, at - was.frontFrom));
+  if (isAllRead(was)) return { ...was, frontFrom: null, frontMs };
   const { serving, servingsPerContainer, calories, nutrients, insignificant = [] } = panel;
   const amounts = { ...was.amounts };
   const untold = { ...was.untold };
@@ -133,6 +137,7 @@ export function foodAfter(was: FoodSeen, { panel, front }: FoodLook, at: number)
     untold,
     insignificant: less,
     frontFrom: null,
+    frontMs,
     ...(serving && { serving: more(was.serving, squeezed(serving.text), serving) }),
     ...(servingsPerContainer && {
       servings: more(was.servings, String(servingsPerContainer), servingsPerContainer),
@@ -182,6 +187,7 @@ export type FoodSaid = {
   lines: readonly FrontLine[];
   net?: NetContents;
   frontFrom?: number;
+  frontMs: number;
 };
 
 export function foodSaid(seen: FoodSeen): FoodSaid {
@@ -219,6 +225,7 @@ export function foodSaid(seen: FoodSeen): FoodSaid {
     told: [serving, servings, ...Object.values(seen.amounts).map(leading)].filter((one) => one?.sure).length,
     lines: Object.values(seen.lines).filter(({ looks }) => looks >= SURE_LOOKS),
     ...(net && net.looks >= SURE_LOOKS && net.looks > 2 * (rival?.looks ?? 0) && { net: net.value }),
+    frontMs: seen.frontMs,
     ...(seen.frontFrom !== null && { frontFrom: seen.frontFrom }),
   };
 }

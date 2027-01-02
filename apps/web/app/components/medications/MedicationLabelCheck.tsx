@@ -580,7 +580,9 @@ export function LabelCheck({
             </span>
             <Chevron open={at.open} closed="down" />
           </button>
-          {onRetake && scanned.panel && <RetakePhoto disabled={at.disabled} onPress={() => onRetake(row)} />}
+          {onRetake && scanned.panel && (
+            <RetakePhoto first={!pictures?.length} disabled={at.disabled} onPress={() => onRetake(row)} />
+          )}
         </div>
         {at.open && (
           <IngredientTable

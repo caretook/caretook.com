@@ -421,8 +421,36 @@ describe("how a line's amount was read", () => {
     expect(reads("Madeup root", "Madeuq root")["Madeup root"]?.doubt).toBe(true);
     expect(reads("Madeup r00t", "Madeup r00t")["Madeup r00t"]?.doubt).toBe(true);
     // A listed name a few letters off is that one, misread.
-    const both = turned(...[1, 2, 3].map(() => [part("Selenium", "40 mg"), row("Selenlum"), iron])).lineReads;
-    expect(Object.keys(both ?? {})).toEqual(["Iron", "Selenium"]);
+    const selenium = [part("Selenium", "40 mg"), iron];
+    const looks = [selenium, selenium, [row("Selenlum"), iron], [row("Selenlum"), iron]];
+    expect(Object.keys(turned(...looks).lineReads ?? {})).toEqual(["Iron", "Selenium"]);
+  });
+
+  it("keeps two rows spelled alike, of one amount, that are two", () => {
+    const row = (name: string): TurnPart => ({ ...part(name, "50 mg"), unlisted: true });
+    const names = (...looks: TurnPart[][]) => Object.keys(turned(...looks).lineReads ?? {});
+    const all = (...rows: TurnPart[]) => names(rows, rows, rows);
+    expect(all(row("Madeup red blend"), row("Madeup rod blend"))).toEqual([
+      "Madeup red blend",
+      "Madeup rod blend",
+    ]);
+    expect(all(part("Omega-3", "50 mg"), row("Omega-5"), row("Omega-7"))).toEqual([
+      "Omega-3",
+      "Omega-5",
+      "Omega-7",
+    ]);
+    // One near a listed name, read beside it.
+    expect(all(part("Selenium", "50 mg"), row("Selenlum"))).toEqual(["Selenium", "Selenlum"]);
+    // Nor where a round bottle shows one at a time.
+    const [red, green] = [[row("Red made-up blend")], [row("Green made-up blend")]];
+    expect(names(red, red, green, green)).toEqual(["Green made-up blend", "Red made-up blend"]);
+    // A photo's one look counts as well.
+    const photo = stillReading(SPEC, {
+      reading: { values: {}, unsure: [] },
+      panel: "supplement",
+      parts: [row("Made-up herbal blend"), row("Made-up fruit blend"), iron],
+    });
+    expect(Object.keys(photo?.lineReads ?? {})).toHaveLength(3);
   });
 
   it("takes a look that missed what a liquid's amount is in for the same amount", () => {

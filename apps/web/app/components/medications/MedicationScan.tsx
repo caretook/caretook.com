@@ -171,6 +171,7 @@ export default function MedicationScan({
       <>
         {retaking && (
           <RetakeScan
+            first={!found.pictures?.length}
             reader={readers.label}
             panel={check.scanned.panel ?? "supplement"}
             onCancel={() => setRetaking(null)}

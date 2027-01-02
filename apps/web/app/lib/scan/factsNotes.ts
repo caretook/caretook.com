@@ -22,6 +22,15 @@ export type FactsMade = {
   shots?: number;
 };
 
+/**
+ * Tells the test build's log what a photo of the panel gave, kept or not, beside what the camera had read: whether a
+ * row was lost by the one or by the other.
+ */
+export const notePhoto = (
+  { kind, count, unread, printed = 0 }: { kind: PanelKind; count: number; unread: number; printed?: number },
+  tell: (counts: Record<string, number>) => unknown = noteFacts,
+) => void tell({ photo: 1, kind: KINDS[kind], printed, named: count, told: count - unread });
+
 /** Tells the test build's log what a scan makes of a facts panel as that changes, in counts alone (`noteFacts`). */
 export function factsNotes(tell: (counts: Record<string, number>) => unknown = noteFacts) {
   let last: { said: string; step: number; at: number } | null = null;
