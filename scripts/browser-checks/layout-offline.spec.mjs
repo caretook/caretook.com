@@ -38,12 +38,17 @@ import {
 } from "./fixtures.mjs";
 
 /**
- * The limit of every wait on a page, its rows or the server, and no measure of speed: it ends a hang. A Mac at
- * a load of 297 took more than 20 s to draw the first rows.
+ * The limit of this file's waits (assertions, clicks, page loads), and no measure of speed: it ends a hang. A
+ * Mac at a load of 297 took more than 20 s to draw the first rows. The shared helpers (signIn, assetsSettled)
+ * keep the limits they set themselves, 30 to 45 s.
  */
 const HANG_MS = 60_000;
 const expect = fixturesExpect.configure({ timeout: HANG_MS });
-/** A line for a long wait done: the runner ends a check that prints nothing for 90 s. */
+test.use({ actionTimeout: HANG_MS, navigationTimeout: HANG_MS });
+/**
+ * A line for a wait done: the runner ends a check that prints nothing for 90 s, which two waits in a row can
+ * reach. A passed test.step prints its own.
+ */
 const progress = (what) => console.log(`  ${what}  [${Math.round(performance.now() / 1000)} s]`);
 
 const EMAIL = "member@example.com";
@@ -85,11 +90,14 @@ const rowsShown = (page, timeline) =>
 
 async function setView(page, view) {
   await page.getByRole("button", { name: "View options" }).click();
+  progress("the view menu is tapped");
   await page.getByRole("menuitemradio", { name: view, exact: true }).click();
+  progress(`${view} is tapped`);
   await waitFor(page, (cards) => (document.querySelector("main ol")?.dataset.view === "cards") === cards, {
     arg: view === "Full",
     timeout: HANG_MS,
   });
+  progress(`${view} is shown`);
 }
 
 test("a layout change made offline reaches the server; units too", { tag: "@smoke" }, async ({ device }) => {
@@ -127,6 +135,7 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
 
     // Offline: switch to cards.
     await assetsSettled(page);
+    progress("the page's files have settled");
     d.offline(true);
     await setView(page, "Full");
     await test.step("offline: the change is pending", async () => {
@@ -139,7 +148,9 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
     // Back online: a real reload sends the pending change first.
     d.offline(false);
     await page.goto(timeline);
+    progress("online again: the timeline is loaded");
     await expect(rows(page).first()).toBeVisible();
+    progress("online again: the rows are here");
     await test.step("online again: still cards after a reload", async () => {
       await expect.poll(() => isCards(page)).toBe(true);
     });
@@ -166,19 +177,25 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
       expect(serverTemp()).toBe("f");
     });
     await page.locator('header [data-region="user"] button[aria-label^="Account menu for"]').click();
+    progress("the account menu is tapped");
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
-    await page.locator('nav[data-settings-nav] a[href="/app/settings/display"]').click({ timeout: HANG_MS });
+    progress("Settings is tapped");
+    await page.locator('nav[data-settings-nav] a[href="/app/settings/display"]').click();
+    progress("Display is tapped");
     const tempRadio = (unit) => page.locator(`input[name="temperature"][value="${unit}"]`);
     await expect(tempRadio("c")).toBeVisible();
+    progress("the units are here");
     await test.step("units: °F is chosen", async () => {
       await expect(tempRadio("f")).toBeChecked();
     });
 
     await assetsSettled(page);
+    progress("the page's files have settled");
     d.offline(true);
     await tempRadio("c").click();
+    progress("units offline: °C is tapped");
     // Kept on the device (what the page says about it is a component test).
-    await expect.poll(() => pendingOf(page, "temperature"), { timeout: HANG_MS }).toBe("c");
+    await expect.poll(() => pendingOf(page, "temperature")).toBe("c");
     await test.step("units offline: the server still has °F", () => {
       expect(serverTemp()).toBe("f");
     });
@@ -186,6 +203,7 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
     // Back to the timeline (still offline).
     await page.evaluate(() => history.go(-2));
     await rowsShown(page, timeline);
+    progress("offline: back on the timeline");
 
     // Still offline: a row's edit link opens its edit sheet. The tap is a
     // person's on the card's top padding, which only the stretched link covers:
@@ -198,15 +216,18 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
       const edit = page
         .locator('main ol a[aria-label^="Edit "][href$="/edit"]:not([href*="/timeline/pass/"])')
         .first();
-      const box = await edit.boundingBox({ timeout: HANG_MS });
+      const box = await edit.boundingBox();
       progress("offline: a row's edit link is here");
-      await edit.click({ position: { x: box.width / 2, y: 4 }, timeout: HANG_MS });
+      await edit.click({ position: { x: box.width / 2, y: 4 } });
       progress("offline: the edit link is tapped");
       await expect(dialog.locator("form")).toBeVisible();
+      progress("offline: the edit sheet is here");
       await expect(dialog).toHaveText(/Edit (symptom|vitals|nutrition|dose)/i);
     });
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    progress("offline: Cancel is tapped");
     await expect(dialog).toHaveCount(0);
+    progress("offline: the edit sheet is closed");
 
     // Back online: the next load sends it. Meanwhile the account's layout is
     // changed elsewhere (another signed-in browser; here straight on the
@@ -214,7 +235,9 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
     d.offline(false);
     setServerView("rows");
     await page.goto(timeline);
+    progress("online again: the timeline is loaded");
     await expect(rows(page).first()).toBeVisible();
+    progress("online again: the rows are here");
     await test.step("units online again: the server has °C", async () => {
       await expect.poll(serverTemp).toBe("c");
     });
@@ -251,10 +274,12 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
 
     // Sign-out clears pending changes (one left by an offline switch).
     await assetsSettled(page);
+    progress("the page's files have settled");
     d.offline(true);
     // The provider's page first, so the timeline is where the steps below go on.
     await test.step("offline reload: a provider's page opens from local data", async () => {
       await page.goto(providerPage);
+      progress("offline reload: the provider's page is loaded");
       await expect(page.locator("main h1")).toContainText(providerName);
       expect(await page.evaluate(() => performance.getEntriesByType("navigation")[0].workerStart > 0)).toBe(
         true,
@@ -262,6 +287,7 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
     });
     await test.step("offline reload: the timeline opens from local data", async () => {
       await page.goto(timeline);
+      progress("offline reload: the timeline is loaded");
       await expect(rows(page).first()).toBeVisible();
       expect(await page.evaluate(() => performance.getEntriesByType("navigation")[0].workerStart > 0)).toBe(
         true,
@@ -269,9 +295,12 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
     });
     await setView(page, "Full");
     await expect.poll(() => pendingCount(page)).toBe(1);
+    progress("offline: the change is pending");
     d.offline(false);
     await signOut(page);
-    await page.waitForURL((url) => url.pathname === "/sign-in", { timeout: HANG_MS });
+    progress("Sign out is tapped");
+    await page.waitForURL((url) => url.pathname === "/sign-in");
+    progress("signed out");
     await test.step("sign-out clears pending changes", async () => {
       await expect.poll(() => pendingCount(page)).toBe(0);
     });
@@ -324,6 +353,7 @@ test("offline with an empty HTTP cache: the app still opens from the worker's ca
   });
 
   await assetsSettled(page);
+  progress("the page's files have settled");
   // What a phone's cold start has: no HTTP cache, no network (the proxy cuts
   // workers too; setOffline makes navigator.onLine false, as a real drop does).
   const cdp = await context.newCDPSession(page);
@@ -334,7 +364,9 @@ test("offline with an empty HTTP cache: the app still opens from the worker's ca
   try {
     await test.step("offline reload: the timeline opens, its header and local rows", async () => {
       await page.reload();
+      progress("offline reload: the page is loaded");
       await expect(page.locator("header").first()).toBeVisible();
+      progress("offline reload: the header is here");
       await expect(rows(page).first()).toBeVisible();
       expect(await page.evaluate(() => performance.getEntriesByType("navigation")[0].workerStart > 0)).toBe(
         true,
@@ -342,22 +374,30 @@ test("offline with an empty HTTP cache: the app still opens from the worker's ca
     });
     await test.step("offline: another /app screen opens from local data", async () => {
       await page.goto(providers);
+      progress("offline: Contacts is loaded");
       await expect(page.locator("header").first()).toBeVisible();
+      progress("offline: its header is here");
       await expect(page.locator("main h1")).toContainText("Contacts");
+      progress("offline: its heading is here");
       await expect(page.locator("main a[href*='/contacts/']").first()).toBeVisible();
     });
     // Jot's box is a chunk the page loads after itself: never opened on this device, it comes from the worker's cache.
     await test.step("offline: Jot opens for the first time, and reads a line", async () => {
       await page.getByRole("button", { name: "Jot", exact: true }).first().click();
+      progress("offline: Jot is tapped");
       const jot = page.getByRole("dialog", { name: "Jot" });
       await jot.getByRole("textbox", { name: "What happened?" }).fill("bp 120/80");
+      progress("offline: Jot has its line");
       await expect(jot.locator('[data-quick-card="vital"]')).toBeVisible();
+      progress("offline: Jot has read it");
       await page.keyboard.press("Escape");
       await expect(jot).toHaveCount(0);
     });
     await test.step("offline: the list's old address opens it at the new one", async () => {
       await page.goto(timeline.replace(/\/timeline$/, "/providers?tab=places"));
+      progress("offline: the old address is loaded");
       await expect(page.locator("main h1")).toContainText("Contacts");
+      progress("offline: its heading is here");
       await expect(page).toHaveURL(`${providers}?tab=places`);
     });
     // B-788: a page outside /app isn't cached; offline it gets the worker's
@@ -365,7 +405,9 @@ test("offline with an empty HTTP cache: the app still opens from the worker's ca
     for (const path of ["/", "/sign-in"])
       await test.step(`offline: ${path} shows the offline page with its /app link`, async () => {
         await page.goto(path);
+        progress(`offline: ${path} is loaded`);
         await expect(page.locator("h1")).toHaveText("You're offline");
+        progress(`offline: ${path} shows the offline page`);
         expect(new URL(page.url()).pathname).toBe(path);
         await expect(page.getByRole("link", { name: "Open Caretook" })).toHaveAttribute("href", "/app");
       });
