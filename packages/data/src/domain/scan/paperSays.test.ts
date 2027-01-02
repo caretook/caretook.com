@@ -397,7 +397,11 @@ describe("somebody else's medicine", () => {
       ["Lisinopril", "stop"],
       ["Metformin", "hold"],
     ]);
-    for (const line of ["last week but restarted today", "last week, restarted today"])
+    for (const line of [
+      "last week but restarted today",
+      "last week, restarted today",
+      "last week, started again today",
+    ])
       expect(said(`Lisinopril stopped ${line}, metformin unchanged.`), line).toEqual([]);
     expect(said("Continue metformin and warfarin, lisinopril stopped.")).toEqual([
       ["Metformin", "continue"],

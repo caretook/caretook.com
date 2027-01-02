@@ -1254,7 +1254,8 @@ const STOPPED_AFTER =
 const BARE_STOPPED =
   /^(?:stopped|discontinued|held|paused|suspendid[oa]s?|descontinuad[oa]s?)(?: (?:today|now|yesterday|last \w+|hoy|ayer))?(?: (?:due to|because|per|by|on|por) .*)?$/;
 /** … and taken again since, up to the next medicine: "Lisinopril stopped last week, restarted today". */
-const STARTED_SINCE = /\b(?:restarted|resumed|reanudad[oa]s?|reiniciad[oa]s?)\b/;
+const STARTED_SINCE =
+  /\b(?:restarted|resumed|reanudad[oa]s?|reiniciad[oa]s?|(?:started|taking|taken)(?: \w+){0,2} again|back on)\b/;
 /** Medicines spoken of in general, as an example of their kind: nobody's own. */
 const IN_GENERAL =
   /\b(?:(?:some|many|most|other) (?:people|patients|adults)|(?:algunas|muchas) personas|such as|like|includ\w+|for example|sometimes|tales como|por ejemplo|incluy\w+|a veces)\b/;
