@@ -303,9 +303,24 @@ const CAME_BACK =
   /^(?:threw|throw(?:s|ing|n)?|vomit\w*|puk(?:ed?|ing)|spit|spat|spits|spitting|dropped|other)$/;
 /** Words that carry a time in a clause of its own ("…, at 9, she refused it"). */
 const BESIDE_A_TIME = new Set(["at", "about", "around", "oh", "so", "ok", "okay"]);
+/** A meal or a rest, which says when after one of `BEFORE_A_MEAL`: "after lunch", "before bed". */
+const MEALS_AND_RESTS = [
+  ..."bed bedtime breakfast brunch lunch lunchtime dinner dinnertime supper snack meal meals food nap".split(
+    " ",
+  ),
+  ..."sleep shower waking".split(" "),
+];
+const BEFORE_A_MEAL = "after before with at by during until since".split(" ");
 /** Words that say when a dose was, which no clock does: "after lunch", "with dinner", "before bed". */
-const SAYS_WHEN =
-  /^(?:o'clock|after|before|with|at|by|during|when|while|until|since|once|then|later|earlier|first|last|next|this|ago|upon|morning|noon|afternoon|evening|night|midnight|bed|bedtime|breakfast|brunch|lunch|lunchtime|dinner|dinnertime|supper|snack|meals?|food|nap|sleep|shower|waking|(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tonight|yesterday)$/;
+const SAYS_WHEN = new RegExp(
+  `^(?:${[
+    ...MEALS_AND_RESTS,
+    ...BEFORE_A_MEAL,
+    ..."o'clock when while once then later earlier first last next this ago upon".split(" "),
+    ..."morning noon afternoon evening night midnight today tonight yesterday".split(" "),
+    "(?:mon|tues|wednes|thurs|fri|satur|sun)day",
+  ].join("|")})$`,
+);
 const isNegation = (w: string) => w === "no" || w === "not" || w === "never" || w.endsWith("n't");
 
 /** The blood pressure said whole from word `i` ("130/80", "130 over 80") and how many words it takes, if one is. */
@@ -848,22 +863,21 @@ const POINTS_BACK = new Set([
   "maybe",
   "actually",
   "were",
+  "just",
+  "right",
+  "half",
 ]);
-/** A meal or a rest: it says when only after one of `BEFORE_A_MEAL` ("after lunch"), else it is told itself ("lunch at noon"). */
-const MEAL_OR_REST =
-  /^(?:bed|bedtime|breakfast|brunch|lunch|lunchtime|dinner|dinnertime|supper|snack|meals?|food|nap|sleep|shower|waking)$/;
-const BEFORE_A_MEAL = new Set(["after", "before", "with", "at", "by", "during", "until", "since"]);
 /** Whether a sentence says nothing but when the dose before it was: "At 9.", "That was after lunch", "She took it at 9". */
 const onlySaysWhen = (words: readonly string[]) => {
   const times = timesIn(words);
   return words.every((w, k) => {
-    if (MEAL_OR_REST.test(w)) {
+    // "after lunch"; "lunch at noon" is told for itself.
+    if (MEALS_AND_RESTS.includes(w)) {
       const before = words[FILLERS.has(words[k - 1] ?? "") ? k - 2 : k - 1];
-      return BEFORE_A_MEAL.has(before ?? "");
+      return BEFORE_A_MEAL.includes(before ?? "");
     }
     return (
       times.has(k) ||
-      // "around 9": its hour.
       !!numberAt(words, k) ||
       SAYS_WHEN.test(w) ||
       FILLERS.has(w) ||
@@ -873,23 +887,16 @@ const onlySaysWhen = (words: readonly string[]) => {
     );
   });
 };
-/** Words that say somebody gave or took something; with one of `THAT_DOSE`, the dose before ("Mom took it at 9"). */
-const GIVES = new Set([
-  ...GIVEN_WORDS,
-  "give",
-  "gives",
-  "take",
-  "takes",
-  "had",
-  "has",
-  "have",
-  "got",
-  "gets",
-  "swallowed",
-]);
-const THAT_DOSE = new Set(["it", "that", "this", "one"]);
-const tellsOfThatDose = (words: readonly string[]) =>
-  words.some((w) => GIVES.has(w)) && words.some((w) => THAT_DOSE.has(w));
+/**
+ * A sentence of who gave or took the dose before, in words that point back at it as what was given: "Mom took it at 9",
+ * "She had that one with her lunch", "That one was given by Dad". Not "She had lunch this afternoon", "had one visitor".
+ */
+const TELLS_OF_THAT_DOSE = new RegExp(
+  [
+    `\\b(?:${GIVEN_WORDS.join("|")}|gives?|takes?|had|has|have|got|gets|handed|swallowed)(?: (?:her|him|them|me|mom|dad))?`,
+    `(?: it\\b(?! (?:easy|slow|hard|well|badly|rough)\\b)| (?:that one|this one|that|this|one)(?= (?:${BEFORE_A_MEAL.join("|")}|to|for|on|in|around|about|when|once|later|earlier|yesterday|today|tonight|last|this)\\b|$))`,
+  ].join("") + `|^(?:it|(?:that|this)(?: one)?) (?:was|got|is) (?:${GIVEN_WORDS.join("|")})\\b`,
+);
 /**
  * Where what is said of a dose ends, whose own sentence ends at `from`: past each sentence that only says when it was
  * ("At 9."), that tells who gave it ("Mom gave it at 9."), or that says no time ("She is fine."), up to one with an
@@ -904,7 +911,7 @@ const toldEnd = (text: string, from: number, { isMedication, isSymptom }: Reads)
       (w.length >= 3 && (isMedication(w) || isSymptom(w))) || NAMES_VITAL.has(w) || pressureAt(words, k) > 0;
     const hasEntry = words.some(isEntry);
     const isOther = hasEntry || timesIn(words).size > 0 || words.some((w) => SAYS_WHEN.test(w));
-    if (isOther && !onlySaysWhen(words) && (hasEntry || !tellsOfThatDose(words))) break;
+    if (isOther && !onlySaysWhen(words) && (hasEntry || !TELLS_OF_THAT_DOSE.test(words.join(" ")))) break;
     end = next;
   }
   return end;
