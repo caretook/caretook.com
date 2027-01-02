@@ -12,7 +12,7 @@ A package's Nutrition Facts panel and front into one Nutrition entry, from Jot. 
 
 ## The camera's steps
 
-The camera names it "Food label". The front, then the panel, a photo each, in either order: the steps of a [long box panel](scan-bottle.md). A food's front is always photographed, never read live: no list knows its name. So while the front is asked for, a photo that isn't the panel is the front, whatever else it looks like; and a photo of the panel whose heading was lost to glare is still the panel asked for (`isNutritionPanel`). The front's photo goes along (`ScanFound.front`), so the name is asked over its own words.
+The camera names it "Food label". The steps of a [long box panel](scan-bottle.md): the panel's photo, then one turn to the front, whose largest words are read live. While the front is asked for, a photo that isn't the panel is the front, whatever else it looks like; and a photo of the panel whose heading was lost to glare is still the panel asked for (`isNutritionPanel`). Such a photo goes along (`ScanFound.front`), so the name is asked over its own words; of a front read live the words stand alone.
 
 ## What is read (`nutritionFacts.ts`)
 

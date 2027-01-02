@@ -2,7 +2,7 @@ import type { Nutrient, NUTRIENTS } from "../../db/schema/timeline/nutrition";
 import type { ML_PER_FL_OZ } from "../../db/schema/timeline/vitals";
 import type { ScanBox, ScanLine } from "./scanText";
 
-import { amountIn, FACTS_PANEL, nameNear, servingIn } from "./factsPanel";
+import { amountIn, FACTS_PANEL, nameNear, panelSigns, type PanelSigns, servingIn } from "./factsPanel";
 import { lettersApart } from "./gatherLines";
 
 // The rows of a Nutrition Facts panel: what a package's food has in one serving. A standard US panel of one column
@@ -143,6 +143,21 @@ const piecesOf = (text: string) =>
     .replace(/(\d\s*%)\s+(?=\p{L})/gu, "$1•")
     .split(/[•·|]/)
     .filter((piece) => piece.trim());
+
+/** The signs of a Nutrition Facts panel: whole from its heading to its footnote, or an ingredients list under it. */
+export function nutritionSigns(lines: readonly ScanLine[], frame: ScanBox): PanelSigns {
+  const placed = lines.flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
+  const head = headingOf(placed) as Placed | undefined;
+  const end =
+    head &&
+    placed
+      .filter(
+        (line) =>
+          ENDS.test(line.text) && middle(line) > middle(head) + head.box.height && !isBesidePanel(line, head),
+      )
+      .sort((a, b) => middle(a) - middle(b))[0];
+  return panelSigns(placed, head, end, frame);
+}
 
 type Placed = ScanLine & { box: ScanBox };
 const middle = ({ box }: Placed) => box.y + box.height / 2;

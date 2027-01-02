@@ -1,4 +1,5 @@
-import type { KnowsWord, ScanText } from "./scanText";
+import type { PanelSigns } from "./factsPanel";
+import type { KnowsWord, ScanBox, ScanLine, ScanText } from "./scanText";
 import type { TurnLook, TurnHandover, TurnSpec } from "./turn";
 
 /** One thing a target looks for. */
@@ -100,6 +101,8 @@ export type ScanTarget<Key extends string = string, Draft = unknown> = {
   turn?: TurnSpec<Key> & {
     /** What one view, `reading` read from it alone, says for the count. */
     look(text: ScanText, reading: Reading<Key>): TurnLook<Key>;
+    /** Whether a view shows its facts panel whole, in `frame`, the picture in the lines' own places: for a photo by itself. */
+    whole?(lines: readonly ScanLine[], frame: ScanBox): PanelSigns;
   };
   /**
    * `text`: what the reading was read from, where the draft says which printed row each value came from. `turned`:

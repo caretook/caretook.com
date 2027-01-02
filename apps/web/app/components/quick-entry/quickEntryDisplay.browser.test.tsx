@@ -217,7 +217,7 @@ const boxAsksPhoto = async ({ panelOnly = false } = {}) => {
   const sure = ["Zinc 11 mg", "Iron 18 mg", "Biotin 30 mcg", "Iodine 150 mcg", "Selenium 55 mcg"];
   const panel = { lines: ["Supplement Facts", ...sure, "Manganese ,3 mg"].map((text) => ({ text })) };
   clock.eachRead((read) => void capture.turn(read < 10 && !panelOnly ? front : panel, read));
-  await expect.poll(scanCue).toBe(panelOnly ? "frontFirst" : "photo");
+  await expect.poll(scanCue).toBe("photo");
 };
 
 test("a cuff photographed with a scanned box still in hand is a device's row, and the box stays read: Done keeps both", async () => {

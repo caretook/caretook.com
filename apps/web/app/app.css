@@ -90,6 +90,12 @@
   visibility: visible;
 }
 
+/* A check that stays open under the camera (a photo taken again): see-through with all it holds, for a part of it
+   that says it is visible would show over the picture. */
+:root[data-camera-behind]:has([data-scan-screen]) [data-scan-review] {
+  opacity: 0;
+}
+
 /* A scan that is over: its ways on (Start over, Keep scanning) come once the picture has shrunk, never under a
    finger while they move. */
 @media (prefers-reduced-motion: no-preference) {

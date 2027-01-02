@@ -18,6 +18,7 @@ import {
   isNutritionFacts,
   NUTRIENT_UNITS,
   nutritionIn,
+  nutritionSigns,
   type NutritionRead,
   type NutritionValue,
   servingVolume,
@@ -109,6 +110,7 @@ export function nutritionTarget(): ScanTarget<NutritionField, ScannedNutrition> 
       safe: [],
       signs: [],
       lists: NO_LISTS,
+      whole: nutritionSigns,
       look({ lines }, reading) {
         const panel = isNutritionPanel(lines);
         return {

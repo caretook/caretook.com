@@ -24,6 +24,7 @@ import {
 } from "@caretook/data/schema";
 import { type ReactNode, useRef, useState } from "react";
 import {
+  RetakePhoto,
   ScanReview,
   type ReviewOne,
   type ReviewSaved,
@@ -273,6 +274,8 @@ type LabelCheckProps = {
   onMore: (checked: ScannedMedication) => void;
   /** `worked`: something was typed or picked in it. */
   onCancel: (worked?: boolean) => void;
+  /** Its panel is photographed again: the check as it stands, for `retakenLabel`. Left out where no camera is. */
+  onRetake?: (row: ReviewRow<CheckField>) => void;
 } & Pick<Review, "step" | "kept" | "held" | "keep" | "onSkip" | "readAs">;
 
 /** The doses of the medicines a label is of; none where they aren't offered. */
@@ -311,6 +314,7 @@ export function LabelCheck({
   onSaved,
   onMore,
   onCancel,
+  onRetake,
   ...walk
 }: LabelCheckProps & { writes: LabelWrites; doses?: LabelDoses } & Pick<Review, "onRows">) {
   const t = useText(medications);
@@ -561,20 +565,23 @@ export function LabelCheck({
     };
     return (
       <>
-        <button
-          type="button"
-          className="motion-colors hover:bg-base-200 rounded-field flex min-h-12 w-full items-center gap-2 text-start"
-          aria-expanded={at.open}
-          disabled={at.disabled}
-          data-scan-table-fold=""
-          onClick={at.onToggle}
-        >
-          <span className="min-w-0 grow">
-            {said("check.table.count", { count: lines.length })}
-            {state && <span className="text-muted">{` · ${state}`}</span>}
-          </span>
-          <Chevron open={at.open} closed="down" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            className="motion-colors hover:bg-base-200 rounded-field flex min-h-12 min-w-0 grow items-center gap-2 text-start"
+            aria-expanded={at.open}
+            disabled={at.disabled}
+            data-scan-table-fold=""
+            onClick={at.onToggle}
+          >
+            <span className="min-w-0 grow">
+              {said("check.table.count", { count: lines.length })}
+              {state && <span className="text-muted">{` · ${state}`}</span>}
+            </span>
+            <Chevron open={at.open} closed="down" />
+          </button>
+          {onRetake && scanned.panel && <RetakePhoto disabled={at.disabled} onPress={() => onRetake(row)} />}
+        </div>
         {at.open && (
           <IngredientTable
             className="pb-2"

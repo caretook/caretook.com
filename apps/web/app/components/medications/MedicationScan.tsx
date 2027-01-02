@@ -8,10 +8,11 @@ import type { ListedMedications } from "./MedicationListReview";
 import { common, scan } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useScanDoor } from "~/components/quick-entry/useScanDoor";
-import { ScanScreen } from "~/components/scan";
+import { RetakeScan, ScanScreen, useCanScan } from "~/components/scan";
 import { toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
+import { type CheckField, retakenLabel } from "~/lib/medications/labelCheck";
 import { readAnything } from "~/lib/medications/scanFill";
 import { pastedStill, readingsOf } from "~/lib/scan/readStill";
 import { scanFrom } from "~/lib/scan/scanFound";
@@ -70,7 +71,12 @@ export default function MedicationScan({
     found: ScanFound<MedicinesKind>;
     scanned: ScannedMedication;
     current: ListedMedications["current"];
+    /** Its panel was photographed again: the row as the person left it, and how often. */
+    again?: { row: ReviewRow<CheckField>; times: number };
   } | null>(null);
+  /** The label's panel is being photographed again: its check's row as it stands. */
+  const [retaking, setRetaking] = useState<ReviewRow<CheckField> | null>(null);
+  const canScan = useCanScan();
   /**
    * The checks left by "Read as" with the person's work in them: each one's reading and its rows, for the same page
    * read that way again. Nothing else holds them here (in Jot the line does).
@@ -159,34 +165,67 @@ export default function MedicationScan({
   });
 
   if (label) {
-    const { found, ...check } = label;
+    const { found, again, ...check } = label;
     const own: ScanMatch<MedicinesKind> = { kind: "medicationLabel", rows: "one", draft: check.scanned };
     return (
-      <MedicationLabelCheck
-        {...check}
-        providers={providers}
-        pictures={found.pictures}
-        readAs={readAs(found, own)}
-        kept={keptOf(found, "medicationLabel")}
-        held={holds(found, "medicationLabel")}
-        onSaved={() => onScanned(1)}
-        onMore={onDone}
-        onDoseSheet={(medicationId, rows) => {
-          const others = othersOf(found, "medicationLabel");
-          if (rows || others.length) {
-            // The first is what the line is shown as: the label while something is still to do on it.
-            const checks = [...(rows ? [{ reading: own, rows }] : []), ...others];
-            const worked = checks.map(({ reading }) => reading);
-            const all = [own, ...found.readings.filter(({ kind }) => kind !== own.kind)];
-            const rest = all.filter(({ kind }) => !worked.some((one) => one.kind === kind));
-            const id = startScan(groupId, userId);
-            keepScan(id, { ...found, readings: [...worked, ...rest] });
-            for (const { reading, rows } of checks) keepRows(id, reading.kind, rows);
-          }
-          onDoseSheet(medicationId);
-        }}
-        onCancel={onCancel}
-      />
+      <>
+        {retaking && (
+          <RetakeScan
+            reader={readers.label}
+            panel={check.scanned.panel ?? "supplement"}
+            onCancel={() => setRetaking(null)}
+            onTaken={({ readings, pictures }) => {
+              setRetaking(null);
+              const photo = readings.find(({ kind }) => kind === own.kind);
+              if (photo?.rows !== "one") return;
+              const { scanned, row } = retakenLabel(
+                check.scanned,
+                photo.draft as ScannedMedication,
+                retaking,
+                providers,
+              );
+              const draft = { ...own, draft: scanned };
+              setLabel({
+                ...check,
+                scanned,
+                found: {
+                  ...found,
+                  pictures,
+                  readings: found.readings.map((one) => (one.kind === own.kind ? draft : one)),
+                },
+                again: { row, times: (again?.times ?? 0) + 1 },
+              });
+            }}
+          />
+        )}
+        <MedicationLabelCheck
+          {...check}
+          key={again?.times ?? 0}
+          onRetake={canScan ? setRetaking : undefined}
+          providers={providers}
+          pictures={found.pictures}
+          readAs={readAs(found, own)}
+          kept={again ? [again.row] : keptOf(found, "medicationLabel")}
+          held={holds(found, "medicationLabel")}
+          onSaved={() => onScanned(1)}
+          onMore={onDone}
+          onDoseSheet={(medicationId, rows) => {
+            const others = othersOf(found, "medicationLabel");
+            if (rows || others.length) {
+              // The first is what the line is shown as: the label while something is still to do on it.
+              const checks = [...(rows ? [{ reading: own, rows }] : []), ...others];
+              const worked = checks.map(({ reading }) => reading);
+              const all = [own, ...found.readings.filter(({ kind }) => kind !== own.kind)];
+              const rest = all.filter(({ kind }) => !worked.some((one) => one.kind === kind));
+              const id = startScan(groupId, userId);
+              keepScan(id, { ...found, readings: [...worked, ...rest] });
+              for (const { reading, rows } of checks) keepRows(id, reading.kind, rows);
+            }
+            onDoseSheet(medicationId);
+          }}
+          onCancel={onCancel}
+        />
+      </>
     );
   }
 

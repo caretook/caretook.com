@@ -1940,25 +1940,22 @@ describe("a food's package beside a medicine's reader", () => {
   };
   const shownFields = () => document.querySelector("[data-scan-fields]")?.textContent ?? "";
 
-  test("the panel's heading hands the scan to the food's reader: its front, then its photo, one draft", async () => {
+  test("the panel's heading hands the scan to the food's reader: its photo, then its front read live, one draft", async () => {
     // Two rows alone, before the heading is in view, fill a medicine's name and strength.
     const { onDone, turnTo, shoot } = await start(rows([{ text: "Calcium 260mg" }, { text: "Iron 8mg" }]));
     await expect.poll(shownFields).toMatch(/260 ?mg/);
     turnTo(rows(PLAIN));
-    await expect.poll(cue).toBe("frontFirst");
+    await expect.poll(cue).toBe("photo");
     expect(shownFields()).not.toMatch(/260|Calcium/);
     expect(shownFields()).toContain("Nutrition Facts");
     expect(document.querySelector("[data-scan-band]")?.textContent).toContain("Nutrition Facts");
-    // No look at the front is enough: the person takes its photo.
-    turnTo(rows(FRONT));
-    await clock.passes(10_000);
-    expect(cue()).toBe("frontFirst");
-    expect(primary()).toBe("photo");
-    await shoot(FRONT);
-    await expect.poll(cue).toBe("photoNow");
-    expect(shownFields()).toContain("OAT & HONEY CRUNCH");
     // The heading lost in the photo's glare: it is still the panel that was asked for.
     await shoot(PLAIN.slice(1));
+    await expect.poll(cue).toBe("front");
+    turnTo({ lines: FRONT.map(({ text, box }) => ({ text, height: box!.height * 200 })) });
+    await expect.poll(cue).toBe("enough");
+    expect(shownFields()).toContain("OAT & HONEY CRUNCH");
+    await userEvent.click(button("Done"));
     await expect.poll(() => onDone.mock.calls.length).toBe(1);
     const [first] = onDone.mock.calls[0]![0].readings;
     expect(first?.kind).toBe("food");

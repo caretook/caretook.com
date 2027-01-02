@@ -54,6 +54,8 @@ export type TurnPart = {
   untold?: true;
   /** Its printed row, as the words were read. */
   row?: string;
+  /** No list has it: the name is its printed words. */
+  unlisted?: true;
 };
 
 /** Whose facts panel it is: a medicine's, a supplement's, or a food's, whose rows are no ingredients (`parts`). */
@@ -383,12 +385,13 @@ function counted<Key extends string>(
 /** The ingredients with one look more. */
 const countedParts = (was: TurnState["parts"], seen: readonly TurnPart[]): TurnState["parts"] => {
   const parts = { ...was };
-  for (const { name, amount, kind, untold, row } of seen) {
+  for (const { name, amount, kind, untold, row, unlisted } of seen) {
     const had: Omit<CountedPart, "kind"> = parts[name] ?? { looks: 0, amounts: {} };
     const beside = seen.flatMap((other) => (longer(other.name, name) ? [other.name] : []));
     parts[name] = {
       ...had,
       kind,
+      ...(unlisted && { unlisted }),
       ...((had.beside || beside.length > 0) && { beside: [...new Set([...(had.beside ?? []), ...beside])] }),
       looks: had.looks + 1,
       ...(row && { rows: { ...had.rows, [amount]: row } }),
@@ -481,7 +484,7 @@ export function turnStep<Key extends string>(
   const said = ends.every((value) => value)
     ? [
         ...ends.map((value) => idOf(value!.words)),
-        ...Object.keys(state.parts),
+        ...Object.keys(state.parts).filter((name) => !state.parts[name]!.unlisted),
         ...(rows ? [JSON.stringify(panelIngredients(state.parts, state.servings, ""))] : []),
       ].join("\n")
     : null;
@@ -604,7 +607,11 @@ export function turnReading<Key extends string>(
   const nameless = name && !called && many;
   if (nameless && !doubt.includes(name)) doubt.unshift(name);
   const reads = ingredients ? lineReads(state.parts) : undefined;
-  const lacks = lines.some((line) => line.name && (!line.strength || reads?.[line.name]?.doubt));
+  // A row no list knows calls for no photo of its own.
+  const lacks = lines.some((line) => {
+    const read = line.name ? reads?.[line.name] : undefined;
+    return !!line.name && !read?.unlisted && (!line.strength || read?.doubt);
+  });
   const named = joinedParts(state.parts) ? Object.values(lineReads(state.parts)) : [];
   const told = named.filter((one) => one.amounts.length && !one.doubt).length;
   const { facts } = state;
@@ -652,10 +659,7 @@ export function turnReading<Key extends string>(
         front: called !== "",
       },
     }),
-    // A food's name is no word a moving camera is sure of: its front is photographed.
-    ...(state.panel &&
-      spec.lists &&
-      (!called || state.panel === "nutrition") && { frontUnread: true as const }),
+    ...(state.panel && spec.lists && !called && { frontUnread: true as const }),
   };
 }
 

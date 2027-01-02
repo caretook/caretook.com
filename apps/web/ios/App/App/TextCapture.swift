@@ -525,7 +525,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
 
     /// What the page made of a facts panel, for a test build's log: these counts, whole numbers, and nothing else of it.
     @objc func noteFacts(_ call: CAPPluginCall) {
-        let keys = ["step", "known", "front", "kind", "looks", "ms", "printed", "named", "told"]
+        let keys = ["step", "known", "front", "kind", "looks", "ms", "printed", "named", "told",
+            "head", "end", "inside", "still", "shots"]
         let counts = keys.reduce(into: [String: Int]()) { $0[$1] = call.getInt($1) }
         CameraLog.note("facts", counts)
         call.resolve()
@@ -767,12 +768,15 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// and its focus place in hundredths, and `why` it gave no photo, a kind; `before`: the same as the tap came.
     /// `words` asks for a photo of print: one with no words in it is taken once more, closer up where the phone can.
     /// `near`: the lens stood at its nearest, so the thing was closer than it can see sharply.
+    /// `settled` asks for one only where the camera says that its focus and light stand still: nobody tapped for it.
+    /// Else `unsettled`: the scanner never stopped where its own camera said so already.
     @objc func photo(_ call: CAPPluginCall) {
         let words = call.getBool("words") ?? false
+        let settled = call.getBool("settled") ?? false
         Task { @MainActor in
             // One the page dropped unread is not the next picture's.
             CameraLog.shot = nil
-            let (photo, said) = await self.shoot(words: words)
+            let (photo, said) = await self.shoot(words: words, settled: settled)
             guard let photo else { return call.resolve(said) }
             guard let jpeg = photo.jpegData(compressionQuality: 0.9) else {
                 return call.resolve(said.merging(["failed": "failed"]) { _, new in new })
@@ -787,7 +791,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// `photo`'s work: the still, or nil with why in `said`.
-    @MainActor func shoot(words: Bool = false) async -> (photo: UIImage?, said: [String: Any]) {
+    @MainActor func shoot(words: Bool = false, settled: Bool = false) async -> (photo: UIImage?, said: [String: Any]) {
         let clock = ContinuousClock()
         let began = clock.now
         let passed: () -> Int = {
@@ -810,8 +814,12 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         var times: [String: Int] = [:]
         // As the tap comes, while the scanner has the camera: what the lens is doing (see `StillTaker.look`).
         let before = StillTaker.look()
+        if settled, before["focusing"] as? Bool == true || before["lighting"] as? Bool == true {
+            CameraLog.note("unsettled", ["before": before])
+            return (nil, ["failed": "unsettled", "before": before])
+        }
         // At the tap, so that a photo that never ends leaves a line too.
-        CameraLog.note("tap", ["before": before, "resting": self.holding, "lit": self.lit != nil])
+        CameraLog.note("tap", ["before": before, "itself": settled, "resting": self.holding, "lit": self.lit != nil])
         // From the tap until the scanner is back nothing moves on the screen (`holdFrame`).
         host.holdFrame()
         // One camera, one user: the scanner lets it go first, and says no more (a camera it lost would
@@ -847,6 +855,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         var data: Data?
         var camera: [String: Any] = [:]
         var shots = 0
+        var unsettled = false
         if ready, mine == self.turn {
             host.showStand(picture)
             // Before it settles: the photo is weighed for the light it is taken in.
@@ -857,8 +866,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             await Self.within(.seconds(2), else: ()) { await taker.focus() }
             times["settled"] = passed()
             camera = taker.said()
-            data = await Self.within(.seconds(4), else: nil) { await taker.take() }
-            shots = 1
+            unsettled = settled && (camera["focusing"] as? Bool == true || camera["lighting"] as? Bool == true)
+            data = unsettled ? nil : await Self.within(.seconds(4), else: nil) { await taker.take() }
+            shots = unsettled ? 0 : 1
             times["taken"] = passed()
             // Nothing in it reads: most likely blurred (B-4491). Once more, its focus found anew, before anyone is told;
             // not where the phone was slow already, so that the call still ends well within the page's limit.
@@ -885,7 +895,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         times["released"] = passed()
         CameraLog.note("photo", [
             "by": "own", "times": times, "camera": camera, "before": before, "came": data != nil,
-            "shots": shots, "near": near, "stopped": free, "ready": ready, "released": released
+            "shots": shots, "near": near, "stopped": free, "ready": ready, "released": released,
+            "itself": settled, "unsettled": unsettled
         ])
         // The scanner again, unless the scan was stopped or left meanwhile.
         if mine == self.turn {
@@ -903,7 +914,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             }
             if mine == self.turn {
                 // No photo came: the camera may be stuck, and the scanner on show black.
-                self.pulse.photoTaken(data != nil, at: .now)
+                self.pulse.photoTaken(data != nil || unsettled, at: .now)
                 self.watch(scanner)
                 self.send()
             }
@@ -920,7 +931,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         CameraLog.note("back", ["ms": passed()])
         let said: [String: Any] = ["times": times, "camera": camera, "before": before]
         guard let data, let photo = UIImage(data: data) else {
-            return (nil, said.merging(["failed": ready ? "failed" : "camera"]) { _, new in new })
+            return (nil, said.merging(["failed": unsettled ? "unsettled" : ready ? "failed" : "camera"]) { _, new in new })
         }
         return (photo, said.merging(["by": "own", "near": near]) { _, new in new })
     }
@@ -1668,7 +1679,7 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
         default: lens = "other"
         }
         return [
-            "lens": lens, "focusing": camera.isAdjustingFocus,
+            "lens": lens, "focusing": camera.isAdjustingFocus, "lighting": camera.isAdjustingExposure,
             "zoom": Int((camera.videoZoomFactor * 100).rounded()),
             "focus": Int((camera.lensPosition * 100).rounded())
         ]

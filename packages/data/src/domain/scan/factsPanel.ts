@@ -5,7 +5,7 @@ import type {
 } from "../../db/schema/medications/medicationIngredients";
 import type { PanelType } from "./drugMatch";
 import type { LabelLists } from "./medicationRules";
-import type { ScanLine } from "./scanText";
+import type { ScanBox, ScanLine } from "./scanText";
 import type { TurnPart } from "./turn";
 
 import { STRENGTH_UNITS, UNIT_TEXT } from "../medications/medicationWords";
@@ -310,6 +310,59 @@ function tableIn(lines: readonly ScanLine[]) {
   return { kind, start, column, rows } as const;
 }
 
+/** What of a facts panel a view shows whole: no photo is taken by itself without all three. */
+export type PanelSigns = {
+  /** Its heading is read, and something printed under its rows. */
+  head: boolean;
+  end: boolean;
+  /** None of what stands between the two touches the picture's edge. */
+  inside: boolean;
+  /** Where the two stand, and how tall the heading is: a panel held still keeps them. */
+  at?: { top: ScanBox; end: ScanBox };
+};
+/** How near the picture's edge, as a share of it, a row may be cut there. */
+const AT_EDGE = 0.01;
+
+/** The signs of a panel whose heading and end are these two lines; `frame`: the picture, in the lines' own places. */
+export function panelSigns(
+  lines: readonly ScanLine[],
+  head: ScanLine | undefined,
+  end: ScanLine | undefined,
+  frame: ScanBox,
+): PanelSigns {
+  const [top, last] = [head?.box, end?.box];
+  if (!top || !last) return { head: !!top, end: !!last, inside: false };
+  const [dx, dy] = [AT_EDGE * frame.width, AT_EDGE * frame.height];
+  const isInside = (box: ScanBox) =>
+    box.x >= frame.x + dx &&
+    box.y >= frame.y + dy &&
+    box.x + box.width <= frame.x + frame.width - dx &&
+    box.y + box.height <= frame.y + frame.height - dy;
+  const inside = lines.every(({ box }) => {
+    if (!box) return true;
+    const down = box.y + box.height / 2;
+    return down < top.y || down > last.y + last.height || isInside(box);
+  });
+  return { head: true, end: true, inside, at: { top, end: last } };
+}
+
+/** The signs of a Drug Facts or Supplement Facts panel: whole from its heading to what stands under its rows. */
+export function factsSigns(lines: readonly ScanLine[], frame: ScanBox): PanelSigns {
+  const placed = lines.flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
+  const first = (is: (text: string) => boolean) =>
+    placed.filter(({ text }) => is(text)).sort((a, b) => a.box.y - b.box.y)[0];
+  const isDrug = (text: string) => /drug\s*facts/i.test(text) || PANELS.drug.starts(text);
+  const drug = first(isDrug);
+  const head = drug ?? first((text) => isHeading(text) && !/serving|amount/i.test(text));
+  const { stops } = PANELS[drug ? "drug" : "supplement"];
+  const end =
+    head &&
+    placed
+      .filter((line) => stops.test(line.text) && middle(line) > middle(head) + head.box.height)
+      .sort((a, b) => middle(a) - middle(b))[0];
+  return panelSigns(lines, head, end, frame);
+}
+
 const PERCENT = /\d\s*%/;
 /** An amount that is no part of a rate, as a lab's "mg/dL" is. */
 const OWN_AMOUNT = new RegExp(String.raw`${AMOUNT.source}(?!\s*/)`, "iu");
@@ -356,7 +409,76 @@ export function factsIn(lines: readonly ScanLine[]): { kind: TurnPart["kind"]; p
     : null;
 }
 
-/** The ingredients one view shows, or none; one with no name stands for those a supplement has that no list knows. A row's name stands before its amount, beside it or right above it. */
+/** What a supplement's panel prints of it as food: no ingredient, by any spelling a letter off. */
+const AS_FOOD = [
+  "calories",
+  "energy",
+  "fat",
+  "totalfat",
+  "saturatedfat",
+  "transfat",
+  "polyunsaturatedfat",
+  "monounsaturatedfat",
+  "cholesterol",
+  "carbohydrate",
+  "totalcarbohydrate",
+  "fiber",
+  "dietaryfiber",
+  "solublefiber",
+  "insolublefiber",
+  "sugar",
+  "sugars",
+  "totalsugars",
+  "addedsugars",
+  "includes",
+  "sugaralcohol",
+  "protein",
+  "sodium",
+];
+/** How a printed name ends where no list has it: a longer row is a sentence. */
+const PRINTED_WORDS = 8;
+const PRINTED_MAX = 80;
+
+/** The words of a row no list knows, as printed; null where they name no ingredient. */
+function printedName(text: string): string | null {
+  const said = text
+    .replace(/\s+/g, " ")
+    .replace(/^[^\p{L}\p{N}(]+|[^\p{L}\p{N})]+$/gu, "")
+    .trim();
+  const letters = said.match(/\p{L}/gu)?.length ?? 0;
+  const bare = said
+    .replace(/\([^)]*\)?/g, "")
+    .toLowerCase()
+    .replace(/[^\p{L}]/gu, "");
+  const isFood = AS_FOOD.some(
+    (word) => bare === word || (bare.length >= NEAR_FROM && lettersApart(bare, word, 1) <= 1),
+  );
+  return bare.length >= 3 && letters * 2 > said.length && said.length <= PRINTED_MAX && !isFood
+    ? said.split(" ").length <= PRINTED_WORDS
+      ? said
+      : null
+    : null;
+}
+
+/**
+ * Whether a printed name reads as words do: no digit inside one ("Exarnp1e"), a vowel in each long one, and it is no
+ * listed name a letter off ("Iran").
+ */
+const isClear = (name: string) =>
+  ![...SUPPLEMENTS.keys()].some(
+    (listed) => listed.length > 3 && lettersApart(name.toLowerCase(), listed, 1) <= 1,
+  ) &&
+  !/[^\p{L}\p{N}\s().,&/'’+:-]/u.test(name) &&
+  (name.match(/[\p{L}\p{N}]+/gu) ?? []).every(
+    (word) =>
+      (/^\p{L}+$/u.test(word) && (word.length < 4 || /[aeiouyáéíóúü]/i.test(word))) ||
+      /^(?:\p{L}{0,3}\d+|\d+\p{L})$/u.test(word),
+  );
+
+/**
+ * The ingredients one view shows, or none. A supplement's row that no list knows is called by its printed words; one
+ * with no name stands for those that can't be. A row's name stands before its amount, beside it or right above it.
+ */
 export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[] {
   const table = tableIn(lines);
   if (!table) return [];
@@ -374,6 +496,7 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
   const untolds = new Map<string, string>();
   /** The words each name was read from. */
   const taken = new Map<string, string>();
+  const strangers: TurnPart[] = [];
   for (const row of rows) {
     const amount = amountIn(row.text);
     if (!amount) {
@@ -387,7 +510,19 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
     const near = own ? null : nameNear(row, rows);
     const found = name ?? (near && ingredientIn(near.line.text, names, !drug));
     // An amount of something no list knows: the panel holds more than is named.
-    if (!found && !drug) parts.set("", { name: "", amount: "", kind });
+    if (!found && !drug) {
+      const printed = printedName(near ? near.line.text : row.text.slice(0, amount.at));
+      if (printed && !near?.line.text.match(PANELS.supplement.skips))
+        strangers.push({
+          name: printed,
+          amount:
+            amount.text === null ? "" : amount.text + perVolume(PER_VOLUME.exec(row.text.slice(amount.end))),
+          kind,
+          unlisted: true,
+          row: near ? `${near.line.text}${near.beside ? " " : "\n"}${row.text}` : row.text,
+        });
+      else parts.set("", { name: "", amount: "", kind });
+    }
     const words = wordsOf(row.text.slice(0, amount.at)).join(" ").toLowerCase();
     // Another row by a name already taken is another ingredient, whichever it is.
     if (name && !drug && (taken.get(name) ?? words) !== words) parts.set("", { name: "", amount: "", kind });
@@ -406,6 +541,12 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
   }
   for (const [name, row] of untolds)
     if (!parts.has(name)) parts.set(name, { name, amount: "", kind, untold: true, row });
+  // Its heading read, or a listed one beside it: else it may be any table of amounts, a food's among them.
+  const isSupplement =
+    lines.some(({ text }) => /supplement\s+facts/i.test(text)) || [...parts.keys()].some(Boolean);
+  const isFood = lines.some(({ text }) => /nutrition\s+facts/i.test(text));
+  if (strangers.length && (!isSupplement || isFood)) parts.set("", { name: "", amount: "", kind });
+  else for (const one of strangers) if (!parts.has(one.name)) parts.set(one.name, one);
   return [...parts.values()];
 }
 
@@ -430,6 +571,9 @@ export type CountedPart = {
   rows?: Readonly<Record<string, string>>;
   /** The names that say all of this one and more, read in one look with it: rows of their own. */
   beside?: readonly string[];
+  /** No list has it: the name is its printed words. `other`: the looks of the spelling read next most often. */
+  unlisted?: true;
+  other?: number;
 };
 
 /** Whether a line says all of a name, word for word: "Ironwood" says no iron. */
@@ -480,12 +624,17 @@ export type LineRead = {
   amounts: readonly AmountRead[];
   /** Its printed row, as the words were read: of the amount most often read, else of the row that says none. */
   row?: string;
-  /** Its amount is to be asked: no one amount has enough looks, or another was read more than half as often. */
+  /**
+   * Its amount is to be asked: no one amount has enough looks, or another was read more than half as often. Of one no
+   * list has, so is a name that may be misread.
+   */
   doubt?: true;
+  /** No list has it: the line's name is its printed words. */
+  unlisted?: true;
 };
 
 /** What was read of one ingredient's amount, by the same counts as `amountOf`, which alone says what is filled in. */
-function readOf(part: CountedPart): LineRead {
+function readOf(name: string, part: CountedPart): LineRead {
   const seen = Object.entries(part.amounts).filter(([amount]) => /[1-9]/.test(amount));
   const whole = seen.filter(([amount, looks]) => amount.includes("/") && looks >= AMOUNT_IN);
   // "160 mg" is a look that missed the rest of "160 mg/5 mL": it counts there, and is no other amount.
@@ -498,9 +647,16 @@ function readOf(part: CountedPart): LineRead {
     }))
     .sort((a, b) => b.looks - a.looks);
   const [most, next] = amounts;
-  const doubt = !!most && (amountOf(part) === null || (!!next && next.looks * 2 > most.looks));
+  const unclear =
+    !!part.unlisted && (!isClear(name) || (part.other ?? 0) * 2 > part.looks - (part.other ?? 0));
+  const doubt = unclear || (!!most && (amountOf(part) === null || (!!next && next.looks * 2 > most.looks)));
   const row = part.rows?.[most?.amount ?? ""];
-  return { amounts, ...(row && { row }), ...(doubt && { doubt }) };
+  return {
+    amounts,
+    ...(row && { row }),
+    ...(doubt && { doubt }),
+    ...(part.unlisted && { unlisted: true as const }),
+  };
 }
 
 /**
@@ -514,8 +670,55 @@ function isApart(counted: Readonly<Record<string, CountedPart>>, long: string, s
   return b.beside?.includes(long) || (much !== null && other !== null && much !== other);
 }
 
+/** Two printed names so far apart, as a share of the shorter one's letters, are one name read twice. */
+const MISREAD = 0.25;
+/** Whether two printed names are one row's, a few letters of it misread. */
+export const isMisread = (a: string, b: string) => {
+  const [x, y] = [a, b].map((name) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")) as [string, string];
+  const slips = Math.floor(MISREAD * Math.min(x.length, y.length));
+  return x === y || (slips > 0 && lettersApart(x, y, slips) <= slips);
+};
+
+/**
+ * The ingredients with each row no list knows counted once: spellings a few letters apart are one, by the one most
+ * looks gave, and one so near a listed name is that one misread. Two whose amounts are both sure and differ are two.
+ */
+function spelledOnce(counted: Readonly<Record<string, CountedPart>>): Readonly<Record<string, CountedPart>> {
+  const all = Object.entries(counted);
+  if (!all.some(([, one]) => one.unlisted)) return counted;
+  const kept = new Map(all.filter(([, one]) => !one.unlisted));
+  const listed = [...kept].filter(([name]) => name);
+  const isOther = (a: CountedPart, b: CountedPart) => {
+    const [one, other] = [amountOf(a), amountOf(b)];
+    return one !== null && other !== null && one !== other;
+  };
+  for (const [name, one] of all
+    .filter(([, { unlisted }]) => unlisted)
+    .sort(([, a], [, b]) => b.looks - a.looks)) {
+    if (listed.some(([known, its]) => isMisread(known, name) && !isOther(its, one))) continue;
+    const [lead, was] =
+      [...kept].find(([known, its]) => its.unlisted && isMisread(known, name) && !isOther(its, one)) ?? [];
+    if (!lead || !was) {
+      kept.set(name, one);
+      continue;
+    }
+    const amounts = { ...was.amounts };
+    for (const [amount, looks] of Object.entries(one.amounts))
+      amounts[amount] = (amounts[amount] ?? 0) + looks;
+    kept.set(lead, {
+      ...was,
+      looks: was.looks + one.looks,
+      amounts,
+      rows: { ...one.rows, ...was.rows },
+      other: (was.other ?? 0) + one.looks,
+    });
+  }
+  return Object.fromEntries(kept);
+}
+
 /** The ingredients enough looks named, in the order of the alphabet, each with the amount enough of them agree on. */
-function namedParts(counted: Readonly<Record<string, CountedPart>>) {
+function namedParts(all: Readonly<Record<string, CountedPart>>) {
+  const counted = spelledOnce(all);
   const seen = Object.entries(counted).filter(([name, one]) => name && one.looks >= NAMED_IN);
   const drug = seen.filter(([, one]) => one.kind === "drug");
   const named = drug.length ? drug : seen;
@@ -525,15 +728,15 @@ function namedParts(counted: Readonly<Record<string, CountedPart>>) {
     counted[short]!.kind === "supplement" && !isSalt(long, short);
   // Read shorter in far fewer looks, a name lost its salt there: it is the longer one. So it is wherever the rest
   // is no salt: "Ginkgo" is a look's part of "Ginkgo biloba".
-  const all = named.filter(
+  const whole = named.filter(
     ([name, one]) =>
       !named.some(
         ([other, { looks }]) => fuller(other, name) && (looks >= 2 * one.looks || ownWord(other, name)),
       ),
   );
   // "Magnesium oxide" under "Magnesium" says what it is made from.
-  const parts = all
-    .filter(([name]) => !all.some(([other]) => fuller(name, other)))
+  const parts = whole
+    .filter(([name]) => !whole.some(([other]) => fuller(name, other)))
     .sort(([a], [b]) => a.localeCompare(b, "en"))
     .map(([name, one]) => ({
       name,
@@ -541,12 +744,13 @@ function namedParts(counted: Readonly<Record<string, CountedPart>>) {
       told: one.looks - (one.untold ?? 0) >= NAMED_IN,
       amount: amountOf(one),
     }));
-  return { parts, drug: drug.length > 0 };
+  return { parts, counted, drug: drug.length > 0 };
 }
 
 /** Whether one look only named an ingredient so far, no other form of one read already: its panel may say more. */
 export const hasNew = (counted: Readonly<Record<string, CountedPart>>) => {
-  const names = Object.keys(counted).filter(Boolean);
+  // A row no list knows may be spelled anew in any look: it is waited for no longer.
+  const names = Object.keys(counted).filter((name) => name && !counted[name]!.unlisted);
   return names.some(
     (name) =>
       counted[name]!.looks < NAMED_IN &&
@@ -559,12 +763,10 @@ export const hasNew = (counted: Readonly<Record<string, CountedPart>>) => {
 };
 
 /** How each of a panel's lines was read, by the line's name as `panelIngredients` writes it. */
-export function lineReads(
-  counted: Readonly<Record<string, CountedPart>>,
-): Readonly<Record<string, LineRead>> {
-  const { parts, drug } = namedParts(counted);
+export function lineReads(all: Readonly<Record<string, CountedPart>>): Readonly<Record<string, LineRead>> {
+  const { parts, counted, drug } = namedParts(all);
   return Object.fromEntries(
-    parts.map(({ name }) => [drug ? ingredientName(name) : name, readOf(counted[name]!)]),
+    parts.map(({ name }) => [drug ? ingredientName(name) : name, readOf(name, counted[name]!)]),
   );
 }
 

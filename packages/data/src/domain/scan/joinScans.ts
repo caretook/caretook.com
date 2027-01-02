@@ -3,7 +3,7 @@ import type { ScannedField, ScannedMedication } from "./medicationTarget";
 
 import { compareStrengths } from "../medications/compareStrengths";
 import { strengthKey } from "../medications/strengthKey";
-import { LINES_MAX, longer } from "./factsPanel";
+import { isMisread, LINES_MAX, longer } from "./factsPanel";
 
 // A facts panel too big for the live scan is photographed: the photo and what the scan had read by then are two
 // readings of one box, joined here line by line. They are never counted together: one photo would weigh as a look
@@ -51,8 +51,14 @@ const readIn = ({ lineReads = {} }: ScannedMedication, { name, strength }: Line)
 const as =
   (by: AmountRead["by"]) =>
   ({ amount }: AmountRead): AmountRead => ({ amount, by });
-const reading = (row: string | undefined, amounts: readonly AmountRead[], doubt: boolean): LineRead => ({
+const reading = (
+  row: string | undefined,
+  amounts: readonly AmountRead[],
+  doubt: boolean,
+  unlisted?: true,
+): LineRead => ({
   amounts,
+  ...(unlisted && { unlisted }),
   ...(row && { row }),
   ...(doubt && { doubt }),
 });
@@ -65,8 +71,10 @@ function joinLine(line: Line, photo: LineRead, had: { line: Line; read: LineRead
     // One misread look says nothing against a photo; what the scan had settled on, or read more than once, does.
     const said = had?.line.strength ?? (most && (most.looks ?? 0) > 1 ? most.amount : undefined);
     const rival = said !== undefined && !isSame(said, seen.amount);
+    // A name no list has, misread in the photo, stays asked about where the scan never read it.
+    const isUnclear = !!photo.unlisted && !!photo.doubt && !had;
     const amounts = [as("photo")(seen), ...(rival ? [as("scan")({ amount: said })] : [])];
-    return { line, read: reading(photo.row, amounts, rival) };
+    return { line, read: reading(photo.row, amounts, rival || isUnclear, photo.unlisted) };
   }
   // The photo shows no amount there: what the scan was sure of fills it, anything less is asked.
   const sure = had?.read.doubt ? undefined : had?.line.strength;
@@ -76,8 +84,15 @@ function joinLine(line: Line, photo: LineRead, had: { line: Line; read: LineRead
   };
 }
 
-/** The scan's line each of the photo's is: of the same name, else the only one whose name is the other's cut short. */
-function pairs(had: readonly Line[], seen: readonly Line[]): ReadonlyMap<Line, Line> {
+/**
+ * The scan's line each of the photo's is: of the same name, else the only one whose name is the other's cut short, or,
+ * where no list has it (`isUnlisted`), the other's misread.
+ */
+function pairs(
+  had: readonly Line[],
+  seen: readonly Line[],
+  isUnlisted: (line: Line) => boolean,
+): ReadonlyMap<Line, Line> {
   const found = new Map<Line, Line>();
   for (const line of seen) {
     const same = had.find((one) => key(one.name) === key(line.name));
@@ -87,7 +102,10 @@ function pairs(had: readonly Line[], seen: readonly Line[]): ReadonlyMap<Line, L
   const rest = seen.filter((line) => !found.has(line));
   for (const one of had) {
     if (taken.has(one)) continue;
-    const [line, ...more] = rest.filter((other) => isCut(one, other));
+    const [line, ...more] = rest.filter(
+      (other) =>
+        isCut(one, other) || ((isUnlisted(one) || isUnlisted(other)) && isMisread(one.name, other.name)),
+    );
     if (line && !more.length && !found.has(line)) found.set(line, one);
   }
   return found;
@@ -169,7 +187,9 @@ export function joinScans(live: ScannedMedication, photo: ScannedMedication): Sc
     return had.length
       ? filledBy(live, photo, named)
       : withOther(filledBy(photo, live, hasName(photo) || !hasName(live)), live.strength);
-  const before = pairs(had, seen);
+  const isUnlisted = ({ name }: Line) =>
+    !!live.lineReads?.[name]?.unlisted || !!photo.lineReads?.[name]?.unlisted;
+  const before = pairs(had, seen, isUnlisted);
   const shown = new Set(before.values());
   const joined = [
     ...seen.map((line) => {
@@ -190,9 +210,10 @@ export function joinScans(live: ScannedMedication, photo: ScannedMedication): Sc
     ...had
       .filter((line) => !shown.has(line))
       .map((line) => {
-        const { amounts } = readIn(live, line);
+        const read = readIn(live, line);
+        const { amounts } = read;
         // Its row isn't in the photo: there is none to show.
-        return { line, read: reading(undefined, amounts.map(as("scan")), amounts.length > 0) };
+        return { line, read: reading(undefined, amounts.map(as("scan")), amounts.length > 0, read.unlisted) };
       }),
   ].slice(0, LINES_MAX);
   const per = live.ingredients?.per ?? photo.ingredients?.per;

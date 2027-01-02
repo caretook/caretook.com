@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MEDICATION_LIMITS } from "../../db/schema/medications/medication";
 import { supplementList } from "../medications/supplementNames";
 import { drugNames, matchDrug, nearDrug } from "./drugMatch";
-import { joinedParts, panelIngredients, panelParts, servingIn } from "./factsPanel";
+import { factsSigns, joinedParts, panelIngredients, panelParts, servingIn } from "./factsPanel";
 import { NOT_TURNED, stillReading, type TurnPart, turnReading, type TurnSpec, turnStep } from "./turn";
 
 const LISTED = drugNames(["Aspirin", "Doxylamine", "Examplol", "Riboflavin", "Etodolac (Lodine)"]);
@@ -101,7 +101,21 @@ describe("a facts panel", () => {
     ];
     expect(said(...table)).toEqual(["Vitamin K: 70 mcg", "Iodine: 90 mcg", "Echinacea: 340 mg"]);
     // Near a medicine is not that medicine.
-    expect(said(...table.slice(0, 2), at("Examplal 70 mg", 10, 15))).toEqual([":"]);
+    expect(said(...table.slice(0, 2), at("Examplal 70 mg", 10, 15))).toEqual(["Examplal: 70 mg"]);
+  });
+
+  it("calls a supplement's row no list knows by its printed words, never what is there as food", () => {
+    const head = at("Supplement Facts", 10, 10);
+    expect(said(head, at("Madeup-root extract (leaf) .... 120 mg 12%", 10, 15))).toEqual([
+      "Madeup-root extract (leaf): 120 mg",
+    ]);
+    expect(said(head, at("Blue made up moss", 10, 15), at("45 mg", 60, 15))).toEqual([
+      "Blue made up moss: 45 mg",
+    ]);
+    for (const row of ["Total Carbohydrate 2 g", "Dietary Flber 1 g", "Includes 2 g"])
+      expect(said(head, at(row, 10, 15))).toEqual([":"]);
+    // Nothing says it is a supplement's.
+    expect(said(at("Serving Size 1 cup", 10, 10), at("Madeup root 120 mg", 10, 15))).toEqual([":"]);
   });
 });
 
@@ -149,8 +163,8 @@ describe("a facts panel as a camera reads it", () => {
     expect(row("Vitamim A (as made up) 90 mcg")).toEqual(["Vitamin A: 90 mcg"]);
     expect(row("Magnezium 90 mg")).toEqual(["Magnesium: 90 mg"]);
     // Iron or another; vitamin B1, B2 or another.
-    expect(row("Iran 9 mg")).toEqual([":"]);
-    expect(row("Vitamin B4 9 mg")).toEqual([":"]);
+    expect(row("Iran 9 mg")).toEqual(["Iran: 9 mg"]);
+    expect(row("Vitamin B4 9 mg")).toEqual(["Vitamin B4: 9 mg"]);
     // A drug's panel has no supplement a letter off.
     expect(said(at("Active ingredient", 10, 10), at("Magnezium 90 mg", 10, 13))).toEqual([]);
   });
@@ -245,7 +259,9 @@ describe("a supplement's panel with the long list of supplements", () => {
   });
 
   it("knows none of its names without it, nor on a drug's panel", () => {
-    expect(said(at("Supplement Facts", 10, 10), at("Madeup root 50 mg", 10, 16))).toEqual([":"]);
+    expect(said(at("Supplement Facts", 10, 10), at("Madeup root 50 mg", 10, 16))).toEqual([
+      "Madeup root: 50 mg",
+    ]);
     expect(parts("Madeup root 50 mg", "Active ingredients")).toEqual([]);
   });
 
@@ -395,6 +411,20 @@ describe("how a line's amount was read", () => {
     expect(zinc("", "0 mg")).toEqual({ amounts: [] });
   });
 
+  it("is asked of a row no list knows only where its words may be misread, its spellings one line", () => {
+    const row = (name: string, amount = "40 mg"): TurnPart => ({ ...part(name, amount), unlisted: true });
+    const reads = (...names: string[]) => turned(...names.map((name) => [row(name), iron])).lineReads ?? {};
+    const clear = reads("Madeup root", "Madeup root", "Madeup root", "Madeuq root");
+    expect(Object.keys(clear)).toEqual(["Iron", "Madeup root"]);
+    expect(clear["Madeup root"]).toMatchObject({ amounts: [{ amount: "40 mg", looks: 4 }], unlisted: true });
+    expect(clear["Madeup root"]?.doubt).toBeUndefined();
+    expect(reads("Madeup root", "Madeuq root")["Madeup root"]?.doubt).toBe(true);
+    expect(reads("Madeup r00t", "Madeup r00t")["Madeup r00t"]?.doubt).toBe(true);
+    // A listed name a few letters off is that one, misread.
+    const both = turned(...[1, 2, 3].map(() => [part("Selenium", "40 mg"), row("Selenlum"), iron])).lineReads;
+    expect(Object.keys(both ?? {})).toEqual(["Iron", "Selenium"]);
+  });
+
   it("takes a look that missed what a liquid's amount is in for the same amount", () => {
     const looks = ["160 mg", "160 mg", "160 mg/5 mL", "160 mg/5 mL"].map((amount) => [
       part("Examplol", amount, "drug"),
@@ -471,5 +501,28 @@ describe("a box's turn", () => {
     expect(joined.name.length).toBeLessThanOrEqual(MEDICATION_LIMITS.name);
     expect(joined.name).toMatch(/xampline [A-Z]\d+$/);
     expect(joined.strength).toBeNull();
+  });
+});
+
+describe("whether a view shows a panel whole", () => {
+  const frame = { x: 0, y: 0, width: 1, height: 1 };
+  const rows = [at("Vitamin K 70 mcg", 10, 20), at("Iodine 90 mcg", 10, 30)];
+  const head = at("Supplement Facts", 10, 10);
+  const end = at("Other ingredients: rice flour", 10, 40);
+
+  it("wants its heading, something under its rows, and no row at the picture's edge", () => {
+    expect(factsSigns([head, ...rows, end], frame)).toMatchObject({ head: true, end: true, inside: true });
+    expect(factsSigns([head, ...rows], frame)).toMatchObject({ head: true, end: false, inside: false });
+    expect(factsSigns([...rows, end], frame)).toMatchObject({ head: false, inside: false });
+    const cut = at("Zinc 11 mg", 0, 35);
+    expect(factsSigns([head, ...rows, cut, end], frame)).toMatchObject({ end: true, inside: false });
+    // What stands under the panel may be cut.
+    expect(factsSigns([head, ...rows, end, at("made-up words", 0, 60)], frame).inside).toBe(true);
+  });
+
+  it("ends a Drug Facts panel by its own headings", () => {
+    const drug = [at("Drug Facts", 10, 10), at("Active ingredient", 10, 20), at("Examplol 5 mg", 10, 30)];
+    expect(factsSigns([...drug, at("Warnings", 10, 50)], frame)).toMatchObject({ end: true, inside: true });
+    expect(factsSigns(drug, frame).end).toBe(false);
   });
 });

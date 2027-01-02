@@ -4,7 +4,15 @@ import type { FoodField } from "./nutritionCheck";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_UNITS, nutritionDetailsZSchema } from "@caretook/data/schema";
 import { editRow, reviewRows } from "../scan/reviewRows";
-import { acceptFood, checkedFood, foodQuestions, foodRow, foodRules, nearTitles } from "./nutritionCheck";
+import {
+  acceptFood,
+  checkedFood,
+  foodQuestions,
+  foodRow,
+  foodRules,
+  nearTitles,
+  retakenFood,
+} from "./nutritionCheck";
 
 // A made-up oat cereal, a can of a made-up drink, and the group's own foods.
 
@@ -175,4 +183,28 @@ it("a past food is near by a whole word it shares, the most logged first", () =>
   expect(nearTitles(past("Oatmeal", "Oat Bread", "oat & honey crunch"), "Oat & Honey Crunch")).toEqual([
     "Oat Bread",
   ]);
+});
+
+describe("a food's panel photographed again from its check", () => {
+  it("has the new photo's numbers, and what the person answered as they left it", () => {
+    const { say, row } = check({ ...CEREAL, calories: { amount: 20, row: "Calories 20", doubt: true } });
+    say("name", "Crunch");
+    say("had", "2");
+    say("protein", "4 g");
+    const photo = {
+      ...CEREAL,
+      name: null,
+      nutrients: { ...CEREAL.nutrients, iron: { amount: 8, row: "Iron 8mg", doubt: true as const } },
+    };
+    const now = retakenFood(CEREAL, photo, row());
+    expect(now.scanned.name).toEqual(CEREAL.name);
+    expect(now.row.values).toMatchObject({
+      name: "Crunch",
+      had: "2",
+      calories: "230",
+      protein: "4 g",
+      iron: "8 mg",
+    });
+    expect(now.row.unsure).toEqual(["iron"]);
+  });
 });

@@ -27,15 +27,12 @@ export const scan = defineNamespace("scan", {
   // A box's facts panel, with more in it than a moving camera reads: one photo does.
   panel: {
     // `panel`: its heading as printed, in English on every box.
-    photo: "{{panel}}: too much to scan. Fill the box, then take a photo.",
-    // One too long to read by camera goes by steps: its front, then its photo.
-    frontFirst: "This {{panel}} panel is long. First turn to the front for the name.",
-    photoNow: "Now the {{panel}} panel: fill the box, then take a photo.",
-    front: "{{panel}} read. Now turn to the front for the name.",
-    // A food's name is read off a photo of its front.
+    photo: "{{panel}}: fill the box and hold still for a photo.",
+    missedRows: "That photo missed some rows. Tap Take Photo.",
+    front: "Photo taken. Now turn to the front for the name.",
+    skipPhoto: "Skip photo",
+    retake: "Retake photo",
     // store-build:
-    foodFrontFirst: "{{panel}} found. First take a photo of the front, for the name.",
-    foodFront: "{{panel}} read. Now take a photo of the front, for the name.",
     found: "Found",
     photoTaken: "Photo taken",
     // store-build end
@@ -153,7 +150,7 @@ export const scan = defineNamespace("scan", {
       // The panel's own heading, in English on every US package.
       food: {
         name: "Food label",
-        how: "Show the Nutrition Facts panel. Then take a photo of the front, for the name, and one of the panel.",
+        how: "Start with the Nutrition Facts panel. Then turn to the front for the name.",
       },
       // store-build end
       list: {

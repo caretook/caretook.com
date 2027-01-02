@@ -9,7 +9,7 @@ import type { FoodField } from "~/lib/timeline/nutritionCheck";
 import { nutritionText, scan, timelineForms } from "@caretook/data/i18n";
 import { useState } from "react";
 import { IngredientTable } from "~/components/medications/IngredientTable";
-import { ScanReview } from "~/components/scan";
+import { RetakePhoto, ScanReview } from "~/components/scan";
 import { Chevron } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useCachedSettings } from "~/lib/app-shell/me";
@@ -48,6 +48,7 @@ export function NutritionLabelCheck({
   front,
   shown,
   onSaved,
+  onRetake,
   ...walk
 }: {
   scanned: ScannedNutrition;
@@ -58,6 +59,8 @@ export function NutritionLabelCheck({
   /** The screen shows the save's Undo itself (a line in Jot), so there is no toast. */
   shown?: (action: RecentAction) => void;
   onSaved: () => void;
+  /** Its panel is photographed again: the check as it stands, for `retakenFood`. Left out where no camera is. */
+  onRetake?: (row: ReviewRow<FoodField>) => void;
 } & Pick<Review, "step" | "kept" | "held" | "keep" | "onSkip" | "onCancel" | "readAs">) {
   const t = useText(scan);
   const named = useText(nutritionText);
@@ -88,25 +91,28 @@ export function NutritionLabelCheck({
     };
     return (
       <>
-        <button
-          type="button"
-          className="motion-colors hover:bg-base-200 rounded-field flex min-h-12 w-full items-center gap-2 text-start"
-          aria-expanded={at.open}
-          disabled={at.disabled}
-          data-scan-table-fold=""
-          onClick={at.onToggle}
-        >
-          <span className="min-w-0 grow">
-            {t("food.table", { count: NUTRIENT_KEYS.filter((key) => row.values[key]).length })}
-            {left > 0 && <span className="text-muted">{` · ${t("review.toCheck", { count: left })}`}</span>}
-            {unread > 0 && (
-              <span className="text-muted" data-scan-unread={unread}>
-                {` · ${t("food.unread", { count: unread })}`}
-              </span>
-            )}
-          </span>
-          <Chevron open={at.open} closed="down" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            className="motion-colors hover:bg-base-200 rounded-field flex min-h-12 min-w-0 grow items-center gap-2 text-start"
+            aria-expanded={at.open}
+            disabled={at.disabled}
+            data-scan-table-fold=""
+            onClick={at.onToggle}
+          >
+            <span className="min-w-0 grow">
+              {t("food.table", { count: NUTRIENT_KEYS.filter((key) => row.values[key]).length })}
+              {left > 0 && <span className="text-muted">{` · ${t("review.toCheck", { count: left })}`}</span>}
+              {unread > 0 && (
+                <span className="text-muted" data-scan-unread={unread}>
+                  {` · ${t("food.unread", { count: unread })}`}
+                </span>
+              )}
+            </span>
+            <Chevron open={at.open} closed="down" />
+          </button>
+          {onRetake && <RetakePhoto disabled={at.disabled} onPress={() => onRetake(row)} />}
+        </div>
         {at.open && (
           <IngredientTable
             className="pb-2"

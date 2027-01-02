@@ -5,7 +5,7 @@ import type { ProviderRole } from "./medicationProviders";
 import type { SuggestedProvider } from "./scanFill";
 import type { ReviewRow } from "../scan/reviewRows";
 
-import { fitsContact, guessMedicationType, PANEL_TYPES } from "@caretook/data/domain";
+import { fitsContact, guessMedicationType, isMisread, PANEL_TYPES } from "@caretook/data/domain";
 import {
   hasNamedLines,
   INGREDIENT_LIMITS,
@@ -15,6 +15,7 @@ import {
   shownIngredients,
   strengthsTogether,
 } from "@caretook/data/schema";
+import { retakenRow } from "../scan/retaken";
 import { contactMatch } from "./contactMatch";
 import { fitsRole } from "./medicationProviders";
 import { strengthKey } from "./scannedMedications";
@@ -501,6 +502,93 @@ export function checkedInput(
     added: {
       ...(prescriber.newName && { prescriber: prescriber.newName }),
       ...(pharmacy.newName && { pharmacy: pharmacy.newName }),
+    },
+  };
+}
+
+/**
+ * A label's check once its panel was photographed again: the new photo's rows in place of the old one's, and the
+ * check's row as the person left it, each answer with its own line (`retakenRow`). Every other value stays the
+ * scan's. A line the new photo lacks stays only where the person answered it; one it shows no amount of keeps the
+ * amount read before.
+ */
+export function retakenLabel(
+  was: ScannedMedication,
+  photo: ScannedMedication,
+  row: ReviewRow<CheckField>,
+  providers: readonly PickableProvider[],
+): { scanned: ScannedMedication; row: ReviewRow<CheckField> } {
+  const linesOf = ({ name, strength, ingredients, panel }: ScannedMedication) =>
+    namedLines(ingredients ?? (panel && name ? { lines: [{ name, ...(strength && { strength }) }] } : null));
+  const [old, seen] = [linesOf(was), linesOf(photo)];
+  if (!seen.length) return { scanned: was, row };
+  const keyOf = (i: number, of: readonly unknown[]): CheckField =>
+    of.length > 1 ? `amount-${i}` : "strength";
+  const before = (name: string) => {
+    const same = old.findIndex((one) => one.name.toLowerCase() === name.toLowerCase());
+    return same < 0 ? old.findIndex((one) => isMisread(one.name, name)) : same;
+  };
+  const answered = [...(row.byHand ?? []), ...(row.settled ?? [])];
+  const found = new Set(seen.map(({ name }) => before(name)));
+  const kept = old.filter(
+    (_, i) =>
+      !found.has(i) && answered.includes(keyOf(i, old)) && !(old.length > 1 && row.values[`off-${i}`]),
+  );
+  const reads = { ...was.lineReads };
+  for (const { name } of old) if (!kept.some((one) => one.name === name)) delete reads[name];
+  const lines = [...seen, ...kept].map(({ name, strength }) => {
+    const had = old[before(name)];
+    const read = photo.lineReads?.[name];
+    // It shows the row, and not how much: what was read of that before stands.
+    const takes = !strength && !read?.amounts.length && had?.strength;
+    if (read && !takes) reads[name] = read;
+    const amount = strength ?? (takes ? had.strength : undefined);
+    return { name, ...(amount && { strength: amount }) };
+  });
+  const per = photo.ingredients?.per ?? was.ingredients?.per;
+  const panel = photo.panel ?? was.panel;
+  const scanned: ScannedMedication = {
+    ...was,
+    ...(panel && { panel }),
+    strength: lines.length === 1 ? (lines[0]!.strength ?? null) : was.strength,
+    ingredients: { ...(per && { per }), lines: lines.slice(0, INGREDIENT_LIMITS.lines) },
+    lineReads: reads,
+  };
+  const { reading } = labelRow(scanned, providers);
+  const isPanels = (key: CheckField) =>
+    isAmount(key) || isOff(key) || (key === "strength" && lines.length === 1);
+  const wasOf = (key: CheckField) => {
+    if (!isPanels(key)) return key;
+    const at = before(lines[isAmount(key) ? Number(key.slice("amount-".length)) : 0]!.name);
+    return at < 0 ? null : keyOf(at, old);
+  };
+  const next = retakenRow(row, reading, wasOf);
+  const values = { ...next.values };
+  // The rest is no photo's of the panel: as the person left it.
+  for (const key of CHECK_FIELDS)
+    if (!isPanels(key)) {
+      delete values[key];
+      if (row.values[key] !== undefined) values[key] = row.values[key];
+    }
+  const taken = lines.flatMap(({ name }, i): [CheckField, string][] => {
+    const off = old.length > 1 ? row.values[`off-${before(name)}`] : undefined;
+    return off && lines.length > 1 ? [[`off-${i}`, off]] : [];
+  });
+  const own = (list: readonly CheckField[] = []) =>
+    list.filter((key) => !isAmount(key) && !isOff(key) && !(key === "strength" && isPanels(key)));
+  const both = (list: readonly CheckField[] | undefined, of: readonly CheckField[] | undefined) => [
+    ...new Set([...own(of), ...(list ?? []).filter(isPanels)]),
+  ];
+  return {
+    scanned,
+    row: {
+      ...next,
+      values: { ...values, ...Object.fromEntries(taken) },
+      unsure: both(next.unsure, row.unsure),
+      asked: both(next.asked, row.asked),
+      ...(row.byHand && { byHand: both(next.byHand, row.byHand) }),
+      ...(row.settled && { settled: both(next.settled, row.settled) }),
+      ...(row.order && { order: both(next.order, row.order) }),
     },
   };
 }

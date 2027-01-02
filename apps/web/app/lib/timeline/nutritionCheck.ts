@@ -14,6 +14,7 @@ import {
   NUTRITION_LIMITS,
   TIMELINE_LIMITS,
 } from "@caretook/data/schema";
+import { retakenRow } from "../scan/retaken";
 import { foldName } from "./timelineFilterQuery.sync";
 
 // One scanned food or drink on its way through its quick check (`NutritionLabelCheck`): its reading as the shared
@@ -334,3 +335,41 @@ export function foodQuestions(
   ];
   return keys.map((key) => foodAsk(scanned, row, key, around));
 }
+
+/**
+ * A food's check once its panel was photographed again: the new photo's numbers in place of the old one's, and the
+ * name, how many and when as the person left them (`retakenRow`).
+ */
+export function retakenFood(
+  was: Scanned,
+  photo: Scanned,
+  row: ReviewRow<FoodField>,
+): { scanned: Scanned; row: ReviewRow<FoodField> } {
+  if (!photo.panel) return { scanned: was, row };
+  const scanned = { ...photo, name: was.name };
+  const { reading } = foodRow(scanned, new Date());
+  const had = foodRow(was, new Date()).reading;
+  const next = retakenRow(row, reading, (key) =>
+    OWN.includes(key) || had.values[key] !== undefined || had.unsure.includes(key) ? key : null,
+  );
+  const values = { ...next.values };
+  for (const key of OWN) {
+    delete values[key];
+    if (row.values[key] !== undefined) values[key] = row.values[key];
+  }
+  // A number typed for a row this photo doesn't show is the person's all the same.
+  for (const key of row.byHand ?? []) if (row.values[key] !== undefined) values[key] = row.values[key];
+  const own = (list: readonly FoodField[] = []) => list.filter((key) => OWN.includes(key));
+  return {
+    scanned,
+    row: {
+      ...next,
+      values,
+      unsure: [...new Set([...own(row.unsure), ...next.unsure.filter((key) => !OWN.includes(key))])],
+      ...(row.byHand && { byHand: row.byHand }),
+      ...(row.settled && { settled: row.settled }),
+    },
+  };
+}
+/** What no panel says. */
+const OWN: readonly FoodField[] = ["name", "had", "at"];

@@ -49,6 +49,23 @@ const doubted = ({ lineReads = {} }: ScannedMedication) =>
   Object.keys(lineReads).filter((name) => lineReads[name]!.doubt);
 
 describe("a photo of a box the scan was reading", () => {
+  it("is the scan's row no list knows, read a letter otherwise, and not a second one", () => {
+    const unlisted = (name: string) =>
+      box(
+        "Example Daily",
+        { [name]: "40 mg", Zinc: "11 mg" },
+        {
+          lineReads: {
+            [name]: { amounts: [{ amount: "40 mg" }], unlisted: true },
+            Zinc: { amounts: [{ amount: "11 mg" }] },
+          },
+        },
+      );
+    const joined = joinScans(unlisted("Madeuq root"), unlisted("Madeup root"));
+    expect(strengths(joined)).toEqual({ "Madeup root": "40 mg", Zinc: "11 mg" });
+    expect(doubted(joined)).toEqual([]);
+  });
+
   it("gives the rows and amounts, and what the scan read otherwise is asked", () => {
     const live = box("Example Daily", { Iron: "18 mg", Manganese: "23 mg", Zinc: [["1 mg", 1]] });
     const photo = box("", { Iron: "18 mg", Manganese: "2.3 mg", Zinc: "11 mg", Copper: "2 mg" });
