@@ -729,8 +729,11 @@ test(
           !(await D.evaluate(bodyHas(tag))),
         );
         await continueToPassword(D, "caretaker@example.com");
+        progress("shared link: the password box is here");
         await D.locator('input[name="password"]').fill(PASSWORD);
+        progress("shared link: the password is in");
         await passwordSubmit(D).click();
+        progress("shared link: Sign in is tapped");
         await wf(
           D,
           `location.pathname === ${JSON.stringify(entryPath(N1))} && ${editorHas(`${tag} first words`)}`,
