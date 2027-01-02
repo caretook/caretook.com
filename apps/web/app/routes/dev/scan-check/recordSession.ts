@@ -27,7 +27,7 @@ type Values = Partial<Record<string, string>>;
 /** A photo as it is held until the recording is saved, which names its file. */
 export type HeldPhoto = { picture: Blob; seen: Omit<RecordedPhoto, "file" | "bytes" | "sha256"> };
 /** What the food's check holds that no package says: how much they had, and when. */
-const OF_THE_MEAL = ["had", "at"];
+export const OF_THE_MEAL: readonly string[] = ["had", "at"];
 const printed = (values: Values) =>
   Object.fromEntries(Object.entries(values).filter(([key]) => !OF_THE_MEAL.includes(key)));
 
@@ -94,8 +94,8 @@ export function recordSession({ mode, header }: { mode: RecordingMode; header: R
       keeper.fresh();
     } else if (seen.saw === "fresh") {
       dropped = true;
-      keeper.fresh();
-      note("fresh");
+      keeper.fresh(seen.last);
+      note("fresh", seen.last && { last: true });
     } else if (seen.saw === "on") {
       keeper.goOn(seen.at);
       note("on");

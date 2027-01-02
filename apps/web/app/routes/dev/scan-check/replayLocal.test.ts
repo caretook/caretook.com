@@ -1,5 +1,6 @@
 import type { RecordedNames, ScanRecording } from "~/lib/scan/recording";
 import type { BandResult, Marks, Replayed, SavedRun, TurnResult } from "~/lib/scan/replay";
+import type { FactsResult, SavedFacts } from "~/lib/scan/replayFacts";
 
 import { scanLanguagesFor } from "@caretook/data/domain";
 import { parseLanguage } from "@caretook/data/language";
@@ -19,6 +20,8 @@ import {
   savedRun,
   withMarks,
 } from "~/lib/scan/replay";
+import { factsReport, hasFacts, savedFacts } from "~/lib/scan/replayFacts";
+import { foodTarget, playedFacts } from "./playedFacts";
 import { checkTarget } from "./scanCheck";
 
 // The recordings kept on this Mac, outside the repo, run through the reading as it is here: `pnpm scan:replay`
@@ -56,7 +59,12 @@ const listsOf = ({ medicines, supplements }: RecordedNames) => {
   return kept.get(key)!;
 };
 /** A recording's own kind, each counted apart: a free record has no end, so its counts are no scan's as the app has it. */
-const KINDS = { app: "as the app", free: "free record", old: "from before the modes" };
+const KINDS = {
+  app: "as the app",
+  free: "free record",
+  old: "from before the modes",
+  food: "a food, its live views alone",
+};
 type Kind = keyof typeof KINDS;
 
 describe("the recordings on this Mac", () => {
@@ -81,6 +89,7 @@ describe("the recordings on this Mac", () => {
     }));
     return (at: number) => (had.filter(({ from }) => from <= at).at(-1) ?? had[0]!).target;
   };
+  const facts: FactsResult[] = [];
   const stills: string[] = [];
   const unnamed: string[] = [];
   const skipped: string[] = [];
@@ -92,10 +101,17 @@ describe("the recordings on this Mac", () => {
       const parsed = parseRecording(readFileSync(join(dir, name), "utf8"));
       if ("error" in parsed) throw new Error(`${name} is no recording: ${parsed.error}`);
       const recording = withMarks(parsed.recording, marks[name]);
+      if (hasFacts(recording))
+        return void facts.push({ name, ...playedFacts(recording, targetOf(recording)) });
       if (recording.still) return void stills.push(name);
       // Saved before the reader had said anything: nothing to replay.
       if (!recording.frames.length) return void skipped.push(name);
       if (recording.mode && !recording.names) return void unnamed.push(name);
+      if (recording.of === "nutritionLabel") {
+        // With no check opened, as a free record has none, the live reading is held against the marks.
+        const { fields, reading, shownFirst } = replay(recording, foodTarget(recording));
+        return void results.push({ name, kind: "food", fields, values: reading.values, shownFirst });
+      }
       const label = (recording.code && printLabel(recording.code)) || undefined;
       const kind = recording.mode ?? "old";
       const { fields, reading, shownFirst } = replay(recording, targetOf(recording), label);
@@ -129,7 +145,7 @@ describe("the recordings on this Mac", () => {
   it("the report", () => {
     const { SCAN_REPLAY_SHOW, SCAN_REPLAY_STRICT, SCAN_REPLAY_SAVE, SCAN_REPLAY_AGAINST } = process.env;
     const against = SCAN_REPLAY_AGAINST
-      ? (JSON.parse(readFileSync(runFile(SCAN_REPLAY_AGAINST), "utf8")) as SavedRun)
+      ? (JSON.parse(readFileSync(runFile(SCAN_REPLAY_AGAINST), "utf8")) as SavedRun & { facts?: SavedFacts })
       : undefined;
     for (const kind of Object.keys(KINDS) as Kind[]) {
       const own = results.filter((one) => one.kind === kind);
@@ -138,6 +154,10 @@ describe("the recordings on this Mac", () => {
           `\n${KINDS[kind]}:\n${replayReport(own, { show: SCAN_REPLAY_SHOW === "1", against })}\n\n`,
         );
     }
+    if (facts.length)
+      process.stdout.write(
+        `\nplayed to the check, photos and all, each fact against what was left there:\n${factsReport(facts, { show: SCAN_REPLAY_SHOW === "1", against: against?.facts })}\n\n`,
+      );
     // What a scan as the app has it did, and when its one turn ends at this commit: field names, never a value.
     for (const { name, turn, said } of turns)
       process.stdout.write(
@@ -177,10 +197,20 @@ describe("the recordings on this Mac", () => {
     const dropped = told.filter(({ band }) => band.dropped.length).map(({ name }) => name);
     if (SCAN_REPLAY_SAVE) {
       mkdirSync(join(dir, "runs"), { recursive: true, mode: 0o700 });
-      writeFileSync(runFile(SCAN_REPLAY_SAVE), JSON.stringify(savedRun(results)), { mode: 0o600 });
+      writeFileSync(
+        runFile(SCAN_REPLAY_SAVE),
+        JSON.stringify({ ...savedRun(results), facts: savedFacts(facts) }),
+        { mode: 0o600 },
+      );
     }
     if (SCAN_REPLAY_STRICT !== "1") return;
     // Scanned on past all green, nothing that stood clean may come in doubt (B-3624).
+    const wrongFacts = facts.flatMap(({ name, facts: all }) =>
+      Object.entries(all).flatMap(([key, one]) =>
+        one.verdict === "wrong" && !one.asked ? [`${name}: ${key}`] : [],
+      ),
+    );
+    expect(wrongFacts, "a wrong fact the check didn't ask about").toEqual([]);
     expect(dropped, "a value that stood clean came in doubt with a later look").toEqual([]);
     // Each kind by itself, and all of them said, whichever fails.
     const failed = (Object.keys(KINDS) as Kind[]).flatMap((kind) => {

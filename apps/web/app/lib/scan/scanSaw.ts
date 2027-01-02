@@ -22,8 +22,11 @@ export type ScanSaw =
    * off it, or why there is none. `told`: what the phone says of how its camera took it.
    */
   | ({ saw: "photo"; picture: Blob; text: ScanText | null; why?: string } & PhotoHow)
-  /** What was read so far is dropped, and the reading starts from nothing (Start over, the app left). */
-  | { saw: "fresh" }
+  /**
+   * What was read so far is dropped, and the reading starts from nothing (Start over, the app left), or from the
+   * `last` views alone: they turned out to be another reader's.
+   */
+  | { saw: "fresh"; last?: true }
   /** The scan stopped by itself, and why: its turn `held` or ran to its `limit`, or all was read. */
   | { saw: "over"; why: "held" | "limit" | "enough" }
   /** It went on after that: "Keep scanning", or by itself where nothing ends it (`endless`). */

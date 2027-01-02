@@ -504,7 +504,7 @@ export function useScan<Kind extends string>({
    */
   const clean = ({ keeps = false, by = followed }: { keeps?: boolean; by?: OneReader<Kind> | null } = {}) => {
     if (keeps) return void (view.current && see(view.current));
-    onSaw?.({ saw: "fresh" });
+    onSaw?.({ saw: "fresh", ...(by !== followed && { last: true as const }) });
     live.current = liveReading<string>(
       by?.target.knowsWord,
       undefined,

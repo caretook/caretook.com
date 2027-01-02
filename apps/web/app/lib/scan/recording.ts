@@ -44,6 +44,8 @@ export type RecordedRun = {
   knownFrom?: number;
   /** The names it was read with, from the read at each time on. The first is what the run began with. */
   names?: (RecordedNames & { at: number })[];
+  /** It began with the last views of the run before it, which another reader had read till then. */
+  goesOn?: true;
   /** When the scan went on after it had stopped, right after the read at that time. */
   goneOn?: number[];
   /** A photo, a file or pasted words, read in the camera's place: then there are no frames. No replay plays it. */
@@ -139,6 +141,7 @@ export function recorder({
   const events: RecordedEvent[] = [];
   let start: number | null = null;
   let dropped = false;
+  let goesOn = false;
   let code: string | undefined;
   /** The names there are now, and those the reading started with. */
   let names: RecordedNames | undefined;
@@ -153,6 +156,7 @@ export function recorder({
     /** `wall`: the same moment by the clock of `note`, where `at` is one that stands while a scan rests. */
     see(text: ScanText, at: number, wall = at): number {
       if (dropped) layAside();
+      if (dropped && goesOn && before.length) run.goesOn = true;
       dropped = false;
       if (start === null) {
         start = at;
@@ -184,8 +188,10 @@ export function recorder({
       names = { medicines, supplements };
       namesFirst ??= names;
     },
-    fresh() {
+    /** `last`: it starts from the last views of what was kept so far. */
+    fresh(last = false) {
       dropped = true;
+      goesOn = last;
       namesFirst = names;
     },
     /** A still was read: a run of its own. A code in it proves nothing of a scan, so none is kept. */

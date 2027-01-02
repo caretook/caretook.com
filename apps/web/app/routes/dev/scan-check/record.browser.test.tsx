@@ -13,6 +13,7 @@ import { scanClock } from "../../../../test/scanClock";
 import { capture, onPhone } from "../../../../test/standInCapture";
 import { scanCue } from "../../../../test/turnLabel";
 import { replayTurn } from "~/lib/scan/replay";
+import { playedFacts } from "./playedFacts";
 import { checkTarget } from "./scanCheck";
 import { Start } from "./start";
 
@@ -257,6 +258,18 @@ test("records a food as Jot scans it: its panel's photo, its front, its check, a
   expect(photo?.seen).toMatchObject({ live: true, taken: true, told: { width: 4032 } });
   expect(photo?.seen.lit).not.toBeNull();
   expect(photo?.seen.text?.lines.map(({ text }) => text)).toContain("Potassium 235mg 6%");
+  // Played again to its check, photo and all: what was typed or marked there is wrong, and the rest found.
+  const kept = { file: "", bytes: 1, sha256: "" };
+  const { facts } = playedFacts(
+    { ...first!, photos: photos[0]!.map(({ seen }) => ({ ...seen, ...kept })) },
+    checkTarget(first!.day),
+  );
+  const not = Object.entries(facts).filter(([, { verdict }]) => verdict !== "found");
+  expect(Object.fromEntries(not.map(([key, { verdict }]) => [key, verdict]))).toEqual({
+    name: "wrong",
+    protein: "wrong",
+  });
+  expect(facts.potassium?.verdict).toBe("found");
 });
 
 test("a photo is kept as its own, apart from what the camera saw, with no Done in a free record", async () => {
