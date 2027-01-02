@@ -1152,9 +1152,21 @@ function namedByOther(rows: readonly ScanRow<PaperFindField>[]) {
     if (!other || named.length > 1 || gone.has(other)) return row;
     gone.add(other);
     // Whichever says the hour: a day alone never takes the other's away.
-    const when = [row, other].map((one) => one.reading.values.when).find((one) => one?.includes("T"));
+    const hour = [row, other].find((one) => one.reading.values.when?.includes("T"));
+    const when = hour?.reading.values.when;
     const values = { ...other.reading.values, ...row.reading.values, ...(when && { when }) };
-    return { ...row, reading: { ...row.reading, values }, source: `${row.source}\n${other.source}` };
+    const source = `${row.source}\n${other.source}`;
+    if (hour !== other) return { ...row, reading: { ...row.reading, values }, source };
+    // An hour the other row doubts stays doubted here: by its field alone only where neither doubts more.
+    const { byField: _, ...bare } = row;
+    const doubts = [row, other].filter((one) => one.doubt);
+    return {
+      ...bare,
+      reading: { values, unsure: [...new Set([...row.reading.unsure, ...other.reading.unsure])] },
+      source,
+      ...(doubts[0] && { doubt: doubts[0].doubt }),
+      ...(doubts.length > 0 && doubts.every((one) => one.byField) && { byField: true as const }),
+    };
   });
   return whole.filter((_, at) => !gone.has(rows[at]!));
 }

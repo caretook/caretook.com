@@ -1081,3 +1081,8 @@ describe("an order for a visit in a chart's words", () => {
       expect(told(line), line).toEqual([]);
   });
 });
+    // An hour its own row doubts is doubted in the one row too.
+    for (const line of ["Arrive by 8:45 AM", "Office hours until 5:00 PM"])
+      expect(next("3/20/2031", "3/20/2031 Cardiology", line), line).toMatchObject([
+        { name: "Cardiology", doubt: "unsure", asked: ["when"] },
+      ]);
