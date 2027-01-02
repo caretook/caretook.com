@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 // The secure storage plugin, mocked: a keychain of one app.
 const keychain = vi.hoisted(() => {
@@ -133,12 +133,16 @@ describe("tokenStore", () => {
       keychain.items.set("caretook.session-token", "earlier.token");
     });
 
-    it("drops that token, and keeps the one of whoever signs in next", async () => {
+    it("drops that token, saying so without it, and keeps the one of whoever signs in next", async () => {
+      const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+      onTestFinished(() => warned.mockRestore());
       expect(await tokenStore.header()).toEqual({});
       expect(keychain.items.size).toBe(0);
       await tokenStore.set("signed.token");
       resetTokenCache();
       expect(await tokenStore.get()).toBe("signed.token");
+      expect(warned).toHaveBeenCalledOnce();
+      expect(JSON.stringify(warned.mock.calls)).not.toContain("earlier.token");
     });
 
     it("never sends it while it can't be removed, and drops it at a later try", async () => {

@@ -202,14 +202,19 @@ export const syncUserId = (): string | null => ready?.userId ?? null;
  * With `keep` (a session the server ended with changes waiting, B-290) the
  * database is closed but not cleared, kept for its owner's next sign-in;
  * `userId`, whose session it is, says with none open whether it's theirs.
- * Resolves whether it wiped: not a copy that's someone else's by then.
+ * Resolves whether it wiped: not a copy that's someone else's by then. `unloaded` (logged) when the database's code
+ * can't be had (offline, or an old page after a deploy): the file is as it was.
  */
 export const closeSync = async ({
   keep = false,
   userId,
-}: { keep?: boolean; userId?: string | null } = {}): Promise<boolean> => {
+}: { keep?: boolean; userId?: string | null } = {}): Promise<boolean | "unloaded"> => {
   const db = await forgetOpen();
-  const m = await import("./client");
+  const m = await import("./client").catch((e: unknown) => {
+    console.error("Couldn't load what closes the local database", e);
+    return null;
+  });
+  if (!m) return "unloaded";
   if (!keep) return m.clear(db);
   await m.closeKept(db, userId);
   return false;

@@ -58,7 +58,14 @@ beforeEach(() => {
   for (const f of [auth.getSession, auth.signOut, sync.closeSync, sync.openSync]) f.mockClear();
 });
 afterEach(() => {
-  for (const path of ["./auth-client", "../sync", "./forgetUserData", "./pendingSignOut", "./session"])
+  for (const path of [
+    "./auth-client",
+    "../sync",
+    "../sync/client",
+    "./forgetUserData",
+    "./pendingSignOut",
+    "./session",
+  ])
     vi.doUnmock(path);
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -95,6 +102,22 @@ describe("a pending sign-out whose code can't be loaded", () => {
     const load = vi.fn(missing);
     expect(await go(await sessionWithout(load))).toBe("/sign-in");
     expect(load).not.toHaveBeenCalled();
+  });
+});
+
+describe("a sign-in with a wipe still owed, the server's half done", () => {
+  const refusal = async (client: () => object) => {
+    items.set(PENDING, JSON.stringify({ at: 1, session: "s1", user: "u1", wipe: true, told: true }));
+    vi.doUnmock("../sync");
+    vi.doMock("../sync/client", client);
+    return (await import("./pendingSignOut")).signInRefusal(false);
+  };
+
+  it("says offline when the database's code can't be loaded, and to clear the site only when the wipe failed", async () => {
+    expect(await refusal(missing)).toBe("offline");
+    expect(JSON.parse(items.get(PENDING)!)).toMatchObject({ wipe: true, told: true });
+    vi.resetModules();
+    expect(await refusal(() => ({ clear: () => Promise.reject(new Error("disk")) }))).toBe("unwipedBrowser");
   });
 });
 
