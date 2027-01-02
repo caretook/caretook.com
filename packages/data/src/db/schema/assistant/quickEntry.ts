@@ -8128,7 +8128,7 @@ const AFTER_OTHER =
 
 /** Words of what is left or on its way, not of what was given: "tylenol now out of stock". */
 const OF_STOCK =
-  /\b(?:out of|stock|(?:re)?order\w*|refill\w*|(?:ran|runs?|running)\s+(?:\w+\s+)?(?:out|low)|from the pharmacy|(?:ready|waiting|available)\s+(?:at|for|to)|(?:for|to)\s+pick-?\s?up|pharmacy (?:has|had|is|was|called|says|said))\b/i;
+  /\b(?:out of|stock|(?:re)?order\w*|refill\w*|(?:ran|runs?|running)\s+(?:\w+\s+)?(?:out|low)|from the pharmacy|(?:ready|waiting|available)\s+(?:at|for|to)\s+(?:the\s+)?(?:pharmacy|be picked|pick-?\s?up)|(?:for|to)\s+pick-?\s?up|at the pharmacy\s.*pick(?:ed)?-?\s?up|pharmacy (?:has|had|is|was|called|says|said))\b/i;
 /** What was done before or after it says when it was given, whatever its words: "tylenol before running errands". */
 const BEFORE_OR_AFTER = /\b(?:before|after)\b.*/is;
 
@@ -8598,13 +8598,18 @@ const namesMedicationWord = (context: QuickEntryContext) => (word: string) =>
 
 /** Who a line of care is about, as it opens: "Mom walked …", "This morning she walked …", "My wife walked …". */
 const ABOUT_THEM =
-  /^(?:(?:this|in|the|at|on|today|yesterday|tonight|earlier|later|last|night|morning|afternoon|evening|after|before|breakfast|lunch|dinner|ok|so|um|and|then|my|our|\d[\d:]*|[ap]m)[\s,]+)*(?:she|he|mom|mum|mommy|mama|dad|daddy|papa|mother|father|wife|husband|gran|granny|grandma|grandpa|nana|client|patient|resident)(?![\p{L}\p{N}'’])(?!\s+(?:and|or|&)\s)/iu;
+  /^(?:(?:this|in|the|at|on|today|yesterday|tonight|earlier|later|last|night|morning|afternoon|evening|after|before|breakfast|lunch|dinner|ok|so|um|and|then|my|our|\d[\d:]*(?:[ap]m)?|[ap]m)[\s,]+)*(?:she|he|mom|mum|mommy|mama|dad|daddy|papa|mother|father|wife|husband|gran|granny|grandma|grandpa|nana|client|patient|resident)(?![\p{L}\p{N}'’])(?!\s+(?:and|or|&)\s)/iu;
 /** Words that say a thing didn't happen, may, is somebody's word, or was of another time or person. */
 const NOT_PLAINLY =
   /(?<![\p{L}\p{N}])(?:no|not|never|none|nor|without|\p{L}+n['’]?t|if|unless|whether|can|could|may|might|will|would|should|when(?:ever)?|always|usually|often|sometimes|says?|said|tells?|told|thinks?|thought|asked|reports?|reported|denie[sd]|worr\p{L}+|afraid|last\s+(?:week|month|year|time)|ago|used\s+to|i|i['’]\p{L}+|im|ive|me|my|we|we['’]\p{L}+|us|our)(?![\p{L}\p{N}])/iu;
 /** How the person was after what a line tells: "… and was dizzy after", "…, then she felt a bit nauseous". */
 const WAS_AFTER =
-  /(?:\s*,\s*(?:(?:and|but)\s+)?(?:then\s+)?|\s+(?:and|but)\s+(?:then\s+)?|\s+then\s+)(?:(?:she|he)\s+)?(?:was|felt|got|looked|seemed)\s+(?:(?:a\s+(?:bit|little)|very|really|so|pretty|quite|super|extremely|slightly|kind\s+of|kinda)\s+)?(dizzy|light[- ]?headed|faint|nauseous|nauseated|tired|fatigued|exhausted|weak|confused|disoriented|anxious|agitated|restless|itchy|swollen|shaky|achy|sore|feverish|sweaty|tearful|drowsy|sleepy|lethargic|groggy|unwell|sick|stiff|breathless|short\s+of\s+breath)(?:\s+(?:right\s+)?after(?:wards?)?)?\s*[.!]*$/iu;
+  /(?:\s*,\s*(?:(?:and|but)\s+)?(?:then\s+)?|\s+(?:and|but)\s+(?:then\s+)?|\s+then\s+)((?:she|he)\s+)?(?:was|felt|got|looked|seemed)\s+(?:(?:a\s+(?:bit|little)|very|really|so|pretty|quite|super|extremely|slightly|kind\s+of|kinda)\s+)?(dizzy|light[- ]?headed|faint|nauseous|nauseated|tired|fatigued|exhausted|weak|confused|disoriented|anxious|agitated|restless|itchy|swollen|shaky|achy|sore|feverish|sweaty|tearful|drowsy|sleepy|lethargic|groggy|unwell|sick|stiff|breathless|short\s+of\s+breath)(?:\s+(?:right\s+)?after(?:wards?)?)?\s*[.!]*$/iu;
+
+/** Somebody else a line names, whom "she" or "he" after it may mean: a relative, a helper, a name within a sentence. */
+const SOMEBODY_ELSE =
+  /(?<![\p{L}\p{N}])(?:sister|brother|friend|neighbou?r|son|daughter|aunt|uncle|cousin|niece|nephew|roommate|visitor|nurse|aide|caregiver|helper|therapist|doctor|dr|grand(?:son|daughter|child))(?![\p{L}\p{N}])/iu;
+const NAMED_WITHIN = /\p{Ll}[,;]?\s+\p{Lu}\p{Ll}/u;
 
 /**
  * A note that ends in how the person was, and the symptom apart from it: "She walked to the mailbox and was dizzy
@@ -8619,8 +8624,10 @@ const symptomApart = (part: QuickEntryPart, context: QuickEntryContext): QuickEn
   if (!rest || tokenize(rest).length < 2) return [part];
   // "My wife" is who it is about, not the writer.
   const plain = rest.replace(/^((?:.*,\s*)?)(?:my|our)\s+/iu, "$1");
-  if (!ABOUT_THEM.test(rest) || NOT_PLAINLY.test(plain)) return [part];
-  const felt = parsePart(said[1]!, context, null).part.readings.find(
+  const last = rest.split(/(?<=[.!?;])\s+/).at(-1)!;
+  if (!ABOUT_THEM.test(rest) || !ABOUT_THEM.test(last) || NOT_PLAINLY.test(plain)) return [part];
+  if (said[1] && (SOMEBODY_ELSE.test(rest) || NAMED_WITHIN.test(rest))) return [part];
+  const felt = parsePart(said[2]!, context, null).part.readings.find(
     (r) => r.actions[0]?.type === "logSymptom",
   );
   const symptom = felt?.actions[0];

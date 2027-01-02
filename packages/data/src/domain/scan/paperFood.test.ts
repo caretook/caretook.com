@@ -23,6 +23,7 @@ describe.each(["Medications", "Medication changes", "What to do next", "Instruct
       "Replace lard with olive oil.",
       "Limit coconut oil.",
       "Coconut oil raises cholesterol.",
+      "Use olive oil every day for a healthy heart.",
     ])("a sentence about food is no medicine: %s", (line) => {
       expect(read(heading, line)).toEqual([]);
     });
@@ -46,12 +47,16 @@ describe.each(["Medications", "Medication changes", "What to do next", "Instruct
   },
 );
 
-it.each(["Do not take olive oil", "Olive oil for ear wax", "Olive oil as needed"])(
-  "a list's line keeps its medicine: %s",
-  (line) => {
-    expect(read("Medications", line)).toHaveLength(1);
-  },
-);
+it.each([
+  "Do not take olive oil",
+  "Olive oil for ear wax",
+  "Olive oil as needed",
+  "Olive oil for constipation",
+  "Stop olive oil today",
+  "Olive oil 5 mL daily, avoid fried foods",
+])("a list's line keeps its medicine: %s", (line) => {
+  expect(read("Medications", line)).toHaveLength(1);
+});
 
 it("is one where a list of medicines has its name alone", () => {
   expect(read("Medications", "Olive oil")).toEqual(["Olive oil"]);

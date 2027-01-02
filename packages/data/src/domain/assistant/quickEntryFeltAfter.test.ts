@@ -27,6 +27,7 @@ describe("a symptom after what a note tells", () => {
       "My wife climbed the stairs",
       "Shortness of breath",
     ],
+    ["At 9am she walked to the park and she was dizzy", "At 9am she walked to the park", "Dizziness"],
     ["This morning he walked the dog but got tired afterwards.", "This morning he walked the dog", "Fatigue"],
   ])("%s", (line, note, symptom) => {
     expect(read(line)).toEqual([note, { symptom, severity: null }]);
@@ -53,6 +54,8 @@ describe("a symptom after what a note tells", () => {
     "Her sister visited and was tired after",
     "Mom's friend visited and was tired after",
     "The nurse came and was sick",
+    "Mom visited her sister and she was tired after",
+    "She saw her friend Ann. Ann walked in and was tired",
     "She walked to the mailbox and was less dizzy",
     "She walked to the store and was sick of waiting",
     "She took a walk and was dizzy after?",

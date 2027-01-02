@@ -54,6 +54,10 @@ describe("a medicine the group doesn't have, said with one of theirs", () => {
       "Gave metoprolol and tylenol before we ran out of milk",
       ["Metoprolol given", "Gave tylenol before we ran out of milk"],
     ],
+    [
+      "Gave metoprolol and tylenol with water ready for bed",
+      ["Metoprolol given", "Gave tylenol with water ready for bed"],
+    ],
     ["Gave metoprolol and tylenol at the pharmacy", ["Metoprolol given", "Gave tylenol at the pharmacy"]],
     // One of theirs after it is still a dose.
     ["Gave metoprolol, lisinopril and metformin", ["Metoprolol given", "Gave lisinopril", "Metformin given"]],
@@ -89,6 +93,10 @@ test.each([
   [
     "Gave metoprolol and tylenol at the pharmacy ready for pickup",
     ["Metoprolol given", "tylenol at the pharmacy ready for pickup"],
+  ],
+  [
+    "Gave metoprolol and tylenol at the pharmacy to be picked up",
+    ["Metoprolol given", "tylenol at the pharmacy to be picked up"],
   ],
   // Its own verb is not the first's.
   ["Gave metoprolol, metformin refused, lisinopril", ["Metoprolol given", "Metformin refused", "lisinopril"]],
