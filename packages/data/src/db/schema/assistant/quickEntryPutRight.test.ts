@@ -273,6 +273,19 @@ describe("a medicine with its own status after a pause costs no dose said before
       "Gave lisinopril and metformin. Wait, lisinopril, she took it too. She took a nap",
       "Gave lisinopril and metformin. Wait, I already gave lisinopril",
       "Gave lisinopril and metformin. Wait, she already had her lisinopril",
+      "Gave lisinopril and metformin. Wait, I already had my lisinopril",
+      // Something else, with a time or a refusal of its own.
+      ...[
+        "She took a nap at 9",
+        "She ate lunch at 12",
+        "She refused lunch",
+        "She didn't eat lunch",
+        "Mom was fussy",
+        "Mom slept well",
+        "She was nauseous and refused lunch",
+        "Took her morning BP 130/80",
+        "She had two headaches",
+      ].map((more) => `Gave lisinopril and metformin. Wait, lisinopril, she took it. ${more}`),
     ].map((said): [string, string[]] => [said, ["1 given 2:00 PM", "0 given 2:00 PM"]]),
     [
       "Gave lisinopril and metformin. Wait, lisinopril, she took it too. Gave Tylenol",
@@ -285,6 +298,14 @@ describe("a medicine with its own status after a pause costs no dose said before
       "Mom swallowed slowly",
       "She refused",
       "Two of them",
+      "She took a nap at 9 and 2 at 10",
+      "She had lunch at 12 then took at 1",
+      "She took her lunch pills at 12",
+      // A symptom or a vital beside how the dose went.
+      "She was nauseous and refused",
+      "Her pain was bad so she skipped",
+      "BP was high so she took two",
+      "She was dizzy so she didn't",
     ].map((more): [string, string[]] => [
       `Gave lisinopril and metformin. Wait, lisinopril, she took it. ${more}`,
       ["1 given 2:00 PM", "0 given 2:00 PM", "1 given 2:00 PM"],
@@ -349,6 +370,16 @@ describe("a medicine with its own status after a pause costs no dose said before
     expect(doses(line)).toEqual(all);
   });
 
+  test("a sentence about Mom is a note of its own after a dose given, and why one wasn't stays with it", () => {
+    const notes = (line: string) =>
+      parseQuickEntry(line, context).parts.map((part) => {
+        const action = part.readings[0]!.actions[0]!;
+        return action.type === "logDose" ? action.note : action.type;
+      });
+    expect(notes("Gave metformin. Mom slept well")).toEqual([null, "addNote"]);
+    expect(notes("Skipped metformin. Mom was asleep")).toEqual(["Mom was asleep"]);
+  });
+
   test("yesterday's dose is not the one given now", () => {
     expect(doses("Gave Tylenol yesterday. Wait, Tylenol taken")).toHaveLength(2);
   });
@@ -370,16 +401,6 @@ describe("the same words that take nothing back", () => {
       ["dose 0 1 tablet 2:00 PM", "note", "dose 1 1 tablet 2:00 PM"],
     ],
     [
-  test("a sentence about Mom is a note of its own after a dose given, and why one wasn't stays with it", () => {
-    const notes = (line: string) =>
-      parseQuickEntry(line, context).parts.map((part) => {
-        const action = part.readings[0]!.actions[0]!;
-        return action.type === "logDose" ? action.note : action.type;
-      });
-    expect(notes("Gave metformin. Mom slept well")).toEqual([null, "addNote"]);
-    expect(notes("Skipped metformin. Mom was asleep")).toEqual(["Mom was asleep"]);
-  });
-
       "Gave metformin. Hold on, gave lisinopril",
       ["dose 0 1 tablet 2:00 PM", "note", "dose 1 1 tablet 2:00 PM"],
     ],
