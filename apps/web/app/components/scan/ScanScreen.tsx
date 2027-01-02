@@ -816,7 +816,7 @@ function Screen<Kind extends string>({
   const lacks = (note.kind === "read" && note.lacks) || [];
   /** What the scan waits for the person to do, in the middle of the picture: never while it reads by itself. */
   const sign: "whole" | "front" | "tap" | "far" | null =
-    busy || !running || scan.resting || picking
+    shooting || busy || !running || scan.resting || picking
       ? null
       : cue === "photo"
         ? scan.watches
@@ -1053,7 +1053,7 @@ function Screen<Kind extends string>({
                 <ScanBand
                   how={
                     shooting
-                      ? t("still.hold")
+                      ? t(shot ? "still.taken" : "still.hold")
                       : again
                         ? t("display.noPhoto")
                         : // The page just kept is still in view: it is not asked for again.
@@ -1062,8 +1062,7 @@ function Screen<Kind extends string>({
                           : how
                   }
                   cue={cue}
-                  // A panel's next line says of itself that the photo is taken.
-                  said={shooting && !shot ? t("still.hold") : shot && !scan.step ? t("still.taken") : ""}
+                  said={shooting ? t(shot ? "still.taken" : "still.hold") : ""}
                   lacks={lacks}
                   panel={scan.panel?.kind ?? "supplement"}
                   missed={scan.missedRows}

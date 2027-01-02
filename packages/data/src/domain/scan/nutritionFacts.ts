@@ -510,8 +510,8 @@ export function servingVolume(serving: string): number | null {
 /** What a US label takes a kitchen measure to hold, in mL. */
 const MEASURES: readonly [RegExp, number][] = [
   [/^cups?$/i, 240],
-  [/^(?:tbsp|tablespoons?)$/i, 15],
-  [/^(?:tsp|teaspoons?)$/i, 5],
+  [/^(?:tbsps?|tablespoons?|cdas?|cucharadas?)$/i, 15],
+  [/^(?:tsps?|teaspoons?|cdtas?|cditas?|cucharaditas?)$/i, 5],
 ];
 /** A serving in a kitchen measure as mL ("1 1/2 cups"), only ever a guess; null for any other. */
 export function measureVolume(serving: string): number | null {
@@ -522,9 +522,12 @@ export function measureVolume(serving: string): number | null {
   return each && Number.isFinite(count) && count > 0 ? Math.round(count * each) : null;
 }
 
-/** Whether a serving is a drink's: a volume, but by the spoon, as a sauce or a dressing is ("1 tsp (5 mL)"). */
+/** Whether a serving is a drink's: a volume, but by the spoon, as a sauce or a dressing is ("2 tsp (10 mL)"). */
 export const isDrunk = (serving: string): boolean =>
-  servingVolume(serving) !== null && !/\b(?:tsps?|tbsps?|teaspoons?|tablespoons?)\b/i.test(serving);
+  servingVolume(serving) !== null &&
+  !(serving.match(/\p{L}+/gu) ?? []).some((word) =>
+    MEASURES.some(([name, mL]) => mL < 50 && name.test(word)),
+  );
 
 /** Whether a serving says what it weighs: no drink's does. */
 export const servingWeighs = (serving: string): boolean => /\d\s*(?:g|grams?|oz)(?!\p{L})/iu.test(serving);

@@ -3,6 +3,7 @@ import type { ScanLine } from "./scanText";
 import { describe, expect, it } from "vitest";
 import { APART, CAN, DRINK, FRONT, PLAIN, PLAIN_SAYS, RUNNING } from "./nutritionPanels.fixture";
 import { foodNamer, type FoodName } from "./foodNamed";
+import { isDrunk } from "./nutritionFacts";
 import { nutritionTarget, packageVolume, volumeGuesses } from "./nutritionTarget";
 import { NOT_TURNED, turnReading, turnStep, type TurnState } from "./turn";
 
@@ -31,7 +32,9 @@ describe("a food's photos", () => {
   });
 
   it("take a sauce served by the spoon for a food, whatever that is in mL", () => {
-    expect(photo(RUNNING)).toMatchObject({ item: "food", serving: { text: "1 tsp (5mL)" } });
+    expect(photo(RUNNING)).toMatchObject({ item: "food", serving: { text: "2 tsp (10mL)" } });
+    expect(["3 cdas (45 mL)", "2tsp(10mL)"].map(isDrunk)).toEqual([false, false]);
+    expect(isDrunk("1 taza (240 mL)")).toBe(true);
   });
 
   it("give the front's words for the name, which is only ever a food we know", () => {

@@ -43,7 +43,7 @@ describe("the names a front's rows may be, to pick", () => {
   const { mend } = foodNamer([...LISTED, { name: "Honey", item: "food" }]);
 
   it("are the rows together, then each, written as a name is, with what the package claims left out", () => {
-    expect(printedNames(["CITRUS TWIST", "Handerafted Since"])).toEqual(["Citrus Twist"]);
+    expect(printedNames(["ZINGO SPLASH", "Handcrafled Since"])).toEqual(["Zingo Splash"]);
     const sizes = [
       { text: "OAT & HONEY", height: 4, y: 0 },
       { text: "CRUNCH", height: 9, y: 5 },
@@ -58,7 +58,7 @@ describe("the names a front's rows may be, to pick", () => {
   });
 
   it.each([
-    ["CITRUS TWIST Handcrafted Since", "Citrus Twist"],
+    ["ZINGO SPLASH Handcrafted Est.", "Zingo Splash"],
     ["ZINGO EST. 1922", "Zingo"],
     ["SUGAR FREE ZINGO", "Zingo"],
     ["NATURALLY FLAVORED ZINGO", "Zingo"],
@@ -68,8 +68,8 @@ describe("the names a front's rows may be, to pick", () => {
   });
 
   it.each([
-    [["CITRUS TWIST", "Handcrafted Since", "PAL CANE SUGAR"], ["Citrus Twist"]],
-    [["CITRUS TWIST", "MADE WITH REAL SUGAR", "NO SUGAR ADDED"], ["Citrus Twist"]],
+    [["ZINGO SPLASH", "Handcrafted Est.", "EAL CANE SUGAR"], ["Zingo Splash"]],
+    [["ZINGO SPLASH", "MADE WITH REAL SUGAR", "NO SUGAR ADDED"], ["Zingo Splash"]],
     [["ZINGERS", "GOOD SOURCE OF FIBER"], ["Zingers"]],
     [["ZINGERS", "EXCELLENT SOURCE OF VITAMIN C"], ["Zingers"]],
     [["ZINGERS", "BUENA FUENTE DE FIBRA"], ["Zingers"]],

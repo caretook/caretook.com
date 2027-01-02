@@ -127,7 +127,7 @@ const CLAIMS = new RegExp(
   String.raw`(?<![\p{L}\p{N}])(?:(?:made\s+(?:with|in|from|by)|(?:(?:good|great|excellent)\s+)?source\s+of|net\s+wt|hech[oa]\s+(?:con|en|a)|(?:(?:buena|excelente)\s+)?fuente\s+de)(?![\p{L}\p{N}]).*|(?:since|estd?|established|desde)(?![\p{L}\p{N}])[\s.:]*(?:\d{4})?|(?:great\s+taste|new\s+look|serving\s+suggestion|keep\s+refrigerated|shake\s+well|non[\s-]?gmo|(?:gluten|dairy|fat|sugar)[\s-]free|usda(?:\s+organic)?|family\s+size|sin\s+(?:gluten|az[uú]car)|ag[ií]tese)(?![\p{L}\p{N}]))`,
   "giu",
 );
-/** What it is sweetened with, at a row's end, its start cut off or not ("REAL CANE SUGAR" read as "PAL CANE SUGAR"). */
+/** What it is sweetened with, at a row's end, its start cut off or not ("REAL CANE SUGAR" read as "EAL CANE SUGAR"). */
 const SWEETENED_WITH =
   /(?<![\p{L}\p{N}])(?:(?:with|con)\s+(?:\S+\s+){0,3}(?:sugar|az[uú]car)|(?:(?:real|pure|organic|\p{L}{1,3})\s+)*cane\s+sugar|(?:real|pure|\p{L}{1,3})\s+sugar(?:\s+added)?|az[uú]car\s+de\s+ca[nñ]a)[\s.!*]*$/iu;
 /** Long enough to be told with two letters misread; how it is flavored or sweetened goes with it. */
@@ -184,7 +184,7 @@ const LESS_SUGAR = /(?<!\p{L})(?:no|low|less|zero|added|with|sin|con)(?!\p{L})/i
 /** More words than this are a sentence. */
 const NAME_WORDS = 6;
 
-/** Words printed in capitals, or all small, as a name is written: "CITRUS TWIST" is "Citrus Twist". */
+/** Words printed in capitals, or all small, as a name is written: "ZINGO SPLASH" is "Zingo Splash". */
 function asWritten(printed: string, mend: (word: string) => string) {
   const isSmall = !/\p{Lu}/u.test(printed);
   return printed.replace(/[\p{L}\p{N}]+(?:['’]\p{L}+)*/gu, (word, at: number) => {

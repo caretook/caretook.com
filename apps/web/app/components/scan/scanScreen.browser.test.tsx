@@ -2031,6 +2031,9 @@ describe("a food's package beside a medicine's reader", () => {
     capture.shoots();
     await expect.poll(count).toBe("shot");
     expect(capture.buzzes).toBe(buzzes + 1);
+    // The check goes, and the phone is still at it: nothing asks for what was just done.
+    await expect.poll(count).toBeUndefined();
+    expect(sign()).toBeUndefined();
     answer();
     await expect.poll(sign).toBe("Turn to the front");
     turnTo(front);

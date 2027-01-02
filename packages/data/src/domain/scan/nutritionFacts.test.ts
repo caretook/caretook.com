@@ -114,7 +114,7 @@ describe("a Nutrition Facts panel", () => {
   it("reads a small bottle's, one text whose facts go on from line to line, a line read in pieces or not", () => {
     expect(amounts(RUNNING)).toEqual(RUNNING_SAYS);
     const said = nutritionIn(RUNNING);
-    expect(said).toMatchObject({ serving: { text: "1 tsp (5mL)" }, servingsPerContainer: 47 });
+    expect(said).toMatchObject({ serving: { text: "2 tsp (10mL)" }, servingsPerContainer: 47 });
     expect(Object.values(said.nutrients).filter(({ doubt }) => doubt)).toEqual([]);
     expect(said.nutrients.totalCarbohydrate!.row).toBe([RUNNING[3]!.text, RUNNING[4]!.text].join("\n"));
     const halves = RUNNING.flatMap(({ text, box }) => {
@@ -131,7 +131,7 @@ describe("a Nutrition Facts panel", () => {
   /** Made-up running text in lines of at most so many letters, the first of at most `first`; after a heading, or not. */
   const wrapped = (most: number, first = most, after = "") => {
     const words =
-      "Serving size: 1 tsp (5mL), Calories 5, Total Fat 2g (3% DV), Sodium 190mg (8% DV), Total Carb. 6g (2% DV), Total Sugars 4g (Incl. 3g Added Sugars, 6% DV), Protein 1g.";
+      "Serving size: 2 tsp (10mL), Calories 5, Total Fat 2g (3% DV), Sodium 190mg (8% DV), Total Carb. 6g (2% DV), Total Sugars 4g (Incl. 3g Added Sugars, 6% DV), Protein 1g.";
     const rows = [after];
     for (const word of words.split(" ")) {
       const longer = `${rows.at(-1)!} ${word}`.trim();
@@ -175,7 +175,7 @@ describe("a Nutrition Facts panel", () => {
           most,
           first,
           SAYS,
-          "1 tsp (5mL)",
+          "2 tsp (10mL)",
         ]);
       }
   });
@@ -191,7 +191,7 @@ describe("a Nutrition Facts panel", () => {
       },
       ...rest,
     ]);
-    expect(said).toMatchObject({ serving: { text: "1 tsp (5mL)" }, servingsPerContainer: 47 });
+    expect(said).toMatchObject({ serving: { text: "2 tsp (10mL)" }, servingsPerContainer: 47 });
   });
 
   it("puts two pieces in one row by how each leans", () => {

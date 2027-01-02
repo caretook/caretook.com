@@ -111,14 +111,14 @@ export const CAN = drink("1 can");
 
 /** A small bottle's: one text over several lines, each fact parted wherever a line ends. */
 export const RUNNING: readonly ScanLine[] = [
-  "Nutrition Facts Servings: 47, Serving size: 1 tsp",
-  "(5mL), Amount per serving: Calories 5, Total Fat",
+  "Nutrition Facts Servings: 47, Serving size: 2 tsp",
+  "(10mL), Amount per serving: Calories 5, Total Fat",
   "0g (0% DV), Sat. Fat Og (0% DV), Trans Fat 0g,",
   "Cholest. 0mg (0% DV), Sodium 190mg (8% DV), Total",
   "Carb. 1g (0% DV), Fiber 0g (0% DV), Total Sugars",
   "0g (Incl. 0g Added Sugars, 0% DV), Protein 0g,",
   "Vit. D 0mcg (0% DV), Calcium 10mg (0% DV), Iron 0mg",
-  "(0% DV), Potas. 20mg (0% DV). INGREDIENTS: PEPPERS",
+  "(0% DV), Potas. 20mg (0% DV). INGREDIENTS: MADE-UP PEARS",
 ].map((text, i) => at(text, 10, 10 + 2.4 * i));
 export const RUNNING_SAYS = {
   calories: 5,
