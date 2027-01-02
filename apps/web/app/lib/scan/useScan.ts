@@ -12,7 +12,7 @@ import type { CaptureFailure, CaptureLight, StillText } from "~/lib/native/textC
 import type { Still, StillRefusal } from "./readStill";
 import type { LiveTurn } from "./liveReading";
 import type { OneReader, PagesRead, ScanFound, ScanPicture, ScreenReader } from "./scanFound";
-import type { OnSaw } from "./scanSaw";
+import type { OnSaw, PhotoHow } from "./scanSaw";
 
 import {
   cueStep,
@@ -169,7 +169,7 @@ const isStep = (cue: ScanCue | null): cue is PanelStep =>
   (PANEL_STEPS as readonly (string | null)[]).includes(cue);
 
 /** How a photo came. `byItself`: the scan took it, with no tap. */
-type StillHow = { live: boolean; taken: boolean; byItself?: boolean };
+type StillHow = PhotoHow;
 
 type Phase = "live" | "readingFile" | "file" | "sorting";
 type Words = Reading<string>;
@@ -507,7 +507,7 @@ export function useScan<Kind extends string>({
    */
   const clean = ({ keeps = false, by = followed }: { keeps?: boolean; by?: OneReader<Kind> | null } = {}) => {
     if (keeps) return void (view.current && see(view.current));
-    onSaw?.({ saw: "fresh" });
+    onSaw?.({ saw: "fresh", ...(by !== followed && { last: true as const }) });
     live.current = liveReading<string>(
       by?.target.knowsWord,
       undefined,
@@ -1096,13 +1096,27 @@ export function useScan<Kind extends string>({
     park({ ...text, pages: 1, pagesRead: 1 });
   };
 
+  /** `dropped`: the scan started over, or was left, while it was read, so nothing is made of it. */
+  const tellPhoto = (
+    picture: Blob,
+    { told, ...how }: StillHow,
+    read: Still | StillRefusal,
+    dropped: boolean,
+  ) => {
+    if (!picture.type.startsWith("image/")) return;
+    const got =
+      dropped || !("text" in read)
+        ? { text: null, why: dropped || "text" in read ? "dropped" : read.kind }
+        : { text: read.text };
+    onSaw?.({ saw: "photo", picture, ...how, ...(told && { told }), ...got });
+  };
   /**
    * `live`: the picture is the running camera's own still, so the words in view are this picture's. `taken`: it was
    * taken just now, by that camera or the phone's own.
    */
   const readFile = async (
     picked: Blob,
-    { live = false, taken = false, byItself = false }: Partial<StillHow> = {},
+    { live = false, taken = false, byItself = false, told }: Partial<StillHow> = {},
     given?: Still,
   ): Promise<void> => {
     picking.current = false;
@@ -1114,13 +1128,13 @@ export function useScan<Kind extends string>({
       return takesPicture(picked, live && view.current ? deviceKindSaid(view.current) : null);
     }
     const isStill = !given && picked.type.startsWith("image/") && phase === "live" && !loading;
-    if (isStill && (live || taken) && stepWaits()) return readBehind(picked, { live, taken, byItself });
+    if (isStill && (live || taken) && stepWaits()) return readBehind(picked, { live, taken, byItself, told });
     // Got at once, and read behind the camera, which runs on. A label in hand is read on here: the photo is its.
     if (takesPhoto && followed && kind?.is !== "label" && picked.type.startsWith("image/")) {
       runOn();
       return takesPhoto(picked, taken);
     }
-    if (isStill && live && followed) return readBehind(picked, { live, taken, byItself });
+    if (isStill && live && followed) return readBehind(picked, { live, taken, byItself, told });
     // A photo the scan asked for may be the phone's own camera's; one taken again after one that gave nothing is
     // still this scan's.
     const asked = live || (taken && isStep(turnSaid.current));
@@ -1133,6 +1147,7 @@ export function useScan<Kind extends string>({
     const mine = turn.current;
     // Whatever fails on the way, the screen says so and stays as it is.
     const read = given ?? (await stillOnce(picked, canCapture));
+    if (!given) tellPhoto(picked, { live, taken, byItself, told }, read, mine !== turn.current);
     if (mine !== turn.current) return;
     if (!("text" in read)) {
       setPhase("file");
@@ -1180,6 +1195,7 @@ export function useScan<Kind extends string>({
     setMissedRows(false);
     setReadingStill(true);
     const read = await stillOnce(picked, canCapture);
+    tellPhoto(picked, how, read, mine !== turn.current);
     if (mine !== turn.current) return;
     setReadingStill(false);
     const failed = (why: FileNote) => {

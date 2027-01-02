@@ -194,9 +194,12 @@ export async function keepPhoto(note: KeptPhoto): Promise<boolean> {
  * Whether the phone says the photos' folder is kept out of its backups: asked for, then read back. Null where
  * there is no plugin to ask.
  */
-export async function photosOutOfBackups(): Promise<boolean | null> {
+export const photosOutOfBackups = () => outOfBackups(PHOTOS_FOLDER);
+
+/** The same of any folder in the app's support folder, made if it isn't there. */
+export async function outOfBackups(folder: string): Promise<boolean | null> {
   try {
-    const answer = await (await load()).DisplayTry.guard({ folder: PHOTOS_FOLDER });
+    const answer = await (await load()).DisplayTry.guard({ folder });
     return "excluded" in answer ? answer.excluded : false;
   } catch {
     return null;

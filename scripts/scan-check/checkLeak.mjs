@@ -27,6 +27,7 @@ import {
   DISPLAY_PHOTOS_FOLDER,
   isRecordingName,
   photoNames,
+  recordingPhotos,
   sheetNames,
   SHEETS_FOLDER,
   recordingsPlace,
@@ -173,8 +174,8 @@ export function recordedTokens(dir) {
       );
     // Not its header or its states: a build id and a field's name are ours.
     // `on`: a tap's words, which may be an answer read off the label.
-    const { frames, still, before, events, reading } = recording;
-    for (const text of texts({ frames, still, before, events, reading }, []))
+    const { frames, still, before, events, reading, photos } = recording;
+    for (const text of texts({ frames, still, before, events, reading, photos }, []))
       for (const token of tokens(text)) all.add(token);
   }
   // A file the pull kept because it couldn't be read: every word in it is guarded, as written.
@@ -480,8 +481,8 @@ export function look(
 }
 
 /**
- * The files a commit or a range adds or changes that are, byte for byte, a display's or a filled sheet's photo, or
- * its note, kept on this Mac (`DISPLAY_PHOTOS_FOLDER`, `SHEETS_FOLDER`): a picture has no words for `check` to find.
+ * The files a commit or a range adds or changes that are, byte for byte, a recording's, a display's or a filled
+ * sheet's photo, or its note, kept on this Mac (`DISPLAY_PHOTOS_FOLDER`, `SHEETS_FOLDER`): a picture has no words for `check` to find.
  * A copy saved again in another form is not seen: the photos stay in their folder.
  */
 export function photoLeaks(cwd, argv, dir = recordingsPlace()) {
@@ -489,6 +490,7 @@ export function photoLeaks(cwd, argv, dir = recordingsPlace()) {
   // The gathered sets of pictures too (displaySets.mjs): theirs to their makers, never ours to publish.
   const sets = join(dir, "display-sets");
   const files = [
+    ...(existsSync(dir) ? recordingPhotos(dir) : []).map((name) => join(dir, name)),
     ...photoNames(dir).map((name) => join(folder, name)),
     ...sheetNames(dir).map((name) => join(dir, SHEETS_FOLDER, name)),
     ...(existsSync(sets)

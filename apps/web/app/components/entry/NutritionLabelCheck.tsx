@@ -1,6 +1,7 @@
 import type { ScannedNutrition } from "@caretook/data/domain";
 import type { ComponentProps } from "react";
-import type { ReviewTable } from "~/components/scan";
+import type { ReviewSaved, ReviewTable } from "~/components/scan";
+import type { MySettings } from "~/lib/app-shell/me";
 import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { ReviewRow } from "~/lib/scan/reviewRows";
 import type { ScanPicture } from "~/lib/scan/scanFound";
@@ -46,32 +47,64 @@ const NONE: readonly ScanPicture[] = [];
  * amounts (`IngredientTable`), one serving's as printed. Adding makes one nutrition entry of what was had.
  */
 export function NutritionLabelCheck({
-  scanned,
-  pictures: panel = NONE,
-  front,
   shown,
-  onSaved,
-  onRetake,
-  ...walk
-}: {
+  ...check
+}: Omit<FoodCheckProps, "titles" | "units" | "save"> & {
+  /** The screen shows the save's Undo itself (a line in Jot), so there is no toast. */
+  shown?: (action: RecentAction) => void;
+}) {
+  const group = useGroup();
+  const { units } = useCachedSettings(group.userId);
+  return (
+    <FoodCheck
+      {...check}
+      titles={useNutritionTitles(group.id)}
+      units={units}
+      save={async (food) => {
+        const saved = await addScannedNutrition(getSync(), group.id, food, !!shown);
+        if ("failed" in saved) return saved;
+        shown?.(saved.action);
+        return { ok: true };
+      }}
+    />
+  );
+}
+
+type FoodCheckProps = {
   scanned: ScannedNutrition;
   /** The photo of the panel, where there is one: each number's question shows its row. */
   pictures?: readonly ScanPicture[];
   /** That of its front, where it was taken first: the name's question shows its words. */
   front?: ScanPicture;
-  /** The screen shows the save's Undo itself (a line in Jot), so there is no toast. */
-  shown?: (action: RecentAction) => void;
+  /** The foods and drinks the group has logged, by the names it gave them. */
+  titles: ReturnType<typeof useNutritionTitles>;
+  units: MySettings["units"];
+  save: (food: NonNullable<ReturnType<typeof checkedFood>>) => Promise<ReviewSaved>;
   onSaved: () => void;
   /** Its panel is photographed again: the check as it stands, for `retakenFood`. Left out where no camera is. */
   onRetake?: (row: ReviewRow<FoodField>) => void;
-} & Pick<Review, "step" | "kept" | "held" | "keep" | "onSkip" | "onCancel" | "readAs">) {
+} & Pick<Review, "step" | "kept" | "held" | "keep" | "onSkip" | "onCancel" | "readAs">;
+
+/**
+ * The check as it is drawn, for no group: `save` does the rest. On its own it is the label check's
+ * (routes/dev/scan-check), which shows it and saves no food; `onRows` tells it each change.
+ */
+export function FoodCheck({
+  scanned,
+  pictures: panel = NONE,
+  front,
+  titles,
+  units,
+  save,
+  onSaved,
+  onRetake,
+  ...walk
+}: FoodCheckProps & Pick<Review, "onRows">) {
   const t = useText(scan);
   const named = useText(nutritionText);
   const form = useText(timelineForms);
   const words = useWords();
-  const group = useGroup();
-  const { units } = useCachedSettings(group.userId);
-  const around = { titles: useNutritionTitles(group.id), listed: useFoodList(), units, words };
+  const around = { titles, listed: useFoodList(), units, words };
   // One list for good: its pieces are cut once.
   const [pictures] = useState(() => (front ? [...panel, front] : panel));
   const [found] = useState(() => [foodRow(scanned, new Date())]);
@@ -223,10 +256,7 @@ export function NutritionLabelCheck({
       save={async ([row]) => {
         const food = row && checkedFood(row);
         if (!food) return { failed: t("review.refused") };
-        const saved = await addScannedNutrition(getSync(), group.id, food, !!shown);
-        if ("failed" in saved) return saved;
-        shown?.(saved.action);
-        return { ok: true };
+        return save(food);
       }}
       onSaved={onSaved}
     />

@@ -1,23 +1,32 @@
+import type { ScanLine } from "@caretook/data/domain";
 import type { ScanRecording } from "~/lib/scan/recording";
+import type { HeldPhoto } from "./recordSession";
 import type * as SheetPhoneModule from "./sheet/sheetPhone";
 
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
+import { FRONT, PLAIN } from "@caretook/data/scan-nutrition";
 import { beforeEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { pasteText } from "../../../../test/pasteText";
+import { found } from "../../../../test/found";
 import { scanClock } from "../../../../test/scanClock";
 import { capture, onPhone } from "../../../../test/standInCapture";
 import { scanCue } from "../../../../test/turnLabel";
 import { replayTurn } from "~/lib/scan/replay";
+import { playedFacts } from "./playedFacts";
 import { checkTarget } from "./scanCheck";
 import { Start } from "./start";
 
 vi.mock("@capacitor/core", () => import("../../../../test/standInCapture"));
 const saved: ScanRecording[] = [];
+const photos: HeldPhoto[][] = [];
 const files = { broken: false };
 vi.mock("./recordFiles", () => ({
-  saveRecording: (one: ScanRecording) => Promise.resolve(void saved.push(structuredClone(one))),
+  saveRecording: (one: ScanRecording, held: readonly HeldPhoto[]) => {
+    saved.push(structuredClone(one));
+    photos.push([...held]);
+    return Promise.resolve();
+  },
   countRecordings: () => Promise.resolve(saved.length),
   forgetPulled: () =>
     files.broken ? Promise.reject(new Error("the folder can't be read")) : Promise.resolve(0),
@@ -34,7 +43,7 @@ vi.mock("./sheet/sheetPhone", async (original) => ({
 const button = (name: string | RegExp) => page.getByRole("button", { name });
 beforeEach(() => {
   capture.reset();
-  saved.length = 0;
+  saved.length = photos.length = 0;
   files.broken = false;
 });
 
@@ -62,7 +71,7 @@ const opens = async () => {
   // As it is installed: a native build that names no environment counts as production, where scanning is off.
   vi.stubEnv("APP_ENV", "production");
   await render(<Start Check={() => <p>the check</p>} />);
-  await button("Record a bottle").click();
+  await button("Record a scan").click();
 };
 const whats = (one?: ScanRecording) => (one?.events ?? []).map(({ what }) => what);
 
@@ -151,7 +160,7 @@ test("a free record goes on past the turn's end with no Done, and Cancel ends it
   // The switch stays as it was set, and the next may be another.
   await expect.element(button("Record another")).toBeVisible();
   await button("Back").click();
-  await button("Record a bottle").click();
+  await button("Record a scan").click();
   await expect.element(page.getByRole("switch", { name: /Free record/ })).toBeChecked();
   expect(saved[0]?.mode).toBe("free");
   expect(saved[0]?.goneOn?.length).toBeGreaterThan(0);
@@ -185,32 +194,104 @@ test("a printed label's code asks for no mark, and a scan of nothing is not offe
   expect(saved.map(({ code }) => code)).toEqual(["CTK-01", undefined]);
 });
 
-test("pasted words are kept as their own, apart from what the camera saw, with no Done in a free record", async () => {
+/** What the camera's photo is, and the rows read off it. */
+const photographs = (lines: readonly ScanLine[]) => {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 40, height: 40 });
+  canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+  capture.photo = canvas.toDataURL("image/jpeg").split(",")[1]!;
+  capture.still = { lines: [...lines], barcodes: [], pages: 1, pagesRead: 1 };
+};
+const rows = (lines: readonly ScanLine[]) => ({ lines: lines.map(({ text }) => ({ text })) });
+
+test("records a food as Jot scans it: its panel's photo, its front, its check, and what was changed there", async () => {
   onPhone();
+  // The camera never reads one row: only a photo is sure of the panel, so the scan asks for one.
+  let side: Parameters<typeof capture.turn>[0] = rows(
+    PLAIN.filter(({ text }) => !text.startsWith("Potassium")),
+  );
+  scanClock().eachRead((read) => void capture.turn(side, read));
+  photographs(PLAIN);
   await opens();
-  const paste = async () => {
+  await button("Start").click();
+  await expect.poll(scanCue).toBe("photo");
+  // As in Jot: no words to paste.
+  await expect.element(button("Paste text")).not.toBeInTheDocument();
+  await button("Take Photo").click();
+  await expect.poll(scanCue).toBe("front");
+  side = { lines: FRONT.map(({ text, box }) => ({ text, height: box!.height * 200 })) };
+  await expect.poll(scanCue).toBe("enough");
+  await button("Done").click();
+  const asked = () => document.querySelector<HTMLElement>("[data-scan-ask]")?.dataset.scanAsk;
+  await expect.poll(asked).toBe("name");
+  // Its guesses come with the list of foods, a moment after the check opens.
+  await userEvent.click(
+    await found(() => document.querySelector('[data-scan-ask="name"] [data-scan-other]')),
+  );
+  await userEvent.fill(
+    await found(() => document.querySelector('[data-scan-ask="name"] input')),
+    "Made-up crunch",
+  );
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(asked).toBe("had");
+  await userEvent.click(
+    await found(() => document.querySelector('[data-scan-ask="had"] [data-scan-answer="1"]')),
+  );
+  await userEvent.click(await found(() => document.querySelector("[data-scan-save]")));
+  await expect.element(page.getByText("As the app · 1 photo")).toBeVisible();
+  // Typed in the check, so it is marked already; how much they had is no fact of the package.
+  await expect.element(button(/^Name: .*(WRONG|MISSING)/)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(button(/^Calories[^:]*: 230$/)).toBeVisible();
+  await button(/^Protein: 3.5/).click();
+  await button("Save").click();
+  await expect.element(page.getByText("Saved. 1 on this phone.")).toBeVisible();
+  const [first] = saved;
+  expect(first).toMatchObject({ of: "nutritionLabel", mode: "app", header: { ownFoods: "none" } });
+  expect(first?.states).toMatchObject({ calories: "right", protein: "wrong", totalFat: "right" });
+  expect(first?.states).not.toHaveProperty("had");
+  expect(first?.reading?.values).toMatchObject({ calories: "230", sodium: "1160 mg" });
+  expect(whats(first)).toEqual(expect.arrayContaining(["photo", "check", "corrected", "left"]));
+  const check = first?.events?.find(({ what }) => what === "check");
+  expect(check).toMatchObject({ kind: "nutritionLabel", values: { calories: "230" } });
+  expect(check?.asked).toContain("had");
+  const [photo] = photos[0]!;
+  expect(photo?.picture.type).toBe("image/jpeg");
+  expect(photo?.seen).toMatchObject({ live: true, taken: true, told: { width: 4032 } });
+  expect(photo?.seen.lit).not.toBeNull();
+  expect(photo?.seen.text?.lines.map(({ text }) => text)).toContain("Potassium 235mg 6%");
+  // Played again to its check, photo and all: what was typed or marked there is wrong, and the rest found.
+  const kept = { file: "", bytes: 1, sha256: "" };
+  const { facts } = playedFacts(
+    { ...first!, photos: photos[0]!.map(({ seen }) => ({ ...seen, ...kept })) },
+    checkTarget(first!.day),
+  );
+  const not = Object.entries(facts).filter(([, { verdict }]) => verdict !== "found");
+  expect(Object.fromEntries(not.map(([key, { verdict }]) => [key, verdict]))).toEqual({
+    name: "wrong",
+    protein: "wrong",
+  });
+  expect(facts.potassium?.verdict).toBe("found");
+});
+
+test("a photo is kept as its own, apart from what the camera saw, with no Done in a free record", async () => {
+  onPhone();
+  photographs(LABEL.lines);
+  await opens();
+  const shoot = async () => {
     await expect.poll(() => capture.running).toBe(true);
     capture.show({ lines: [{ text: "QTY: 90" }] });
-    await button("Paste text").click();
-    await pasteText(LABEL.lines.map(({ text }) => text).join("\n"));
+    await button("Take Photo").click();
     await expect.element(page.getByText("Lisinopril").first()).toBeVisible();
   };
-  await button("Start").click();
-  await paste();
-  await button("Done").click();
-  await button("Cancel").click();
-  await button("Save").click();
   await page.getByRole("switch", { name: /Free record/ }).click();
-  await button("Record another").click();
-  await paste();
+  await button("Start").click();
+  await shoot();
   await expect.element(button("Done")).not.toBeInTheDocument();
   await button("Cancel").click();
   await button("Save").click();
-  await expect.element(page.getByText("Saved. 2 on this phone.")).toBeVisible();
-  for (const one of saved) {
-    expect(one.still?.photo).toBe(false);
-    expect(one.frames).toEqual([]);
-    expect(one.before?.[0]?.frames[0]?.text.lines[0]?.text).toBe("QTY: 90");
-    expect(one.reading?.values.name).toBe("Lisinopril");
-  }
+  await expect.element(page.getByText("Saved. 1 on this phone.")).toBeVisible();
+  const [one] = saved;
+  expect(one?.of).toBe("medicationLabel");
+  expect(one?.reading?.values.name).toBe("Lisinopril");
+  expect(photos[0]).toHaveLength(1);
+  expect(JSON.stringify(one)).toContain("QTY: 90");
 });

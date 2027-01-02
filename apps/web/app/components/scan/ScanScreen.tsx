@@ -335,7 +335,7 @@ function Screen<Kind extends string>({
     {
       near: wasNear = false,
       ...how
-    }: { live?: boolean; taken?: boolean; byItself?: boolean; near?: boolean } = {},
+    }: { live?: boolean; taken?: boolean; byItself?: boolean; near?: boolean; told?: object } = {},
   ) => {
     setNear(wasNear);
     // Where there is a camera or a photo to go back to; the website's whole screen is the paste step.
@@ -406,7 +406,7 @@ function Screen<Kind extends string>({
       noStill.current = true;
       return byItself ? undefined : scan.pick(photo.current);
     }
-    take(still.picture, { live: true, taken: true, byItself, near: !!still.near });
+    take(still.picture, { live: true, taken: true, byItself, near: !!still.near, told: still.told });
   };
   const snap = useEffectEvent(() => void (!busy && shoot(true)));
   useEffect(() => {

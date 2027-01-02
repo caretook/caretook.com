@@ -75,7 +75,7 @@ export function Start({ Check }: { Check: ComponentType }) {
       <p className="text-muted text-sm">Build {import.meta.env.VITE_SCAN_BUILD ?? "unknown"}</p>
       {unmade && <p role="status">{unmade}</p>}
       <Button variant="primary" onClick={() => setMode("record")}>
-        Record a bottle
+        Record a scan
       </Button>
       {readsSheets() && <Button onClick={() => setMode("sheet")}>Read a filled sheet</Button>}
       <Button onClick={() => setMode("display")}>Try a device's display</Button>
