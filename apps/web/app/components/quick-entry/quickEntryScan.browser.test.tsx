@@ -365,10 +365,16 @@ describe("Jot's lines", () => {
     await expect.element(sheet()).toBeVisible();
     await expect.poll(() => document.activeElement).toBe(scanButton().element());
 
+    // Its schedule to set is under the line, in its own card.
+    const strip = () =>
+      document.querySelector<HTMLElement>("[data-quick-line=added] li [data-schedule-strip]");
+    await found(strip);
+
     // Undo takes it back, and the line waits as it was checked.
     await userEvent.click(inLine("Undo"));
     await expect.poll(lines).toEqual(["medicationList"]);
     expect(await aspirin()).toHaveLength(0);
+    expect(strip()).toBeNull();
   });
 
   test("a scanned label is a row in Jot, its check opened by the scanner's Done; More details opens the form in Jot's place, left it is Jot with every line, and the check adds it", async () => {

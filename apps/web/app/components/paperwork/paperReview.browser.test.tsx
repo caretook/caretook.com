@@ -15,6 +15,7 @@ import { open as openSealed } from "~/lib/documents/documentFile";
 import { forgetDeviceFiles, TEXT_AAD, waiting, waitingFileKey } from "~/lib/documents/deviceFiles";
 import { PAPER_KINDS } from "~/lib/paperwork/paperKinds";
 import { GROUP_TEXT_LIMIT } from "@caretook/data/domain";
+import { scan } from "@caretook/data/i18n";
 import { handReading } from "~/lib/documents/readingHandover";
 import { paperSorted } from "~/lib/paperwork/paperSorted";
 import { pagesLeft, readPaper } from "~/lib/paperwork/readPaper";
@@ -681,6 +682,14 @@ describe("a paper's check", () => {
     const [paper] = await papers(device);
     await expect.poll(() => device.location()).toBe(appUrls.entry(TEST_GROUP.id, paper!.id));
     const now = await medications(device);
+    // On the paper's page each one it added for home has its schedule to set, and no other has.
+    await expect
+      .poll(() =>
+        [...document.querySelectorAll<HTMLElement>("[data-entry-medication] [data-schedule-strip]")].map(
+          (one) => now.find(({ id }) => id === one.dataset.scheduleStrip)?.name,
+        ),
+      )
+      .toEqual(["Atorvastatin", "Metoprolol"]);
     const of = (name: string) =>
       now.filter((one) => one.name === name).map(({ strength, status }) => [strength, status]);
     expect(of("Lisinopril")).toEqual([["10 mg", "discontinued"]]);
@@ -1389,7 +1398,9 @@ describe("a paper's check", () => {
     const device = await open();
     await pick("photos", [new File([await drawnJpeg(320, 200)], "page.jpg", { type: "image/jpeg" }), pdf()]);
     await row("Metoprolol", HOME);
-    expect(document.querySelector("[data-paper-status]")?.textContent).toContain("1 photo");
+    expect(document.querySelector("[data-paper-status]")?.textContent).toBe(
+      scan.text.paper.photosUnreadKept_one.replace("{{count}}", "1"),
+    );
     await userEvent.click(page.elementLocator(await found(review)).getByRole("button", { name: "Cancel" }));
     await expect.poll(() => papers(device)).toHaveLength(1);
     await waitUntil(

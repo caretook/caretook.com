@@ -1708,6 +1708,39 @@ describe("a whole list", () => {
     expect((await entries()).length).toBe(before);
   });
 
+  test("each current one it added stands in the list with its schedule to set; a tap sets that one alone and leaves the list's Undo, which then says what stays", async () => {
+    const device = await open();
+    await userEvent.click(scanButton());
+    capture.still = listOf(
+      ["Amlodipine", "5 mg", "Take 1 tablet daily"],
+      ["Atorvastatin", "20 mg", "Take 1 tablet at bedtime"],
+    );
+    await pickPhoto();
+    await userEvent.click(await found(() => page.getByRole("button", { name: /^Add \d / }).query()));
+    await expect.poll(() => !SHEET() && device.location()).toBe(LIST);
+    const added = () =>
+      device.query<{ id: string; type: string }>(
+        "SELECT id, json_extract(schedule, '$.type') AS type FROM medication WHERE deleted_at IS NULL AND name IN ('Amlodipine', 'Atorvastatin') ORDER BY name",
+        [],
+      );
+    await expect.poll(async () => (await added()).length).toBe(2);
+    const [first, second] = await added();
+    const strips = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-schedule-strip]")].map(
+        (one) => one.dataset.scheduleStrip,
+      );
+    await expect.poll(strips).toEqual(expect.arrayContaining([first!.id, second!.id]));
+    await userEvent.click(
+      await found(() =>
+        document.querySelector<HTMLElement>(`[data-schedule-strip="${first?.id}"] [data-pill="morning"]`),
+      ),
+    );
+    await expect.poll(async () => (await added()).map(({ type }) => type)).toEqual(["scheduled", "unknown"]);
+    const toast = await found(() => document.querySelector<HTMLElement>("[data-medications-scanned]"));
+    await userEvent.click(page.elementLocator(toast).getByRole("button", { name: "Undo" }));
+    await expect.poll(async () => (await added()).map(({ id }) => id)).toEqual([first!.id]);
+  });
+
   /** A pasted table of these rows: name with strength and form, strength, directions. */
   const listOf = (...rows: [name: string, strength: string, directions: string][]) => ({
     lines: [

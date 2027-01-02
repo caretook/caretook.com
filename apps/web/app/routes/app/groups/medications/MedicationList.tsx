@@ -96,12 +96,13 @@ export function MedicationList({
   const logging = { canWrite, due, dueReady };
   // A strip stays open once its schedule is set, for a second time of day, until the list is left.
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const onStrip = useCallback((id: string) => setOpen((all) => new Set(all).add(id)), []);
+  const onStrips = useCallback((ids: readonly string[]) => setOpen((all) => new Set([...all, ...ids])), []);
+  const onStrip = useCallback((id: string) => onStrips([id]), [onStrips]);
   const strips = { open, onStrip };
-  // One just added from a bottle's or box's check opens with its strip, once its sheet is gone from over the list.
+  // Those just added from a check open with their strips, once its sheet is gone from over the list.
   const { pathname } = useLocation();
   const ids = list.current.map((m) => m.id);
-  useScheduleOffer(groupId, ids, onStrip, pathname === appUrls.medicationList(groupId));
+  useScheduleOffer(groupId, ids, onStrips, pathname === appUrls.medicationList(groupId));
   const filtered = !!text.trim() || !!status || types.length > 0 || tagged;
   const emptyMark = filtered ? undefined : sectionAccent("medications", { easy: easyRole });
   return (

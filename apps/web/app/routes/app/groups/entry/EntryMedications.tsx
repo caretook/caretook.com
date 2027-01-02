@@ -5,8 +5,14 @@ import type { GroupTagRow } from "~/lib/tags/tags.sync";
 import { entrySections as sectionText } from "@caretook/data/i18n";
 import { medicationSummaryLine, medicationTitle, stoppedText } from "@caretook/data/schema";
 import { Link2, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { MEDICATION_GLYPH, MedicationCard, MedicationIcon } from "~/components/medications";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  MEDICATION_GLYPH,
+  MedicationCard,
+  MedicationIcon,
+  RowSchedule,
+  useScheduleOffer,
+} from "~/components/medications";
 import { QuickTags, useGroupRecordTags } from "~/components/tags";
 import { Button, IconButton, List, Message } from "~/components/ui";
 import { ComboBox } from "~/components/ui/combobox";
@@ -17,6 +23,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
+import { rowSchedule } from "~/lib/medications/scheduleOffer";
 import { getSync } from "~/lib/sync";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { ROW_CHIPS } from "~/lib/tags/tagPicker";
@@ -37,7 +44,8 @@ const NO_TAGS: readonly GroupTagRow[] = [];
  * medications list gives it (its dose and schedule, how and when it stopped,
  * its tags, so one given in the hospital shows its "In hospital" chip), by
  * name, live, opening its page (a plain name for the easy roles, who can't
- * open one). Closed, its line shows the first one's name and how many more.
+ * open one). A current one's schedule is set in its row, as in that list
+ * (`RowSchedule`): open on those the paper's check just added. Closed, its line shows the first one's name and how many more.
  * Writers get Link a medication (a combo box over the group's other
  * medications, stopped ones too, open for several picks, as
  * `EventLinkPicker` is) and each row's Remove, which takes off the link only
@@ -67,6 +75,14 @@ export function EntryMedications({
   useEffect(() => {
     if (refocus) linkButton.current?.focus();
   }, [refocus]);
+
+  const [strips, setStrips] = useState<ReadonlySet<string>>(new Set());
+  const openStrips = useCallback(
+    (ids: readonly string[]) => setStrips((all) => new Set([...all, ...ids])),
+    [],
+  );
+  const current = canWrite ? medications.filter((m) => m.status === "current").map((m) => m.id) : [];
+  useScheduleOffer(group.id, current, openStrips);
 
   // Nothing until the links are read, so "None" never flashes before them.
   if (!fresh || (!canWrite && medications.length === 0)) return null;
@@ -129,6 +145,8 @@ export function EntryMedications({
             {medications.map((m) => {
               const stopped = stoppedText(m, undefined, words);
               const title = medicationTitle(m);
+              const schedule = rowSchedule(m, canWrite);
+              const summary = medicationSummaryLine(m, passes, words, { schedule: !schedule.unset });
               return (
                 <MedicationCard
                   key={m.id}
@@ -136,7 +154,8 @@ export function EntryMedications({
                   groupId={group.id}
                   stopped={!!stopped}
                   open={group.easyRole ? null : undefined}
-                  trailing={
+                  // On the name's line, not at the row's end: beside an open strip it would read as the strip's own.
+                  actions={
                     canWrite && (
                       <IconButton
                         label={t("entryMedications.remove", { name: title })}
@@ -148,9 +167,19 @@ export function EntryMedications({
                   }
                   data-entry-medication={m.id}
                 >
-                  <p className="text-muted text-sm" data-medication-summary>
-                    {keepUnits(medicationSummaryLine(m, passes, words))}
-                  </p>
+                  {summary && (
+                    <p className="text-muted text-sm" data-medication-summary>
+                      {keepUnits(summary)}
+                    </p>
+                  )}
+                  {schedule.sets && (
+                    <RowSchedule
+                      medication={m}
+                      passes={passes}
+                      open={strips.has(m.id)}
+                      onOpen={(id) => openStrips([id])}
+                    />
+                  )}
                   {stopped && (
                     <p className="text-muted text-sm" data-medication-stopped>
                       {stopped}
