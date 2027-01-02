@@ -1,7 +1,7 @@
 import type { SheetChoice } from "@caretook/data/schema";
 import type { Fixture, GroupRole } from "../../../../../../test/fixtures";
 
-import { booklet as words, members } from "@caretook/data/i18n";
+import { booklet as words, frame, members } from "@caretook/data/i18n";
 import { DEFAULT_SYMPTOMS, symptomTypeId, VITAL_TYPES } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -183,7 +183,10 @@ describe("the ticks", () => {
   describe("on a copy that stays behind", () => {
     // The page's own clock, moved by hand; the rest goes on by itself.
     const slow = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
-    afterEach(() => vi.useRealTimers());
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
 
     test("the choice stays and the server is asked: a tick later is built on what it has", async () => {
       const read = vi.fn<() => SheetChoice | null>();
@@ -217,7 +220,9 @@ describe("the ticks", () => {
     });
 
     test("the server is asked less and less often, then no more until the next tick", async () => {
-      const read = vi.fn(() => ({ pain: false, symptoms: [], vitals: ["weight" as const] }));
+      const read = vi.fn<() => SheetChoice | null>(() => ({ pain: false, symptoms: [], vitals: ["weight"] }));
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const behind = () => page.getByText(frame.text.sync.stalledHint);
       const { device, saves } = await open({ choice: { vitals: ["sleep"] }, read });
       slow();
       await tick("weight");
@@ -233,15 +238,25 @@ describe("the ticks", () => {
         await expect.poll(() => read.mock.calls.length).toBe(asked);
         await device.settle();
       }
+      await expect.element(behind()).toBeVisible();
       await vi.advanceTimersByTimeAsync(60 * 60_000);
       await device.settle();
       expect(read).toHaveBeenCalledTimes(5);
+      expect(logged).toHaveBeenCalledOnce();
       expect(ticked()).toEqual(["weight"]);
+      // Come back to, the page asks once, and shows what someone else chose meanwhile.
+      read.mockReturnValue({ pain: false, symptoms: [], vitals: ["spo2"] });
+      document.dispatchEvent(new Event("visibilitychange"));
+      await expect.poll(ticked).toEqual(["spo2"]);
+      window.dispatchEvent(new Event("online"));
+      await expect.poll(() => read.mock.calls.length).toBe(7);
+      await expect.element(behind()).toBeVisible();
       await tick("heartRate");
       await expect.poll(() => saves.length).toBe(2);
       await device.settle();
+      expect(behind().elements()).toEqual([]);
       await vi.advanceTimersByTimeAsync(31_000);
-      await expect.poll(() => read.mock.calls.length).toBe(6);
+      await expect.poll(() => read.mock.calls.length).toBe(8);
     });
 
     test("a tick taken back doesn't show again when its save comes through late", async () => {
@@ -292,6 +307,23 @@ describe("the ticks", () => {
     expect(ticked()).toEqual(["weight", "sleep"]);
     await device.sync(sheetChoice(saves[1] ?? {}, { id: ROW_ID }));
     await expect.poll(ticked).toEqual(["heartRate", "weight", "sleep"]);
+  });
+
+  test("a save whose answer was lost, then one that went through: the copy passing the first shows the second", async () => {
+    const save = vi.fn<Save>(() => new Response("", { status: 502 }));
+    const { device, saves } = await open({ choice: { vitals: ["sleep"] }, save });
+    await tick("weight");
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    save.mockImplementation(() => ({}));
+    await tick("heartRate");
+    await expect.poll(() => saves.length).toBe(2);
+    await device.settle();
+    await device.sync(sheetChoice(saves[0] ?? {}, { id: ROW_ID }));
+    await device.settle();
+    expect(ticked()).toEqual(["heartRate", "sleep"]);
+    await device.sync(sheetChoice(saves[1] ?? {}, { id: ROW_ID }));
+    await device.settle();
+    expect(ticked()).toEqual(["heartRate", "sleep"]);
   });
 
   test("without a connection they show what is chosen, and can't be changed", async () => {
