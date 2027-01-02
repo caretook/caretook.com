@@ -12,6 +12,7 @@ import { onlyInTurn } from "./deviceTurn";
 import { forUser } from "./forUser";
 import { passkeysSupported } from "./passkeyDevice";
 import { sessionChanged } from "./sessionEpoch";
+import { SIGN_IN_ANSWER_MS } from "./signInLimit";
 import { onSignedOut } from "./signedOutTabs";
 import { signOutPending } from "./signOutMarks";
 
@@ -85,6 +86,9 @@ export async function signInWithPasskey(
   if (signal?.aborted) end();
   signal?.addEventListener("abort", end);
   const stopListening = onSignedOut(userId, end);
+  // From the verify request's start: before it, the person is choosing a passkey.
+  let limit: ReturnType<typeof setTimeout> | undefined;
+  let late = false;
   const { data, error } = await authClient.signIn
     .passkey({
       fetchOptions: {
@@ -96,15 +100,21 @@ export async function signInWithPasskey(
             // Signed out meanwhile with the server not reached, which would still know the session.
             if (userId && signOutPending()) end();
             ended.signal.throwIfAborted();
+            limit = setTimeout(() => {
+              late = !ended.signal.aborted;
+              end();
+            }, SIGN_IN_ANSWER_MS);
             return send(input, init);
           }, ended.signal),
       },
     })
     .catch(unreached)
     .finally(() => {
+      clearTimeout(limit);
       stopListening();
       signal?.removeEventListener("abort", end);
     });
+  if (late) return { ok: false, error: "offline" };
   if (ended.signal.aborted) return { ok: false, error: "passkeyCancelled" };
   if (error || !passkeyUserId(data)) return { ok: false, error: passkeyFailureKey(error) ?? "passkeyFailed" };
   sessionChanged();

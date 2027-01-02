@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { LABEL_CHECK_ID, TRY_ID } from "./appIds.mjs";
-import { answer, isBlank, limits, makePhone, startedIn, turnOf, untilFirstScreen, unused } from "./startFirst.mjs";
+import { answer, isBlank, limits, makePhone, phonesHere, startedIn, turnOf, untilFirstScreen, unused } from "./startFirst.mjs";
 
 /** A 24-bit BMP, 8 by 16, whose pixels `at(x, y)` gives as grey. */
 const bmp = (at) => {
@@ -149,8 +149,27 @@ describe("a build is started before it goes on a phone", () => {
       ],
     };
     const isAlive = (pid) => pid === 22;
-    expect(unused(devices, phone, isAlive)).toEqual({ kept: ids(11)[0], old: ids(33, 44, 55, 66) });
-    expect(unused({ "iOS-26-3": [check(22)] }, phone, isAlive)).toEqual({ kept: null, old: [] });
+    const newer = { name: "iPhone 18", type: "iphone-18", runtime: "iOS-27-0" };
+    const kept = { udid: ids(11)[0], phone };
+    expect(unused(devices, [newer, phone], isAlive)).toEqual({ kept, old: ids(33, 44, 55, 66) });
+    expect(unused({ "iOS-26-3": [check(22)] }, [phone], isAlive)).toEqual({ kept: null, old: [] });
+    // Of two phones' simulators, the newer phone's.
+    devices["iOS-27-0"] = [check(77, { deviceTypeIdentifier: newer.type })];
+    expect(unused(devices, [newer, phone], isAlive).kept).toEqual({ udid: ids(77)[0], phone: newer });
+  });
+
+  it("says each refusal, and takes the kept simulator once every newer phone is refused, a new iOS that isn't", () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => said.mockRestore());
+    const runtimes = [runtime("iOS-26-3", "26.3", ["iPhone 17"]), runtime("iOS-27-0", "27.0", ["iPhone 18"])];
+    const [newer, phone] = phonesHere(runtimes);
+    const kept = { udid: "kept", phone };
+    const refuse = () => {
+      throw new Error("Incompatible device");
+    };
+    expect(makePhone(runtimes, refuse, kept)).toEqual({ phone, device: "kept" });
+    expect(said.mock.calls.flat()).toEqual([expect.stringMatching(/iPhone 18.*iOS-27-0.*Incompatible device/)]);
+    expect(makePhone(runtimes, () => "made", kept)).toEqual({ phone: newer, device: "made" });
   });
 });
 

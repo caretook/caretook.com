@@ -11,7 +11,7 @@ enum CameraLog {
         line["at"] = Date().timeIntervalSince1970
         line["heat"] = ProcessInfo.processInfo.thermalState.rawValue
         guard JSONSerialization.isValidJSONObject(line), let said = try? JSONSerialization.data(withJSONObject: line)
-        else { return }
+        else { return print("CameraLog: \"\(what)\" is no JSON") }
         queue.async { write(said) }
         #endif
     }
@@ -49,12 +49,19 @@ enum CameraLog {
     private static let most = 256 * 1024
 
     private static func write(_ line: Data) {
-        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
+        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        else { return print("CameraLog: no caches folder") }
         let file = caches.appendingPathComponent("scan-camera.log")
         let before = (try? Data(contentsOf: file)) ?? Data()
         // Full: the older half goes, from a line's end.
         let half = before.count > most ? before.suffix(most / 2).drop { $0 != 0x0A }.dropFirst() : before[...]
-        try? (Data(half) + line + Data([0x0A])).write(to: file, options: .atomic)
+        do {
+            try (Data(half) + line + Data([0x0A])).write(to: file, options: .atomic)
+        } catch {
+            // Its kind alone: the line that is lost is the only other trace.
+            let kind = error as NSError
+            print("CameraLog: a line wasn't written, \(kind.domain) \(kind.code)")
+        }
     }
 
     /// Why the phone stopped a camera session, whoever's it is: heard from the first scan on.

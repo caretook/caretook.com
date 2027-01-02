@@ -12,10 +12,11 @@ import { Form, Link, redirect, useNavigation, useRevalidator } from "react-route
 import { NewGroupFields, newGroupFromForm } from "~/components/groups";
 import { Button, CheckField, Field, LINK } from "~/components/ui/plain";
 import { FOR_NOBODY } from "~/lib/auth/forNobody";
+import { answerOf } from "~/lib/auth/signInLimit";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { authClient } from "~/lib/auth/auth-client";
-import { authMessages, MIN_PASSWORD_LENGTH, newPasswordProblem, unreached } from "~/lib/auth/authMessages";
+import { authMessages, MIN_PASSWORD_LENGTH, newPasswordProblem } from "~/lib/auth/authMessages";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
@@ -173,9 +174,9 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
     // A waitlist invite's code with the address it went to: that email proved
     // it, so this signs straight in (B-3103). Refused (someone signed in
     // since, or an answer lost), the sign-in page takes it from there.
-    const { error } = await authClient.signIn
-      .email({ email, password, fetchOptions: FOR_NOBODY })
-      .catch(unreached);
+    const { error } = await answerOf((fetchOptions) =>
+      authClient.signIn.email({ email, password, fetchOptions: { ...FOR_NOBODY, ...fetchOptions } }),
+    );
     sessionChanged();
     throw redirect(error ? accountUrls.signIn() : next);
   }
@@ -183,7 +184,9 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
   // group (the only one). An address that already has an account lands here
   // too, and gets an email saying to sign in (B-67): the answer doesn't say
   // which it was.
-  await authClient.sendVerificationEmail({ email, callbackURL: next }).catch(() => undefined);
+  await answerOf((fetchOptions) =>
+    authClient.sendVerificationEmail({ email, callbackURL: next, fetchOptions }),
+  ).catch(() => undefined);
   throw redirect(accountUrls.verifyEmail(email, next));
 }
 

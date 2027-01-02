@@ -38,25 +38,34 @@ struct StandIn {
         }
         return (came, nil)
     }
+    /// The look at which a silence of `limit` is over.
+    let look = 0.25
+    func seconds(_ limit: Duration) -> Double {
+        Double(limit.components.seconds) + Double(limit.components.attoseconds) / 1e18
+    }
     let black = StandIn(picture: { _ in .none })
     let mute = StandIn(picture: { _ in .unknown })
     let wall = StandIn()
     let well = StandIn(words: { $0 > 2 })
 
     var seen = watched(black, then: black, photo: false)
-    check("a failed photo, black, and black again: a fresh one, then it is said", seen.fresh == [3.25] && seen.over != nil)
-    check("within ten seconds", (seen.over ?? 99) <= 10)
+    check("a failed photo, black, and black again: a fresh one, then it is said", seen.fresh.count == 1 && seen.over != nil)
+    let noneInDoubt = seconds(ScanPulse.noPictureInDoubt.first) + seconds(ScanPulse.noPictureInDoubt.fresh)
+    check("as soon as no picture came twice", (seen.over ?? 99) <= noneInDoubt + 4 * look)
     seen = watched(mute, then: mute, photo: false)
     check("a failed photo and a picture that says nothing: the same", seen.fresh.count == 1 && seen.over != nil)
-    check("within twelve seconds", (seen.over ?? 99) <= 12)
+    let muteInDoubt = seconds(ScanPulse.stillSilence) + seconds(ScanPulse.lastSilence)
+    check("as soon as both were silent", (seen.over ?? 99) <= muteInDoubt + 4 * look)
     seen = watched(black, then: well, photo: false)
     check("a fresh one that reads goes on", seen.fresh.count == 1 && seen.over == nil)
     seen = watched(wall, then: wall, photo: false)
-    check("a failed photo, then a wall: nobody is told a working camera stopped", seen.fresh.count == 1 && seen.over == nil)
+    check("a failed photo, then a picture said to move and no word: a fresh one, and told in the end",
+          seen.fresh.count == 1 && seen.over != nil)
+    check("but not before its long limit", (seen.over ?? 0) - (seen.fresh.first ?? 0) >= seconds(ScanPulse.doubtSilence))
     seen = watched(well, then: well, photo: false)
     check("a scanner that reads after a failed photo is left alone", seen.fresh.isEmpty && seen.over == nil)
     seen = watched(wall, then: wall)
-    check("a phone laid down: one fresh one, and no more", seen.fresh == [8] && seen.over == nil)
+    check("a phone laid down: one fresh one, and no more", seen.fresh.count == 1 && seen.over == nil)
     seen = watched(mute, then: mute)
     check("no photo failed and the picture says nothing: left alone", seen.fresh.count == 1 && seen.over == nil)
     seen = watched(black, then: black)

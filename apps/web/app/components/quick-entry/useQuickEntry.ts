@@ -347,7 +347,14 @@ export function useQuickEntry({
       groupId,
       planned.map((p) => p.action),
       { typedTimes: new Set(planned.flatMap((p, i) => (p.typedTime ? [i] : []))) },
-    );
+    ).catch((error: unknown) => {
+      console.error("Couldn't save a line of Jot's", error);
+      return null;
+    });
+    if (!result) {
+      setStatus(t("notSaved"));
+      return null;
+    }
     if (result.ok) {
       const todos = planned.reduce(
         (n, p, i) => n + (p.action.type === "addTodo" ? (result.byAction[i]?.length ?? 0) : 0),
