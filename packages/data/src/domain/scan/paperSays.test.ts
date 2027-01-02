@@ -347,6 +347,8 @@ describe("somebody else's medicine", () => {
       "Do not start losartan instead of lisinopril.",
       "Do not start losartan 50 mg daily.",
       "Don't start taking losartan 50 mg daily.",
+      "Do not start losartan 50 mg daily without talking to your doctor.",
+      "Do not start losartan 50 mg daily unless your doctor tells you to.",
     ])
       for (const heading of ["Medication changes", "What to do next"]) {
         expect(read(h(heading), p(line)), `${heading}: ${line}`).toEqual([]);
@@ -382,6 +384,32 @@ describe("somebody else's medicine", () => {
     ]);
   });
 
+  it("stops the one said so with no verb among changes told side by side, and no other", () => {
+    const said = (line: string) => changes(line).map(({ name, said: what }) => [name, what]);
+    expect(said("Lisinopril stopped, metformin unchanged.")).toEqual([["Lisinopril", "stop"]]);
+    expect(said("Lisinopril and metformin unchanged, warfarin stopped.")).toEqual([["Warfarin", "stop"]]);
+    expect(said("Lisinopril and warfarin stopped, metformin 500 mg twice a day.")).toEqual([
+      ["Lisinopril", "stop"],
+      ["Warfarin", "stop"],
+      ["Metformin", undefined],
+    ]);
+    expect(said("Lisinopril stopped, metformin held.")).toEqual([
+      ["Lisinopril", "stop"],
+      ["Metformin", "hold"],
+    ]);
+    for (const line of [
+      "last week but restarted today",
+      "last week, restarted today",
+      "last week, started again today",
+    ])
+      expect(said(`Lisinopril stopped ${line}, metformin unchanged.`), line).toEqual([]);
+    expect(said("Continue metformin and warfarin, lisinopril stopped.")).toEqual([
+      ["Metformin", "continue"],
+      ["Warfarin", "continue"],
+      ["Lisinopril", "stop"],
+    ]);
+  });
+
   it("ends it under any heading, where the paper says to start the other", () => {
     const list = [h("Your medications"), p("Lisinopril 10 mg once a day")];
     const under = (line: string) => read(...list, h("What to do next"), p(line));
@@ -389,11 +417,22 @@ describe("somebody else's medicine", () => {
       { name: "Lisinopril", said: "stop", doubt: "stopped" },
       { name: "Losartan", said: "new", directions: "daily" },
     ]);
+    // Why it is taken, and from today, leave it a lasting swap.
+    for (const line of [
+      "Start losartan 50 mg daily instead of lisinopril for your blood pressure.",
+      "For your blood pressure, start losartan 50 mg daily instead of lisinopril.",
+      "Start losartan 50 mg daily instead of lisinopril today.",
+      "Empiece losartan 50 mg por la mañana en lugar de lisinopril.",
+    ])
+      expect(under(line)[0], line).toMatchObject({ name: "Lisinopril", said: "stop" });
     for (const line of [
       "Some people take losartan 50 mg daily instead of lisinopril.",
       "You can take losartan instead of lisinopril.",
       "If you cough, start losartan instead of lisinopril.",
       "Start losartan instead of lisinopril for 2 weeks.",
+      "Start losartan instead of lisinopril for pain.",
+      "Start losartan instead of lisinopril for one whole month.",
+      "Start losartan instead of lisinopril just for today.",
       "Start losartan instead of lisinopril until Monday.",
       "Start losartan as needed instead of lisinopril.",
       "Start losartan instead of lisinopril tonight.",

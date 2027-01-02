@@ -1098,9 +1098,19 @@ const goesOnAboutDose = (words: readonly string[], isEntry: (k: number) => boole
     const count = numberAt(words, k);
     if (count && UNITS.has(words[k + count.length] ?? "")) return true;
     const status = statusAt(words, k) || (/^(?:declined|withheld|rejected|omitted)$/.test(w) ? 1 : 0);
-    // "refused to eat", "refused to get up"; not "refused to take".
-    if (words[k + status] === "to" && !/^(?:take|have|swallow)$/.test(words[k + status + 1] ?? ""))
-      return false;
+    // "refused to eat", "refused to get up"; not "refused to", "refused to take", "refused to eat or take".
+    if (words[k + status] === "to") {
+      const verb = k + status + 1;
+      let end = verb;
+      while (end < words.length && !opensMore(words[end]!)) end++;
+      const isOfDose = words
+        .slice(verb, end)
+        .some(
+          (w, n) =>
+            /^(?:take|have|swallow)$/.test(w) && !elseAt(["took", ...words.slice(verb + n + 1, end)], 0),
+        );
+      if (end > verb && !isOfDose) return false;
+    }
     // "held her head": a dose said so is named, or "it".
     if (!status || isOfEntry(k + status - 1) || (w === "held" && /^(?:her|his|my)$/.test(next ?? "")))
       return false;
@@ -1703,16 +1713,25 @@ const correctAt = (
     return unplaced;
 
   const untilMark = text.slice(oldEnd, markerStart).replace(TRAILING_FILLERS, "");
-  // "at 8. Wait, it was 9.": one period.
-  const between =
-    /^[.!?]$/.test(untilMark) && /^\s*(?:[.!?]|$)/.test(text.slice(newWords.at(-1)!.end)) ? "" : untilMark;
+  // "at 8. Wait, it was 9.": one period; and none before the new value's own time ("BP 130/80. Wait, 138/82 at 9").
+  const goesOn =
+    /^\s*(?:[.!?]|$)/.test(text.slice(newWords.at(-1)!.end)) ||
+    (value.to < plain.length &&
+      !/[.!?]/.test(text.slice(newWords.at(-1)!.end, after[value.to]!.start)) &&
+      timesIn(plain.slice(value.to)).has(0));
+  const between = /^[.!?]$/.test(untilMark) && goesOn ? "" : untilMark;
   let head = text.slice(0, oldEnd + between.length);
   for (const edit of edits.sort((a, b) => b.start - a.start))
     head = head.slice(0, edit.start) + edit.text + head.slice(edit.end);
   const restStart = newWords.at(-1)!.end;
   let rest = text.slice(restStart);
+  // "…, 138/82, at 9": its time, past a comma, where nothing else is said.
+  const isOnlyWhen =
+    sentence.length > value.to &&
+    timesIn(plain.slice(value.to, sentence.length)).size === sentence.length - value.to;
   for (const cut of removed.sort((a, b) => b.start - a.start))
     rest = rest.slice(0, cut.start - restStart) + rest.slice(cut.end - restStart);
+  if (goesOn && isOnlyWhen) rest = rest.replace(/^,/, "");
   // "she refused it": the dose is the one before.
   if (value.kind === "status") rest = rest.replace(/^\s+it\b/i, "");
   return { text: head + rest };

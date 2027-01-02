@@ -95,6 +95,13 @@ describe("a value put right in speech", () => {
     expect(said(line)).toEqual(record.split(","));
   });
 
+  test.each(["at 9", ", at 9"])("a value put right from the sentence before has its own time (%s)", (at) => {
+    const parts = parseQuickEntry(`BP 130/80. Wait, 138/82 ${at}`.replace(" ,", ","), context).parts;
+    const actions = parts.flatMap((part) => part.readings[0]!.actions);
+    expect(actions).toMatchObject([{ type: "logVital", readings: [{ systolic: 138, diastolic: 82 }] }]);
+    expect(actions.map((one) => "occurredAt" in one && clock(one.occurredAt))).toEqual(["9:00 AM"]);
+  });
+
   test("a temperature looked at again", () => {
     const [part] = parseQuickEntry("Temp was 99.1, let me look again, 100.1", context).parts;
     expect(part!.readings[0]!.actions).toMatchObject([
@@ -305,6 +312,8 @@ describe("a medicine with its own status after a pause costs no dose said before
       "She took her lunch pills at 12",
       // A symptom or a vital beside how the dose went.
       "She was nauseous and refused",
+      "Her pain was bad and she refused to",
+      "She was nauseous and refused to eat or take",
       "Her pain was bad so she skipped",
       "BP was high so she took two",
       "She was dizzy so she didn't",

@@ -376,6 +376,9 @@ export const scan = defineNamespace("scan", {
     skip: "Skip",
     leaveTitle: "Leave without saving?",
     leaveMessage: "Nothing from this scan will be added.",
+    // Where the place keeps the rest: only the words of a time that can't be read go.
+    leaveTimeTitle: "Leave without this time?",
+    leaveTimeMessage: "The time you typed isn't clear, so it won't be kept. Your other changes will be.",
     leave: "Leave",
     stay: "Keep checking",
     refused: "Couldn't save, so nothing was added. Try again.",

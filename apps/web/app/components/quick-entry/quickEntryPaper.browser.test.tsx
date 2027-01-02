@@ -560,8 +560,9 @@ describe("a paper in Jot", () => {
     await expect.poll(lines).toEqual(["paperwork"]);
     await openLine();
     const check = await found(review);
-    expect(check.textContent).toContain("The file and its text aren't saved.");
-    expect(check.textContent).not.toMatch(/\bkept\b|keep the document/i);
+    // What is on screen: a closed dialog's words are in the page too.
+    expect(check.innerText).toContain("The file and its text aren't saved.");
+    expect(check.innerText).not.toMatch(/\bkept\b|keep the document/i);
     expect(check.textContent).not.toMatch(/\btick\b/i);
     expect(check.querySelector("[data-scan-save], [name^=paper-day]")).toBeNull();
     await userEvent.click(page.elementLocator(check).getByRole("button", { name: "Close", exact: true }));
@@ -618,7 +619,7 @@ describe("a paper in Jot", () => {
     await userEvent.click(
       await found(() => document.querySelector<HTMLInputElement>("[data-keep-document]")),
     );
-    expect((await found(review)).textContent).not.toMatch(/\bkept\b/i);
+    expect((await found(review)).innerText).not.toMatch(/\bkept\b/i);
     await userEvent.click(
       page.elementLocator(await found(() => document.querySelector<HTMLButtonElement>("[data-scan-save]"))),
     );

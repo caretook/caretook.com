@@ -4,6 +4,7 @@ import type { ReviewDay, ReviewOne, ReviewSaved } from "./ScanReview";
 
 import { scan as scanText } from "@caretook/data/i18n";
 import { describe, expect, test, vi } from "vitest";
+import { MemoryRouter } from "react-router";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { closeTopLayer } from "~/components/ui";
@@ -11,6 +12,7 @@ import { reviewRows, settleAll } from "~/lib/scan/reviewRows";
 import { postedDay, typeDay } from "../../../test/dayField";
 import { realGuard } from "../../../test/holdTimers";
 import { found } from "../../../test/found";
+import { getByCss } from "../../../test/locators";
 import { ScanReview } from "./ScanReview";
 
 // The review with made-up rows of two fields: it knows no medication and no contact.
@@ -483,6 +485,58 @@ describe("the review of a scanned page", () => {
           ?.getAttribute("data-scan-row"),
       )
       .toBe("unticked");
+  });
+
+  test("words a box can't keep hold the row open at Skip and at Read as, and leaving drops them alone", async () => {
+    const kept: ReviewRow<Key>[][] = [];
+    const [onSkip, onChange, onCancel] = [vi.fn(), vi.fn(), vi.fn()];
+    await render(
+      <MemoryRouter>
+        <ScanReview<Key>
+          found={FOUND.slice(0, 2)}
+          fields={[
+            { key: "name", label: "Name" },
+            { key: "size", label: "Size", waits: (typed) => typed.includes("?") },
+          ]}
+          rules={RULES}
+          words={{ title: "Page", add: (count) => `Add ${count}`, summary: ({ name }) => name ?? "" }}
+          step={{ at: 1, of: 2 }}
+          keep={(now) => kept.push([...now])}
+          readAs={{
+            as: "page",
+            ways: [
+              { id: "page", label: "Page" },
+              { id: "text", label: "Text" },
+            ],
+            onChange,
+          }}
+          save={vi.fn<() => Promise<ReviewSaved>>()}
+          onSaved={vi.fn()}
+          onSkip={onSkip}
+          onCancel={onCancel}
+        />
+      </MemoryRouter>,
+    );
+    await userEvent.click(page.getByRole("checkbox", { name: "Add Alpha" }));
+    await inRow(1).getByRole("button", { name: "Edit Size, large" }).click();
+    const box = getByCss('[data-scan-open] [data-scan-box="size"]');
+    await userEvent.fill(box, "small? large?");
+    await userEvent.click(page.getByRole("button", { name: "Skip" }));
+    await expect.element(box).toHaveFocus();
+    await tap("[data-scan-read-as] button");
+    await userEvent.click(page.getByRole("menuitemradio", { name: "Text" }));
+    await expect.element(box).toHaveValue("small? large?");
+    expect([onSkip, onChange].map((one) => one.mock.calls.length)).toEqual([0, 0]);
+    expect(kept).toEqual([]);
+
+    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+    await expect.element(page.getByText(scanText.text.review.leaveTimeMessage)).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: scanText.text.review.leave, exact: true }));
+    await expect.poll(() => onCancel.mock.calls.length).toBe(1);
+    expect(kept.at(-1)?.map(({ ticked, values }) => [ticked, values.size])).toEqual([
+      [false, "small"],
+      [true, "large"],
+    ]);
   });
 
   test("Save with a row still open keeps what its boxes hold", async () => {

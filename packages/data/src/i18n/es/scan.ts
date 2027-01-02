@@ -338,6 +338,8 @@ export default {
       skip: "Omitir",
       leaveTitle: "¿Salir sin guardar?",
       leaveMessage: "No se agregará nada de este escaneo.",
+      leaveTimeTitle: "¿Salir sin esta hora?",
+      leaveTimeMessage: "La hora que escribiste no está clara, así que no se guardará. Tus otros cambios sí.",
       leave: "Salir",
       stay: "Seguir revisando",
       refused: "No se pudo guardar, así que no se agregó nada. Inténtalo de nuevo.",
