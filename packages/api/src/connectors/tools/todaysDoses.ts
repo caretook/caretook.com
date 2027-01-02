@@ -39,7 +39,7 @@ const toSlot = (slot: DoseSlot, timeZone: string, who: Map<string, string | null
 /**
  * Today's medication rounds in the recipient's zone, from the same core the
  * app's Today uses: each pass with its slots and their state (upcoming, due,
- * overdue, given, skipped, refused), yesterday's missed doses, and the
+ * overdue, given, skipped, refused), yesterday's doses not recorded, and the
  * as-needed medications' counts over the last 24 hours.
  */
 export const todaysDoses = defineTool({
