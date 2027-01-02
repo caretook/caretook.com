@@ -87,7 +87,7 @@ export function JotFilm({ content, film = HOME_FILM }: { content: JotFilmContent
         )}
       </div>
       {/* Its room is there from the start, so Play moves nothing below. */}
-      <div className="mt-2 flex min-h-11 justify-center">
+      <div className="mt-2 flex min-h-12 justify-center">
         {asked ? (
           <Button
             variant="ghost"
