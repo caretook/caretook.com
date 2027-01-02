@@ -7,7 +7,7 @@ import { safeRedirect } from "~/lib/core/redirect";
 import { endPushOnDevice } from "~/lib/admin/pushDevice";
 import { pendingEntries, readChangesKept } from "~/lib/auth/keptChanges";
 import { inTurn } from "~/lib/auth/deviceTurn";
-import { confirmedSessionId, cookieSession, signOutOnServer } from "~/lib/auth/pendingSignOut";
+import { confirmedSessionId, cookieSession, oweSignOut, signOutOnServer } from "~/lib/auth/pendingSignOut";
 import { cachedSessionUser, forgetOnly, signedInSince, wipeDevice } from "~/lib/auth/session";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
 import { tellSignedOut } from "~/lib/auth/signedOutTabs";
@@ -73,6 +73,8 @@ const signOutOf = async (form: FormData, userId: string | null, hadSession: stri
   // and the pages' outside /app (`SignOutForm`).
   // The session's id is read first: the wipe forgets it (another tab's too, while this one waited).
   const sessionId = confirmedSessionId() ?? hadSession;
+  // Owed from here on: the wipe may take seconds, and the app may be quit in them. Nothing the wipe forgets.
+  const notOwed = oweSignOut(sessionId, userId || null);
   // The browser's notifications end here, not in the wipe's forget list: that runs
   // when a sign-in lapses too, which keeps a staff browser's on. A phone's
   // (`endNativePush`) are in the list: a lapse pauses them, a sign-out ends them.
@@ -81,7 +83,10 @@ const signOutOf = async (form: FormData, userId: string | null, hadSession: stri
   await Promise.all([wipeDevice(since), endPushOnDevice()]);
   // Naming nobody, the call (or its marker, later) would end whatever session
   // the cookie holds: by now that of the person who signed in meanwhile.
-  if (!userId && since() !== null) return next;
+  if (!userId && since() !== null) {
+    notOwed();
+    return next;
+  }
   // Offline, or with no answer in time, the server's half is left pending (for this session) and
   // finished the next time the app reaches it, before any session check
   // (lib/auth/pendingSignOut). Named, so a cookie already someone else's stays.

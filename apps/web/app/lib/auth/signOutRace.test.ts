@@ -318,12 +318,23 @@ describe("a sign-out with nobody else signing in", () => {
     whileClosing = async () => {
       whileClosing = () => Promise.resolve();
       second = b.start().catch((e: unknown) => e);
-      await waitsOrOpened();
+      // It finds the sign-out owed and ends the session itself: it waits for no turn, and opens no copy.
+      await second;
     };
     await a.signOut();
     expect(await second).toBeInstanceOf(Response);
+    expect(opened).toEqual([]);
     expect([...items.keys()]).toEqual([]);
     expect(file).toBeNull();
+  });
+
+  it("is owed before the wipe, which an app quit meanwhile never ends, and still once it is done", async () => {
+    leave(USER);
+    const owed: unknown[] = [];
+    const note = () => owed.push(JSON.parse(items.get("caretook:sign-out-pending") ?? "null"));
+    whileClosing = () => Promise.resolve(note());
+    await (await page(USER.id)).signOut();
+    expect(owed).toMatchObject([{ session: "s-u1", user: "u1" }]);
   });
 
   it("offline, leaves only what is owed to the server", async () => {
