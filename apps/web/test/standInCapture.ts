@@ -1,6 +1,7 @@
 import type { ScanBarcode, ScanBox, ScanText } from "@caretook/data/domain";
 import { onTestFinished, vi } from "vitest";
 import type { CaptureFailure, LightWeighed, Sorted, SortField } from "~/lib/native/textCapture";
+import { nativePlatform } from "~/lib/native/platform";
 
 // A phone that can scan, for component tests: the app's own reader
 // (TextCapture) in Capacitor's place. In the test file:
@@ -146,6 +147,15 @@ export const capture = {
     capture.running = capture.held = capture.light = false;
     tell("ended", { why });
   },
+  /**
+   * The page hears the app left and back (all that `watchAway` listens for on this phone). It asks for the camera
+   * and for this side by side, and on a busy machine this comes well after the camera runs: wait for it before the
+   * first `leave`, or the coming back is heard by nobody.
+   */
+  hearsApp: (): boolean =>
+    (nativePlatform() === "ios" ? ["pause", "resume", "appStateChange"] : ["resume"]).every(
+      (event) => !!listeners.get(event)?.size,
+    ),
   /**
    * The app is left (locked, a call, another app), and the phone takes the camera. `lost`: the page was asleep
    * before it could be told.
