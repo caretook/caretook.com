@@ -130,6 +130,27 @@ describe("somebody else's medicine", () => {
     expect(read(...list, h("Instructions"), order)).toMatchObject([{ name: "Lisinopril", doubt: "unsure" }]);
   });
 
+  it.each([
+    "Do not take lisinopril if you get hives.",
+    "Stop lisinopril if you feel dizzy.",
+    "Do not take lisinopril unless your doctor says so.",
+    "Stop taking lisinopril when your ankles swell.",
+    "No tome lisinopril si le salen ronchas.",
+    "Suspenda lisinopril cuando se sienta mareado.",
+    "Lisinopril should be stopped if you get hives.",
+  ])("is no stop while it only may come: %s", (line) => {
+    const list = [h("Your medications"), p("Lisinopril 10 mg once a day")];
+    const [row, ...more] = read(...list, h("Medication changes"), p(line));
+    expect(more).toEqual([]);
+    expect(row).toMatchObject({ name: "Lisinopril", doubt: "unsure" });
+    expect(row).not.toHaveProperty("said");
+  });
+
+  it("is a stop already made, whenever that was", () =>
+    expect(changes("We stopped lisinopril when your potassium was high.")).toMatchObject([
+      { name: "Lisinopril", said: "stop" },
+    ]));
+
   it("is none of it for a remark after the line, and is for one only spoken of", () => {
     expect(read(h("Instructions"), p("Lisinopril 10 mg daily, discussed with patient"))).toMatchObject([
       { name: "Lisinopril" },

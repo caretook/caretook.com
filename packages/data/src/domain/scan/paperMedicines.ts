@@ -595,7 +595,10 @@ function told(part: PaperPart, lists: PaperLists): Found[] {
     // A sentence that names two medicines says nobody knows what of which.
     if (names.size !== 1) return [];
     const [name] = [...names];
-    const said = saidOf(source, to);
+    const order = saidOf(source, to);
+    // "Do not take lisinopril if you get hives" stops nothing yet.
+    const folded = foldHead(source);
+    const said = order === "stop" && CONDITION.test(folded) && !STOP_MADE.test(folded) ? undefined : order;
     const fromTo = FROM_TO.exec(source);
     const strength = fromTo?.[2] ?? strengthIn(source);
     return [
@@ -1289,6 +1292,9 @@ const ofItsOwn = (line: ScanLine, lists: PaperLists): ScanLine => {
 /** A most, which is nobody's dose. */
 const MOST = /\b(?:more than|up to|at most|maximum(?: of)?|max|mas de|hasta|maximo(?: de)?)$/;
 const CONDITION = /\b(?:if|unless|when|whenever|si|cuando|salvo)\b/;
+/** A stop already made, whatever "when" follows it: "We stopped lisinopril when your potassium was high". */
+const STOP_MADE =
+  /(?<!\b(?:be|ser) )\b(?:stopped|discontinued|held|paused|suspendimos|suspendi[od]\w*|descontinuad\w*)\b/;
 /** Words that open how a medicine is taken. */
 const HOW =
   /^(?:(?:by|at|in|as|with|once|twice|three|four|every|each|daily|nightly|one|two|\d|take|por|cada|una|dos|tres|cuatro|con|al|en|tome|diari)\w*)\b/i;
