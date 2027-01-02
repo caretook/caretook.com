@@ -408,6 +408,9 @@ const deleteOpfsFile = () =>
     .then((dir) => dir.removeEntry(DB_FILENAME, { recursive: true }))
     .catch(() => undefined);
 
+/** How long `clear` waits for SQLite: a sign-in may wait behind it, and a slow link needs some 20 s for it. */
+const SQLITE_WAIT_MS = 30_000;
+
 /**
  * Stop syncing and delete everything stored locally (sign-out), of `whose`
  * (`isTaken`; as `wiping` says, else the file's owner now). Once the file is
@@ -424,9 +427,13 @@ export const clear = async (
   db: SyncDb | null,
   whose = wiping.whose ?? [readOwner()],
 ): Promise<boolean | "unloaded"> => {
-  if (!db && import.meta.env.BUILD_TARGET !== "native" && !(await fetchSqlite())) {
-    console.error("Couldn't load SQLite to clear the local database");
-    return "unloaded";
+  if (!db && import.meta.env.BUILD_TARGET !== "native") {
+    try {
+      await fetchSqlite(AbortSignal.timeout(SQLITE_WAIT_MS));
+    } catch (e) {
+      console.error("Couldn't load SQLite to clear the local database", e);
+      return "unloaded";
+    }
   }
   const powersync = db?.powersync ?? (await createDatabase());
   const taken = () => isTaken(whose);

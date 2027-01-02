@@ -45,7 +45,7 @@ let testFirstSyncDone: boolean | null = null;
  * opened ~0.4 s sooner. Earlier, at the sign-in click, it queued ahead of the
  * session check and pushed it past its timeout.
  */
-const prefetchSqlite = () => void fetchSqlite();
+const prefetchSqlite = () => void fetchSqlite().catch(() => undefined);
 
 /** Open (or reuse) the local database for this user. */
 export const openSync = async (userId: string): Promise<SyncDb> => {
