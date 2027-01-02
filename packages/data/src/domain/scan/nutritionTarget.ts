@@ -16,12 +16,14 @@ import {
 import {
   hasNutritionRows,
   isNutritionFacts,
+  measureVolume,
   type NetContents,
   netContentsIn,
   NUTRIENT_UNITS,
   nutritionIn,
   nutritionSigns,
   type NutritionRead,
+  type NutritionServing,
   type NutritionValue,
   servingVolume,
   servingWeighs,
@@ -47,9 +49,11 @@ export type ScannedNutrition = Omit<NutritionRead, "serving"> & {
   } | null;
   /** How much the front says is in the package: a drink's amount where the panel gives none (`packageVolume`). */
   net?: NetContents;
+  /** The front's volumes where its looks settled on none. */
+  sizes?: readonly number[];
   /** A drink where its serving, or the package that is one serving, is a volume; else what its name is. */
   item: "food" | "drink";
-  serving: { text: string; row?: string; doubt?: true } | null;
+  serving: NutritionServing | null;
   /** The panel itself was read, not the front alone. */
   panel: boolean;
 };
@@ -77,6 +81,30 @@ export const packageVolume = (food: Pick<ScannedNutrition, "net" | "serving" | "
   food.net && wantsVolume({ nutrients: {}, ...food, serving: food.serving ?? undefined })
     ? food.net.volume
     : null;
+/** A serving that is the package's own container. */
+const CONTAINER = /\b(?:can|bottle|pouch|carton|box|lata|botella|caja)\b/i;
+/** So near each other, two volumes are one in two units ("8 fl oz" is 237 mL, a cup 240). */
+const SAME_VOLUME = 0.05;
+/**
+ * What one serving of a drink may hold, in mL, the likeliest first, where the panel gives no volume: its kitchen
+ * measure, then its share of the front's size. Only ever to pick.
+ */
+export function volumeGuesses({
+  serving,
+  servingsPerContainer,
+  net,
+  sizes = [],
+}: Pick<ScannedNutrition, "serving" | "servingsPerContainer" | "net" | "sizes">): number[] {
+  const measure = serving && measureVolume(serving.text);
+  const fronts = net ? [net.volume] : sizes;
+  // A serving that is a container is what the front says, of a pack of several too; any other is its share of it.
+  const parts = CONTAINER.test(serving?.text ?? "") ? 1 : (servingsPerContainer ?? 1);
+  const printed = fronts.map((size) => Math.round(size / parts));
+  const all: number[] = [];
+  for (const one of [...(measure ? [measure] : []), ...printed])
+    if (one > 0 && !all.some((had) => Math.abs(had - one) <= SAME_VOLUME * had)) all.push(one);
+  return all;
+}
 const withItem = (food: Omit<ScannedNutrition, "item">): ScannedNutrition => {
   const serving = food.serving?.text;
   const isDrink =
@@ -86,15 +114,57 @@ const withItem = (food: Omit<ScannedNutrition, "item">): ScannedNutrition => {
   return { ...food, item: isDrink ? "drink" : "food" };
 };
 
+/** A photo's number in doubt, or none, with what was read of it before as more to pick from; a sure one stands alone. */
+const withRead = (photo?: NutritionValue, live?: NutritionValue): NutritionValue | undefined => {
+  const had = live ? [live.amount, ...(live.rivals ?? [])].filter((one) => one !== null) : [];
+  if (!had.length || (photo && !photo.doubt && photo.amount !== null)) return photo;
+  const rivals = [...new Set([...(photo?.rivals ?? []), ...had])].filter((one) => one !== photo?.amount);
+  return {
+    ...(photo ?? { amount: null, ...(live!.row && { row: live!.row }) }),
+    doubt: true,
+    ...(rivals.length > 0 && { rivals }),
+  };
+};
+/** The panel of a photo, what it left in doubt with the earlier reading's as more to pick from. */
+function withEarlier(photo: ScannedNutrition, live: ScannedNutrition): ScannedNutrition {
+  if (photo.unread || live.unread || !live.panel) return photo;
+  const calories = withRead(photo.calories, live.calories);
+  const nutrients = Object.fromEntries(
+    Object.entries(photo.nutrients).map(([name, one]) => [
+      name,
+      withRead(one, live.nutrients[name as Nutrient]),
+    ]),
+  );
+  const { serving } = photo;
+  return {
+    ...photo,
+    ...(calories && { calories }),
+    nutrients,
+    // With none in the photo the earlier one is asked, never taken as it is.
+    serving:
+      serving?.doubt && live.serving
+        ? {
+            ...serving,
+            rivals: [...(serving.rivals ?? []), live.serving.text, ...(live.serving.rivals ?? [])],
+          }
+        : (serving ?? (live.serving && { ...live.serving, doubt: true })),
+  };
+}
+
 /**
- * What was read of a package with one photo more. The panel's numbers are its photo's, whole: never a part of one
- * reading beside a part of another.
+ * What was read of a package with one photo more. The panel's numbers are its photo's: another reading's are never
+ * taken beside them, only offered where the photo's is in doubt.
  */
 export function joinFood(live: ScannedNutrition, photo: ScannedNutrition): ScannedNutrition {
   const [own, other] = photo.panel ? [live, photo] : [photo, live];
   const name = own.name?.text ? own.name : other.name?.text ? other.name : (own.name ?? other.name);
   const net = own.net ?? other.net;
-  return withItem({ ...(photo.panel ? photo : live), name, ...(net && { net }) });
+  const sizes = own.sizes ?? other.sizes;
+  return withItem({
+    ...(photo.panel ? withEarlier(photo, live) : live),
+    name,
+    ...(net ? { net } : sizes && { sizes }),
+  });
 }
 
 /** The large words of one photo of the front, a printed row each. One photo stands for as many looks as a name wants. */
@@ -193,7 +263,7 @@ export function nutritionTarget(calls: FoodNamer = () => []): ScanTarget<Nutriti
           ...read,
           serving: serving ?? null,
           name: turned.frontUnread ? null : nameOf(turned.from.name ?? [], seen.lines),
-          ...(seen.net && { net: seen.net }),
+          ...(seen.net ? { net: seen.net } : seen.sizes && { sizes: seen.sizes }),
           panel: seen.read !== null,
         });
       }

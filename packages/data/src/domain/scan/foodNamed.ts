@@ -122,35 +122,63 @@ export function foodNamer(listed: readonly FoodName[], own: readonly FoodName[] 
 
 /** What stands large on a front and is no name: what it claims, since when, and how it is made, to the line's end. */
 const CLAIMS = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(?:(?:made\s+(?:with|in|from|by)|source\s+of|net\s+wt|hech[oa]\s+(?:con|en|a)|fuente\s+de)(?![\p{L}\p{N}]).*|(?:since|estd?|established|desde)(?![\p{L}\p{N}])[\s.:]*(?:\d{4})?|(?:great\s+taste|new\s+look|serving\s+suggestion|keep\s+refrigerated|shake\s+well|non[\s-]?gmo|(?:gluten|dairy|fat|sugar)[\s-]free|usda(?:\s+organic)?|family\s+size|sin\s+(?:gluten|az[uú]car)|ag[ií]tese)(?![\p{L}\p{N}]))`,
+  String.raw`(?<![\p{L}\p{N}])(?:(?:made\s+(?:with|in|from|by)|(?:(?:good|great|excellent)\s+)?source\s+of|net\s+wt|hech[oa]\s+(?:con|en|a)|(?:(?:buena|excelente)\s+)?fuente\s+de)(?![\p{L}\p{N}]).*|(?:since|estd?|established|desde)(?![\p{L}\p{N}])[\s.:]*(?:\d{4})?|(?:great\s+taste|new\s+look|serving\s+suggestion|keep\s+refrigerated|shake\s+well|non[\s-]?gmo|(?:gluten|dairy|fat|sugar)[\s-]free|usda(?:\s+organic)?|family\s+size|sin\s+(?:gluten|az[uú]car)|ag[ií]tese)(?![\p{L}\p{N}]))`,
   "giu",
 );
-/** Long enough to be told with two letters misread; what is flavored so goes with it. */
+/** What it is sweetened with, at a row's end, its start cut off or not ("REAL CANE SUGAR" read as "PAL CANE SUGAR"). */
+const SWEETENED_WITH =
+  /(?<![\p{L}\p{N}])(?:(?:with|con)\s+(?:\S+\s+){0,3}(?:sugar|az[uú]car)|(?:(?:real|pure|organic|\p{L}{1,3})\s+)*cane\s+sugar|(?:real|pure|\p{L}{1,3})\s+sugar(?:\s+added)?|az[uú]car\s+de\s+ca[nñ]a)[\s.!*]*$/iu;
+/** Long enough to be told with two letters misread; how it is flavored or sweetened goes with it. */
 const CLAIM_WORDS = ["handcrafted", "naturally", "artificially", "refrigerate", "artesanal"];
-const FLAVORED = /^flavou?red$/i;
-/** A row without its claims; "" where nothing else of it is a word. */
-function unclaimed(row: string) {
-  let after = false;
-  const words = row
-    .replace(CLAIMS, " ")
-    .split(/\s+/)
-    .filter((printed) => {
-      const word = printed.toLowerCase().replace(/[^\p{L}]/gu, "");
-      // Never a shorter word of its own ("natural").
-      const isClaim = CLAIM_WORDS.some(
-        (claim) => word.length >= claim.length - 1 && lettersApart(word, claim, 2) <= 2,
-      );
-      const goes = isClaim || (after && FLAVORED.test(word));
-      after = isClaim;
-      return !goes;
-    });
-  const left = words.join(" ").replace(/^[\s,.:•|-]+|[\s,.:•|-]+$/gu, "");
-  return /\p{L}{3}/u.test(left) ? left : "";
-}
+const HOW = /^(?:flavou?red|sweetened)$/i;
+/** After a claim's word, these go on with it to the line's end ("handcrafted in small batches"). */
+const GOES_ON = /^(?:after|in|with|by|from|en|con)$/i;
+/** A row's end that goes on in the next: "good source of", "refrigerate", "no". */
+const OPEN =
+  /(?<![\p{L}\p{N}])(?:source\s+of|made\s+(?:with|in|from|by)|hech[oa]\s+(?:con|en|a)|fuente\s+de|with|con|no|real|pure|good|great|excellent|buena|excelente)\W*$/iu;
 /** Small inside a name; a line that starts or ends with one is only a part of it. */
 const SMALL = "and|of|with|the|for|in|y|de|del|con|la|el|en|para";
 const IS_SMALL = new RegExp(`^(?:${SMALL})$`, "i");
 const IS_PART = new RegExp(String.raw`^(?:&|(?:${SMALL})\s)|(?:&|\s(?:${SMALL}))$`, "i");
+/** A claim's own word, up to two letters misread; never a shorter word of its own ("natural"). */
+const isClaimWord = (printed: string) => {
+  const word = printed.toLowerCase().replace(/[^\p{L}]/gu, "");
+  return CLAIM_WORDS.some((claim) => word.length >= claim.length - 1 && lettersApart(word, claim, 2) <= 2);
+};
+/** A row without its claims; "" where what is left of it is no name. */
+function unclaimed(row: string, sweetened: boolean) {
+  const claimed = row.replace(CLAIMS, " ");
+  const kept = sweetened ? claimed.replace(SWEETENED_WITH, " ") : claimed;
+  const words: string[] = [];
+  let after = false;
+  for (const printed of kept.split(/\s+/)) {
+    const word = printed.toLowerCase().replace(/[^\p{L}]/gu, "");
+    if (after && GOES_ON.test(word)) break;
+    const isClaim = isClaimWord(printed);
+    if (!isClaim && !(after && HOW.test(word))) words.push(printed);
+    after = isClaim;
+  }
+  const trimmed = (text: string) => text.replace(/^[\s,.:•|-]+|[\s,.:•|-]+$/gu, "");
+  const left = trimmed(words.join(" "));
+  // A whole row may be a part of the name ("MACARONI AND"); what a claim left of one is a scrap.
+  const isScrap = left !== trimmed(row.split(/\s+/).join(" ")) && IS_PART.test(left);
+  return /\p{L}{3}/u.test(left) && !isScrap ? left : "";
+}
+/** The rows without their claims, one that goes on over two rows cut from both. */
+function unclaimedRows(rows: readonly string[], sweetened = true): string[] {
+  const left = rows.map((row) => unclaimed(row, sweetened));
+  const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
+  for (let i = 1; i < rows.length; i++) {
+    const over = rows[i - 1]!;
+    if (!OPEN.test(over) && !isClaimWord(over.trim().split(/\s+/).at(-1)!)) continue;
+    const together = unclaimed(`${over} ${rows[i]!}`, sweetened);
+    if (words(together) < words(left[i - 1]!) + words(left[i]!)) [left[i - 1], left[i]] = [together, ""];
+  }
+  return left;
+}
+/** What says there is none, or less, of a sugar: no name, though nothing else is there. */
+const LESS_SUGAR = /(?<!\p{L})(?:no|low|less|zero|added|with|sin|con)(?!\p{L})/iu;
+
 /** More words than this are a sentence. */
 const NAME_WORDS = 6;
 
@@ -184,10 +212,12 @@ export function printedNames(
       0,
       ...lines.filter(({ text }) => squeezed(text).includes(squeezed(row))).map((one) => one.height),
     );
-  const named = rows.flatMap((row) => {
-    const name = unclaimed(row);
-    return name ? [{ name, height: heightOf(row) }] : [];
-  });
+  const cut = unclaimedRows(rows);
+  // A package of sugar is named by what sweetens any other.
+  const left = cut.some(Boolean)
+    ? cut
+    : unclaimedRows(rows, false).map((name) => (LESS_SUGAR.test(name) ? "" : name));
+  const named = left.flatMap((name, i) => (name ? [{ name, height: heightOf(rows[i]!) }] : []));
   const together = named.map(({ name }) => name).join(" ");
   const alone = [...named]
     .sort((a, b) => b.height - a.height)

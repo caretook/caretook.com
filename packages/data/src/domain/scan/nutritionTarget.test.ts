@@ -3,7 +3,7 @@ import type { ScanLine } from "./scanText";
 import { describe, expect, it } from "vitest";
 import { APART, CAN, DRINK, FRONT, PLAIN, PLAIN_SAYS } from "./nutritionPanels.fixture";
 import { foodNamer, type FoodName } from "./foodNamed";
-import { nutritionTarget, packageVolume } from "./nutritionTarget";
+import { nutritionTarget, packageVolume, volumeGuesses } from "./nutritionTarget";
 import { NOT_TURNED, turnReading, turnStep, type TurnState } from "./turn";
 
 const LISTED: readonly FoodName[] = [
@@ -110,6 +110,22 @@ describe("a food's package before the moving camera", () => {
     expect(turned([small, 2]).turn.food?.enough).toBe(true);
   });
 
+  it("has what the looks read otherwise as more to pick, and a photo in doubt what was read before it", () => {
+    const { draft } = turned([misread("Protein 3.5g", "Protein 35g"), 1], [PLAIN, 2]);
+    expect(draft.nutrients.protein).toMatchObject({ amount: 3.5, doubt: true, rivals: [35] });
+    expect(draft.nutrients.iron!.rivals).toBeUndefined();
+
+    const unsure = photo([
+      ...misread("Protein 3.5g", "Protein 3.59").filter(({ text }) => !/^(?:230|Serving size)/.test(text)),
+    ]);
+    const joined = target.join!(draft, unsure);
+    expect(joined.nutrients.protein).toMatchObject({ amount: null, doubt: true, rivals: [3.5, 3.59, 35] });
+    expect(joined.calories).toMatchObject({ amount: null, doubt: true, rivals: [230] });
+    expect(joined.serving).toMatchObject({ text: "2/3 cup (55g)", doubt: true });
+    // A sure photo stands alone.
+    expect(target.join!(draft, photo(PLAIN)).nutrients.protein).toEqual({ amount: 3.5, row: "Protein 3.5g" });
+  });
+
   it("keeps a panel read whole, whatever a later look at it misreads", () => {
     const { turn, draft } = turned([PLAIN, 2], [misread("230", "280"), 3]);
     expect(turn.food?.enough).toBe(true);
@@ -138,5 +154,15 @@ describe("a food's package before the moving camera", () => {
     expect(packageVolume(of("1 serving per", "12 servings per"))).toBeNull();
     const pack = [line("MADE-UP COLA", 0.2, 0.1), line("12 CANS, 12 FL OZ (355 mL) EACH", 0.8, 0.02)];
     expect(packageVolume(turned([CAN, 3], [pack, 3]).draft)).toBeNull();
+  });
+
+  it("guesses what one serving holds by its measure, its container or its share of the front's size", () => {
+    const of = (text: string, servingsPerContainer: number, volume = 1000) =>
+      volumeGuesses({ serving: { text }, servingsPerContainer, net: { volume, row: "" } });
+    expect(of("1 cup", 4)).toEqual([240]);
+    expect(of("1 glass", 4)).toEqual([250]);
+    expect(of("1 can", 12, 355)).toEqual([355]);
+    expect(volumeGuesses({ serving: { text: "1 can" }, sizes: [355, 335] })).toEqual([355, 335]);
+    expect(volumeGuesses({ serving: { text: "1 can" } })).toEqual([]);
   });
 });

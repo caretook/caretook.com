@@ -29,6 +29,7 @@ import {
   foodRules,
   hadWord,
   isNutrient,
+  isOffered,
   LATER,
   NUTRIENT_KEYS,
   printedFood,
@@ -139,7 +140,10 @@ export function FoodCheck({
     const underOf = (key: FoodField) => {
       const value = row.values[key];
       if (row.unsure.includes(key)) return t(value ? "check.table.notSure" : "check.table.notRead");
-      if (value !== opened[key]) return t(value ? "check.table.typed" : "check.table.left");
+      if (value !== opened[key]) {
+        const how = isOffered(scanned, row, key, around) ? "picked" : "typed";
+        return t(value ? `check.table.${how}` : "check.table.left");
+      }
       return value || !asked.includes(key) ? undefined : t("check.table.notRead");
     };
     return (

@@ -2,10 +2,14 @@ import type { ZonedDateTime } from "@internationalized/date";
 import type { SegmentStep } from "./DateFieldFrame";
 
 import { getLocalTimeZone, now, parseAbsolute } from "@internationalized/date";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useKitText } from "../kitWords";
 import { steppedMinute } from "../timeOfDay";
 import { DateFieldFrame } from "./DateFieldFrame";
+
+const neverChanges = () => () => undefined;
+/** The device's zone, or null on a server and while the browser takes its page over: neither knows the other's. */
+const useDeviceZone = () => useSyncExternalStore(neverChanges, getLocalTimeZone, () => null);
 
 /**
  * Date and time, typed segment by segment (keyboard and screen-reader
@@ -70,12 +74,13 @@ export function DateTimeField({
   calendarOpen?: boolean;
   /** A day was picked in the calendar (after `onChange`). */
   onCalendarPick?: () => void;
-  /** The IANA zone the time is shown and typed in; the device's by default. */
+  /** The IANA zone the time is shown and typed in; the device's by default. A field rendered on a server needs it. */
   timeZone?: string;
   /** The minutes the step keys move by. */
   minuteStep?: number;
 }) {
   const zone = timeZone ?? getLocalTimeZone();
+  const deviceZone = useDeviceZone();
   const [value, setValue] = useState<ZonedDateTime>(() =>
     defaultValue ? parseAbsolute(defaultValue, zone) : now(zone).set({ second: 0, millisecond: 0 }),
   );
@@ -121,7 +126,7 @@ export function DateTimeField({
       placeholderValue={value}
       granularity={granularity}
       // The zone shows only when it isn't the device's own.
-      hideTimeZone={zone === getLocalTimeZone()}
+      hideTimeZone={timeZone === undefined || timeZone === deviceZone}
       maxValue={max ? parseAbsolute(max, zone) : undefined}
       required={required}
       error={error}
