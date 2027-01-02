@@ -23,7 +23,7 @@
 // The minimum time on a form is passed with Playwright's page clock, not a sleep.
 //
 // Every test fails on a console error or warning from its page.
-import { SITE_ADDRESSES } from "../../apps/web/app/routes/marketing/site/pages.ts";
+import { SITE_ADDRESSES, UNLINKED_PATHS } from "../../apps/web/app/routes/marketing/site/pages.ts";
 import { SCREENSHOT_ORIGIN } from "../../apps/web/app/routes/marketing/site/screenshotManifest.ts";
 import { BASE, expect, psql, test as checks, waitFor } from "./fixtures.mjs";
 
@@ -33,10 +33,11 @@ const MIN_FORM_MS = 3000;
 // Every page in each language it's written in (`/es/about` too), from the site's own page list.
 const PAGES = SITE_ADDRESSES.map((a) => a.path);
 // What the sitemap lists, as site/seo.ts's sitemapPaths (its module reads Vite's
-// env, so it can't load here): every page, Support only with a support link.
+// env, so it can't load here): every page but those nothing links to (the video's, B-5783), Support only with a
+// support link.
 const SUPPORT_PAGES = SITE_ADDRESSES.filter((a) => a.id === "support").map((a) => a.path);
 const sitemapPages = (hasSupportLink) =>
-  hasSupportLink ? PAGES : PAGES.filter((path) => !SUPPORT_PAGES.includes(path));
+  PAGES.filter((path) => !UNLINKED_PATHS.includes(path) && (hasSupportLink || !SUPPORT_PAGES.includes(path)));
 // Modules that only the app needs: none may load on a marketing page.
 const APP_CHUNK =
   /\/app\/routes\/app\/|\/app\/lib\/sync\/|\/app\/lib\/session|powersync|wa-sqlite|yjs|tiptap|prosemirror/i;

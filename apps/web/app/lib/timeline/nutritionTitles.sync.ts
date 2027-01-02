@@ -1,3 +1,4 @@
+import type { FoodName } from "@caretook/data/domain";
 import type { NutritionDetails, Portion } from "@caretook/data/schema";
 import type { Computed } from "../sync/deviceRow";
 import type { LocalQuery } from "./timeline.sync";
@@ -100,6 +101,16 @@ export function useNutritionTitles(groupId: string): Record<Item, NutritionTitle
   const rows = useLiveQuery<TitleRow>(query.sql, query.params, NO_ROWS);
   return useMemo(() => ({ food: toTitles(rows, "food"), drink: toTitles(rows, "drink") }), [rows]);
 }
+
+/** What a name's box suggests: what the group has logged first, then the plain ones; a name both have once, as the group's. */
+export const suggestedTitles = (
+  titles: readonly NutritionTitle[],
+  listed: readonly FoodName[],
+  item: Item,
+): string[] => [
+  ...titles.map(({ title }) => title),
+  ...listed.flatMap(({ name, item: of }) => (of === item && !titleTyped(titles, name) ? [name] : [])),
+];
 
 /** The past title a typed text is, case and outer spaces aside. */
 export const titleTyped = (titles: readonly NutritionTitle[], text: string) => {

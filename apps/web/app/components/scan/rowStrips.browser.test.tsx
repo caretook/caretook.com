@@ -144,6 +144,15 @@ test("a tap on the piece opens the whole photo, enlarged, with that line in the 
   expect(Math.abs(top - window.innerHeight / 2)).toBeLessThan(3);
 });
 
+test("only the photo opens: the button is no wider than its piece", async () => {
+  await render(<Asked printed={REPORT[1]!.join(" ")} pictures={[await taken()]} />);
+  const tap = await found(() => document.querySelector<HTMLElement>("[data-scan-enlarge]"));
+  const piece = await found(() => tap.querySelector("img"));
+  await expect
+    .poll(() => tap.getBoundingClientRect().width - Math.max(44, piece.getBoundingClientRect().width))
+    .toBeLessThanOrEqual(1);
+});
+
 test("a row that isn't in the photo has no strip, beside one that has", async () => {
   const { strips } = await cutPrinted(photographed(), {
     missing: "Magnesium 2.0 mg/dL",
