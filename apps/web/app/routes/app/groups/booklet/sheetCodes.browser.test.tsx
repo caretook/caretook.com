@@ -92,6 +92,18 @@ describe("the codes of a print", () => {
     expect(said()).not.toContain(NO_CODES);
   });
 
+  test("all unticked right after a print, then ticked again: the sheets come back without its codes", async () => {
+    await open();
+    await pressPrint(1);
+    // By script: no touch that would take them off.
+    const pickAll = () => document.querySelector<HTMLElement>("main [data-booklet-pick-all]")?.click();
+    pickAll();
+    await expect.poll(onPage).toEqual([]);
+    pickAll();
+    await expect.poll(() => onPage().length).toBeGreaterThan(0);
+    expect(onPage().filter(Boolean)).toEqual([]);
+  });
+
   test("the record is what the sheets show: symptoms and pain, vitals and the unit, initials, check-ins, each to-do's row", async () => {
     cacheSettings(TEST_USER.id, { units: { temperature: "c" } });
     const { records } = await open();

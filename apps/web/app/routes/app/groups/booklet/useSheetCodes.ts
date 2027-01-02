@@ -66,9 +66,12 @@ export function useSheetCodes(groupId: string) {
   const onPage = useRef<SheetCodesPages["codes"]>({});
   /** Stops waiting for the person to be back from the last print. */
   const settled = useRef<(() => void) | null>(null);
+  /** Calls off the print being prepared; codes already on the page, printed or not, come off it. */
   const cancel = useCallback(() => {
     current.current = null;
     settled.current?.();
+    onPage.current = {};
+    setCodes({});
   }, []);
   // Left while the codes are made: nothing prints on the next page.
   useEffect(() => cancel, [cancel]);
