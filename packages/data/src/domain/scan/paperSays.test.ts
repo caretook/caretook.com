@@ -280,6 +280,15 @@ describe("somebody else's medicine", () => {
       "Warfarin is on hold, metformin stays the same.",
     ])
       expect(of(line), line).toEqual([["Warfarin", "hold"]]);
+    for (const line of [
+      "Stop ibuprofen and naproxen, may cause bleeding.",
+      "Stop ibuprofen and naproxen (can hurt your kidneys).",
+      "Stop ibuprofen 200 mg and naproxen 500 mg, can be restarted Monday.",
+    ])
+      expect(of(line), line).toEqual([
+        ["Ibuprofen", "stop"],
+        ["Naproxen", "stop"],
+      ]);
     expect(of("Keep taking your other medicines (metformin and sertraline) the same way.")).toEqual([
       ["Metformin", "continue"],
       ["Sertraline", "continue"],
@@ -312,6 +321,9 @@ describe("somebody else's medicine", () => {
         { name: "Lisinopril", said: "stop" },
       ]);
     expect(changes("Do not take losartan instead of lisinopril.")).toEqual([]);
+    expect(changes("Do not start losartan instead of lisinopril.")).not.toContainEqual(
+      expect.objectContaining({ name: "Lisinopril" }),
+    );
   });
 
   it("is read behind a reason that names another's medicine, and never cuts a list of names", () => {

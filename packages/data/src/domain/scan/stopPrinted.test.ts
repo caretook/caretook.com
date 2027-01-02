@@ -59,6 +59,7 @@ test.each([
   ["Lisinopril 10 mg Expires 01/15/2027 Discontinued", undefined],
   ["Lisinopril 10 mg once daily Refill by 01/15/2027 Discontinued", undefined],
   ["Lisinopril 10 mg Discontinued once daily at bedtime Refill by 01/15/2027", undefined],
+  ["Stop lisinopril 10 mg once daily refill by 01/15/2027", undefined],
   ["Lisinopril 10 mg Discontinued Refills: 2 before 01/15/2027", undefined],
   ["Lisinopril 10 mg Discontinued Rx ends 01/15/2027", undefined],
   ["Lisinopril 10 mg at bedtime\tExpires 01/15/2027\tDiscontinued", undefined],

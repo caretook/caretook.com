@@ -1177,6 +1177,7 @@ describe("what is no visit, and what is one", () => {
       "Your appointment on January 9, 2027 at 9:20 AM replaces the one cancelled last week.",
       "Appointment January 9, 2027 at 9:20 AM to replace your cancelled visit.",
       "Your visit on January 9, 2027 at 9:20 AM will replace the cancelled one.",
+      "Visit January 9, 2027 at 9:20 AM to replace your eye visit that was cancelled.",
       "This is a replacement for your cancelled visit: January 9, 2027 at 9:20 AM with Dr. Fenn.",
     ])
       expect(next(line), line).toHaveLength(1);
@@ -1185,6 +1186,7 @@ describe("what is no visit, and what is one", () => {
       "Your insurance covers visits through January 9, 2027.",
       "Therapy visits through January 9, 2027",
       "Your knee replacement on January 9, 2027 at 9:20 AM has been cancelled.",
+      "Your visit on January 9, 2027 at 9:20 AM to replace your check-up is cancelled.",
       "Your surgery to replace your knee on January 9, 2027 at 9:20 AM has been cancelled.",
     ])
       expect(next(line), line).toEqual([]);

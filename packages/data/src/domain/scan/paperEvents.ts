@@ -343,7 +343,8 @@ const A_DATE = String.raw`(?:${A_WEEKDAY},?\s+)?(?:(?:${MONTH_NAMES}|jan|feb|mar
 /** One in another's place: "to replace your cancelled visit", and never what a surgeon puts in ("to replace your knee"). */
 const REPLACES =
   String.raw`\breplace(?:ment\s+for)?\s+(?:(?:your|the|a|an|that|this|our|my|his|her)\s+)?` +
-  String.raw`(?:(?:\p{L}+\s+){0,2}(?:visits?|appointments?|appt|one|sessions?|check-?up)\b[^.;,]*)?`;
+  String.raw`(?:(?:\p{L}+\s+){0,2}(?:visits?|appointments?|appt|one|sessions?|check-?up)\b` +
+  String.raw`(?:(?!\b(?:is|are|was|were|has|have|will|be)\b)[^.;,])*(?:\b(?:that|which)\b[^.;,]*)?)?`;
 const CALLED_OFF = new RegExp(
   [
     // Not what to do should it be: "If it must be cancelled, call us".

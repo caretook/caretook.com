@@ -20,7 +20,7 @@ const MONTH_DAY = String.raw`\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}|\p{L}{3,10}\.?\s+\d
  * A day of something else on the row, by the words before it: a refill's, a fill's, the next visit's, or the bottle's
  * end. Not one the stop itself waits for: "stop after your appointment on 01/15/2027".
  */
-const WAITS = String.raw`(?:at|after|when|once|until|till|before|hasta|cuando|al|despu[eé]s de)\s+(?:(?!(?:bedtime|night|noon|meals?|mealtimes?|food|breakfast|lunch|dinner|home|last|previous)(?!\p{L}))\p{L}+\s+){0,2}`;
+const WAITS = String.raw`(?:at|after|when|once(?!\s+(?:daily|nightly|weekly|an?|every|each|per)(?!\p{L}))|until|till|before|hasta|cuando|al|despu[eé]s de)\s+(?:(?!(?:bedtime|night|noon|meals?|mealtimes?|food|breakfast|lunch|dinner|home|last|previous)(?!\p{L}))\p{L}+\s+){0,2}`;
 /** The stop's own words up to what it waits for, a medicine's name and dose between them or "take it until". */
 const STOP_WAITS =
   String.raw`(?<!\p{L})(?:` +

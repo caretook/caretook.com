@@ -214,7 +214,7 @@ const BEFORE_A_STOP = new RegExp(
  */
 const withoutNoStops = (text: string) =>
   text
-    .replace(NOT_STOPPED, (words) => "continue".padEnd(words.length))
+    .replace(NOT_STOPPED, (words) => "continue".padEnd(words.length).slice(0, words.length))
     .replace(BEFORE_A_STOP, (words) => " ".repeat(words.length));
 export const saysStop = (text: string) =>
   STOP_WORDS.test(foldHead(withoutNoStops(text).replace(STOPS_A_HABIT, " ")));
@@ -1547,14 +1547,17 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
             isEnded(behindAll));
         const own = ended
           ? ("stop" as const)
-          : changes && INSTEAD.test(ahead) && (!i || before !== "stop")
+          : changes && INSTEAD.test(ahead) && !(i && (before === "stop" || advised || kept))
             ? ("stop" as const)
             : (saidBy(ahead) ?? (PRESCRIBED.test(lead) ? ("new" as const) : undefined));
         // "Stop taking aspirin and ibuprofen": the word carries on to a name with none of its own.
         // Never on past another word: "Do not take ibuprofen while you take warfarin".
         const between = i ? source.slice(mentions[i - 1]!.to, mention.from) : "";
         const listed = JOINED.test(between);
-        const state = foldHead(after.replace(STRENGTH, " "));
+        // Right behind the name alone: past a comma or a bracket it is a remark on them all ("…, may cause bleeding").
+        const state = /^\s*(?!\p{L})\S/u.test(after.replace(STRENGTH, " "))
+          ? ""
+          : foldHead(after.replace(STRENGTH, " "));
         const carries =
           !own &&
           listed &&
