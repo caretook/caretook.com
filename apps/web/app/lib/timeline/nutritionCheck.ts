@@ -141,18 +141,26 @@ export function foodRow(scanned: Scanned, now: Date): ScanRow<FoodField> {
   return { reading: { values, unsure }, source: "" };
 }
 
-/** A drink's entry holds how much was drunk: a serving of "1 can" doesn't say. */
-const lacksVolume = ({ item, serving, volume }: Values) =>
-  item === "drink" && !volume && !(serving && servingVolume(serving));
+/** A drink's entry holds how much was drunk: a serving of "1 can" doesn't say, nor one misread as more than an entry holds. */
+const lacksVolume = ({ item, serving, volume }: Values) => {
+  const printed = serving ? servingVolume(serving) : null;
+  return item === "drink" && !volume && !(printed && within(printed, NUTRITION_LIMITS.volume.max));
+};
+
+/** So many servings of a drink are more than an entry holds: how many is asked again, as one serving's is known. */
+const isTooMuchDrunk = (values: Values) =>
+  !!values.had &&
+  !lacksVolume(values) &&
+  asHad({ values, unsure: [] }, Number(values.had)).missing === "volume";
 
 /**
- * What an edit newly leaves to be asked: how much, once emptied (it is asked from the start), a drink's volume, and a
- * total no entry would hold.
+ * What an edit newly leaves to be asked: how much, once emptied (it is asked from the start) or too much of a drink, a
+ * drink's volume, and a total no entry would hold.
  */
 const leftBy = (values: Values, key: FoodField): FoodField[] => {
   const had = Number(values.had ?? 0);
   return [
-    ...(!had && key === "had" ? (["had"] as const) : []),
+    ...((!had && key === "had") || isTooMuchDrunk(values) ? (["had"] as const) : []),
     ...(lacksVolume(values) ? (["volume"] as const) : []),
     ...(had ? asHad({ values, unsure: [] }, had).over : []),
   ];
@@ -167,7 +175,12 @@ export const foodRules: ReviewRules<FoodField> = {
   holds: (key) => key !== "item" && key !== "at",
   edited: (values, key) => {
     const unsure = leftBy(values, key);
-    return { values, unsure, ...(!unsure.includes("volume") && { settles: ["volume"] as const }) };
+    const settles = [
+      ...(!unsure.includes("volume") ? (["volume"] as const) : []),
+      // Answered, it was only too much, and isn't now.
+      ...(values.had && !unsure.includes("had") ? (["had"] as const) : []),
+    ];
+    return { values, unsure, settles };
   },
 };
 /** What an answer or an edit may bring, beyond what the check opened with. */
@@ -253,7 +266,7 @@ export function foodAsk(scanned: Scanned, row: Row, key: FoodField, around: Arou
         answer(0.5),
         ...(offered === 2 ? [] : [answer(2)]),
       ],
-      ...from,
+      ...(isTooMuchDrunk(row.values) ? { says: t("food.tooMuch") } : from),
       inputMode: "decimal",
     };
   }

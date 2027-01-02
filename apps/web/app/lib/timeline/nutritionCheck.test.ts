@@ -122,6 +122,32 @@ describe("a scanned food's check", () => {
     expect(one.saved()!.details).toMatchObject({ item: "food" });
   });
 
+  it("asks again how much was had of a drink, where it is more than an entry holds", () => {
+    const one = check({ ...CAN, item: "drink", serving: { text: "1 L", row: "Serving size 1 L" } });
+    one.say("name", "");
+    one.say("had", "12");
+    expect(one.open()).toEqual(["had"]);
+    expect(one.row().ticked).toBe(false);
+    expect(one.asks().find(({ key }) => key === "had")!.says).toBeDefined();
+    one.say("had", "2");
+    expect(one.open()).toEqual([]);
+    expect(one.saved()!.details).toMatchObject({ volume: 2000, servings: 2 });
+    // Too much by what one serving holds: that, put right, settles it too.
+    one.say("volume", "4 L");
+    expect(one.open()).toEqual(["had"]);
+    one.say("volume", "400 mL");
+    expect(one.open()).toEqual([]);
+    expect(one.saved()!.details).toMatchObject({ volume: 800 });
+  });
+
+  it("asks one serving's volume where the printed one is more than an entry holds", () => {
+    const one = check({ ...CAN, item: "drink", serving: { text: "12000 mL", row: "Serving size 12000 mL" } });
+    one.say("had", "1");
+    expect(one.open()).toEqual(["name", "volume"]);
+    one.say("volume", "1200 mL");
+    expect(one.saved()!.details).toMatchObject({ volume: 1200 });
+  });
+
   it("asks a total too large for an entry as one that wasn't read", () => {
     const one = check({ ...CEREAL, nutrients: { protein: { amount: 800, row: "Protein 800g" } } });
     one.say("had", "2");
