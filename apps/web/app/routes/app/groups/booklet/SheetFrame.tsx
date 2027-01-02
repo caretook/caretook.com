@@ -23,9 +23,6 @@ import {
 /** A print's code, and what draws one (`lib/booklet/sheetQr.ts`, loaded by whoever makes the code). */
 export type SheetCode = { code: string; qr: (text: string) => string };
 
-/** The outer corner of the top left mark: the sheet with its marks starts here. */
-const CORNER = 73.34;
-const MARK = 37.78;
 /** An open mark's arm. */
 const ARM = 9.07;
 /** A code's parts a side, the empty ones round it among them. */
@@ -65,6 +62,8 @@ export function SheetFrame({
   children: ReactNode;
 }) {
   const { codes, marks, width, height } = sheetSide(side);
+  // The sheet with its marks starts at the top left one's outer corner.
+  const { x: left, y: top } = marks.find(({ corner }) => corner === "topLeft")!.rect;
   const text = code ? `${code.code}${suffix}` : "";
   const path = code?.qr(text);
   const wordsHeight = typeUnits(WORDS);
@@ -72,13 +71,13 @@ export function SheetFrame({
   return (
     <section
       className="relative [page:sheet] print:mx-auto print:break-inside-avoid"
-      style={{ ...SHEET_UNIT, width: inUnits(width - 2 * CORNER), height: inUnits(height - 2 * CORNER) }}
+      style={{ ...SHEET_UNIT, width: inUnits(width - 2 * left), height: inUnits(height - 2 * top) }}
       data-sheet-frame=""
       {...data}
     >
       <div
         className="absolute"
-        style={{ left: inUnits(SHEET_MARGIN - CORNER), top: inUnits(SHEET_MARGIN - CORNER) }}
+        style={{ left: inUnits(SHEET_MARGIN - left), top: inUnits(SHEET_MARGIN - top) }}
       >
         {children}
         {code ? (
@@ -88,14 +87,18 @@ export function SheetFrame({
                 key={corner}
                 className="absolute block"
                 style={fromMargin(rect)}
-                viewBox={`0 0 ${MARK} ${MARK}`}
+                viewBox={`0 0 ${rect.width} ${rect.height}`}
                 aria-hidden="true"
                 data-sheet-mark={corner}
                 data-solid={solid ? "" : undefined}
               >
                 <path
-                  d={solid ? `M0 0H${MARK}V${MARK}H0z` : `M0 0H${MARK}V${ARM}H${ARM}V${MARK}H0z`}
-                  transform={`rotate(${TURN[corner]} ${MARK / 2} ${MARK / 2})`}
+                  d={
+                    solid
+                      ? `M0 0H${rect.width}V${rect.height}H0z`
+                      : `M0 0H${rect.width}V${ARM}H${ARM}V${rect.height}H0z`
+                  }
+                  transform={`rotate(${TURN[corner]} ${rect.width / 2} ${rect.height / 2})`}
                   fill="#000"
                 />
               </svg>
@@ -103,7 +106,7 @@ export function SheetFrame({
             {codes.map((rect, i) => {
               const upper = i === 0;
               // The upper code's letters stand left of it, near its top; the lower one's right of it, near its foot.
-              const top = upper
+              const lettersTop = upper
                 ? rect.y + INSET + 24.9 - wordsHeight - 7.6
                 : rect.y + rect.height - INSET - lettersHeight - wordsHeight - 7.6;
               return (
@@ -125,7 +128,7 @@ export function SheetFrame({
                         x:
                           (upper ? rect.x - BESIDE - LETTERS_WIDTH : rect.x + rect.width + BESIDE) -
                           SHEET_MARGIN,
-                        y: top - SHEET_MARGIN,
+                        y: lettersTop - SHEET_MARGIN,
                         width: LETTERS_WIDTH,
                       }),
                       lineHeight: 1,

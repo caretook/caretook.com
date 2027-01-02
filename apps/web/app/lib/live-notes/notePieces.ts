@@ -15,6 +15,12 @@ const isWords = (block: NoteBlock): block is Words =>
   block.kind === "paragraph" || block.kind === "codeBlock";
 const isHolder = (block: NoteBlock): block is Holder => "children" in block;
 
+/** The least letters a line counts for: many short lines are as high as one long text. */
+const LEAST = 40;
+/** How many letters an inline counts for, a line's break as a short line. */
+const lettersOf = (inline: NoteInline) =>
+  inline.kind === "text" ? inline.text.length : inline.kind === "mention" ? inline.label.length : LEAST;
+
 /** A paragraph's content in parts of about `most` letters, each ending at a space or a line's break. */
 const contentParts = (content: readonly NoteInline[], most: number): NoteInline[][] => {
   const parts: NoteInline[][] = [[]];
@@ -29,7 +35,7 @@ const contentParts = (content: readonly NoteInline[], most: number): NoteInline[
   };
   for (const inline of content) {
     if (inline.kind !== "text") {
-      add(inline, inline.kind === "mention" ? inline.label.length : 0, inline.kind === "break");
+      add(inline, lettersOf(inline), inline.kind === "break");
       continue;
     }
     let text = inline.text;
@@ -44,13 +50,12 @@ const contentParts = (content: readonly NoteInline[], most: number): NoteInline[
   return parts.filter((part, i) => part.length || !i);
 };
 
-/** The least letters a block counts for: many short lines are as high as one long text. */
-const LEAST = 40;
 /** How long a block is, in letters; one with a photo in it is as long as any. */
 const lengthOf = (block: NoteBlock): number => {
   if (isHolder(block)) return block.children.reduce((sum, child) => sum + lengthOf(child), 0);
   if (block.kind === "photo") return Infinity;
-  return Math.max(LEAST, "content" in block ? textOf(block.content).length : 0);
+  const letters = "content" in block ? block.content.reduce((sum, inline) => sum + lettersOf(inline), 0) : 0;
+  return Math.max(LEAST, letters);
 };
 
 const piecesOf = (block: NoteBlock, most: number): Omit<NotePiece, "at">[] => {

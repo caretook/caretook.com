@@ -81,6 +81,17 @@ describe("the codes of a print", () => {
     expect(printed[1]).toEqual([codeOf("todos", next), nextTimeline, `${nextTimeline}-B`]);
   });
 
+  test("back on the page after a print, the codes come off: the browser's own print has none", async () => {
+    const { records } = await open();
+    await pressPrint(1);
+    expect(printed[0]).not.toContain(null);
+    await expect
+      .poll(async () => (await userEvent.keyboard("{Shift}"), onPage()))
+      .toEqual([null, null, null]);
+    expect(await records()).toHaveLength(2);
+    expect(said()).not.toContain(NO_CODES);
+  });
+
   test("the record is what the sheets show: symptoms and pain, vitals and the unit, initials, check-ins, each to-do's row", async () => {
     cacheSettings(TEST_USER.id, { units: { temperature: "c" } });
     const { records } = await open();
