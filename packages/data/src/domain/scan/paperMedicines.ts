@@ -1484,6 +1484,9 @@ const SAID_OF_SEVERAL =
 /** One medicine in another's place, which ends the other: "Start losartan 50 mg daily instead of lisinopril". */
 const INSTEAD =
   /(?<!\p{L})(?:instead of|in place of|rather than|en (?:lugar|vez) de)(?:\s+(?:taking|using|your|the|tomar|sus?|la|el))*\s*$/iu;
+/** A swap for a time, a symptom or a need, which ends nothing by itself: "… instead of naproxen for pain", "until Monday". */
+const SWAPPED_FOR_A_WHILE =
+  /\b(?:for|until|till|this|tonight|today|tomorrow|while|during|temporar\w+|as needed|prn|when needed|por|para|hasta|hoy|esta|manana|durante|mientras|si es necesario)\b|\b(?:instead of|in place of|rather than|en (?:lugar|vez) de)\b.*\b(?:at|before|al|antes)\b/;
 /** A change only to ask about. */
 const ASKED_FIRST = /\b(?:ask|before|if|unless|pregunte|antes|si)\b/;
 /** Words before the first of several that say it is taken, so that what ends the others is none of its. */
@@ -1575,7 +1578,7 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
           ? ("stop" as const)
           : INSTEAD.test(ahead) &&
               !(i && (before === "stop" || advised || kept || refused)) &&
-              (changes || (!!i && !!before))
+              (changes || (!!i && !!before && !SWAPPED_FOR_A_WHILE.test(foldHead(source))))
             ? ("stop" as const)
             : (saidBy(ahead) ?? (PRESCRIBED.test(lead) ? ("new" as const) : undefined));
         // "Stop taking aspirin and ibuprofen": the word carries on to a name with none of its own.

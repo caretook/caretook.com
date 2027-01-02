@@ -381,6 +381,10 @@ describe("somebody else's medicine", () => {
       "Some people take losartan 50 mg daily instead of lisinopril.",
       "You can take losartan instead of lisinopril.",
       "If you cough, start losartan instead of lisinopril.",
+      "Start losartan instead of lisinopril for 2 weeks.",
+      "Start losartan instead of lisinopril until Monday.",
+      "Start losartan as needed instead of lisinopril.",
+      "Start losartan instead of lisinopril tonight.",
     ])
       expect(under(line)[0], line).not.toHaveProperty("said");
   });
