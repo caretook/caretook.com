@@ -1,0 +1,3 @@
+# For ripgrep, the agents' search: drizzle's snapshots, 33 MB of generated JSON that .claude/settings.json keeps
+# agents from reading. Git still tracks them.
+packages/data/src/db/migrations/meta/
