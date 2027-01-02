@@ -221,6 +221,17 @@ describe("a Nutrition Facts panel", () => {
     expect(nutrients.addedSugars).toBeUndefined();
   });
 
+  it("reads running text whose facts only their brackets part, and a last row parted by commas", () => {
+    const bare = wrapped(50).map((line) => ({ ...line, text: line.text.replace(/(?<=DV\)),/g, "") }));
+    expect(amounts([heading, ...bare])).toEqual(SAYS);
+    const vitamins = { text: "Vitamin D 2mcg 10%, Calcium 260mg 20%, Iron 8mg 45%, Potassium 235mg 6%" };
+    const last = PLAIN.findIndex(({ text }) => text.startsWith("Vitamin D"));
+    const lines = PLAIN.flatMap((line, i) =>
+      i === last ? [{ ...line, ...vitamins }] : /^(?:Iron|Potassium)/.test(line.text) ? [] : [line],
+    );
+    expect(amounts(lines)).toEqual(PLAIN_SAYS);
+  });
+
   it("doubts what running text says twice with two amounts, and one with its unit misread", () => {
     const lines = [
       "Calories 5, Sodium 190mg, Total Fat 89, Protein 1g,",

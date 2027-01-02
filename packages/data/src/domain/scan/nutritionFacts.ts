@@ -141,10 +141,10 @@ const mended = (text: string) =>
   text
     .replace(/(?<![\p{L}\p{N}])[oO](?=\s*m?c?g(?![\p{L}\p{N}]))/gu, "0")
     .replace(/(\d\s*)meg(?!\p{L})/giu, "$1mcg");
-/** The pieces of a row that prints several totals beside each other ("Calcium 260mg 20% • Iron 8mg 45%"). */
+/** The pieces of a row that prints several totals beside each other ("Calcium 260mg 20% • Iron 8mg 45%", or a comma). */
 const piecesOf = (text: string) =>
   text
-    .replace(/(\d\s*%)\s+(?=\p{L})/gu, "$1•")
+    .replace(/(\d\s*(?:%|m?c?g))\s*,\s*(?=\p{L})|(\d\s*%)\s+(?=\p{L})/gu, "$1$2•")
     .split(/[•·|]/)
     .filter((piece) => piece.trim());
 
@@ -225,8 +225,9 @@ function insignificantIn(rows: readonly Placed[]): Nutrient[] {
     .flatMap((name) => nutrientOf(name) ?? []);
 }
 
-/** Facts of running text, each with what parts it from the next: "Sodium 190mg (8% DV),". */
-const PARTED = /\d\s*m?c?g\s*(?:\(?\s*[<>]?\s*\d+\s*%\s*(?:dv)?\s*\)?\s*)?(?:[,;]|(?<=\)\s*)\.)/gi;
+/** Facts of running text, each with what parts it from the next: "Sodium 190mg (8% DV),", or its bracket alone. */
+const PARTED =
+  /\d\s*m?c?g\s*(?:\(?\s*[<>]?\s*\d+\s*%\s*(?:dv)?\s*\)?\s*)?(?:[,;]|(?<=\)\s*)\.|(?<=dv\s*\)\s*)(?=\p{L}))/giu;
 const AMOUNTS = /\d\s*m?c?g(?![\p{L}\p{N}])/giu;
 /** So many of them, and at least half of its amounts, are running text, wherever its lines end. */
 const RUNNING = 2;
