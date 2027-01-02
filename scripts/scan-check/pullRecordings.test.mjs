@@ -290,12 +290,17 @@ describe("a recording with photos", () => {
       [BROKEN]: withPhoto(C),
     });
     await pull(device);
-    expect(kept()).toEqual([A, ONE].sort());
+    expect(kept()).toEqual([A, ONE, "unreadable"].sort());
     expect(readFileSync(join(dir, A))).toEqual(picture);
     expect(statSync(join(dir, A)).mode).toBe(statSync(join(dir, ONE)).mode);
     expect(JSON.parse(device.sent[`${ON_PHONE}/pulled.json`])).toEqual([ONE]);
     expect(said.join("\n")).toMatch(/Fetched 1 recording with 1 photo into/);
-    expect(said.join("\n")).toMatch(/2 stayed on the phone, with a photo missing there or not whole/);
+    expect(said.join("\n")).toMatch(
+      /1 stayed on the phone, with a photo that didn't come whole: 7c9e.* again/,
+    );
+    // Pulling again can't bring that one: its text comes as it is, and it stays on the phone.
+    expect(said.join("\n")).toMatch(/1 on the phone lost a photo there.*3fa8/);
+    expect(readFileSync(join(dir, "unreadable", BROKEN), "utf8")).toBe(withPhoto(C));
     // A photo damaged here is fetched again, before the phone is told.
     writeFileSync(join(dir, A), "cut");
     await pull(device);

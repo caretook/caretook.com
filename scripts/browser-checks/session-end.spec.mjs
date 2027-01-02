@@ -43,6 +43,7 @@
 // finished before any session check, so the old session no longer opens /app.
 import {
   BASE,
+  DEV_FAMILY,
   assetsSettled,
   PASSWORD,
   expect,
@@ -54,7 +55,10 @@ import {
   test,
 } from "./fixtures.mjs";
 
-const EMAIL = "caretaker@example.com";
+// An account of this check's own: it ends every other session of the account, and a seeded one's are in use by the
+// checks that run beside it on the same stack.
+const EMAIL = `session-end-${Date.now().toString(36)}@example.com`;
+const SYSTEM = "00000000-0000-0000-0000-000000000000";
 const DAY = 24 * 60 * 60 * 1000;
 const OFFLINE_MESSAGE = "You've been offline for 3 days. Sign in to keep going.";
 
@@ -104,6 +108,26 @@ async function otherDevice() {
     alive: async () => !!(await call("get-session", { token })).json?.session,
   };
 }
+
+test.beforeAll(() => {
+  psql(`
+    WITH u AS (
+      INSERT INTO "user" (email, name, email_verified, created_by, updated_by)
+      VALUES ('${EMAIL}', 'Session End Tester', true, '${SYSTEM}', '${SYSTEM}')
+      RETURNING id
+    ), a AS (
+      INSERT INTO account (user_id, provider_id, account_id, password)
+      SELECT u.id, 'credential', u.id::text,
+        (SELECT a.password FROM account a JOIN "user" s ON s.id = a.user_id
+          WHERE s.email = 'caretaker@example.com' AND a.provider_id = 'credential')
+      FROM u
+    )
+    INSERT INTO care_group_member (group_id, user_id, role, created_by, updated_by)
+    SELECT '${DEV_FAMILY}', u.id, 'caretaker', '${SYSTEM}', '${SYSTEM}' FROM u;`);
+});
+test.afterAll(() => {
+  psql(`DELETE FROM "user" WHERE email = '${EMAIL}'`);
+});
 
 test("the device copy ends with the session", { tag: "@smoke" }, async ({ device }) => {
   const d = await device("caretaker", { offlineable: true });
