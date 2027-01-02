@@ -91,8 +91,6 @@ import { BASE, DEV_FAMILY as GROUP, PASSWORD as PW, psql, randomIp, signIn, wait
 const SEARCH = "pressure";
 // The booklet's sheets in its picture, back to front: the daily log (its Timeline page) on top.
 const BOOKLET_SHEETS = ["todos", "weekly", "as-needed-log", "timeline"];
-/** The booklet's Print button. */
-const PRINT = { en: "Print", es: "Imprimir" };
 // US Letter on its side at 96 px an inch, and the margin app.css's `@page` leaves (CSS pixels): every page of the
 // booklet is laid out for it.
 const PAPER = { width: 1056, height: 816, margin: 48 };
@@ -164,19 +162,22 @@ const TEXT = new URL("../../packages/data/src/i18n/", import.meta.url);
 // The entry page's Title (EntryHeader) and Place (EntryPlaceRow) field labels, per language.
 const { entryPage } = await import(new URL("en/entryPage.ts", TEXT).href);
 const { entrySections } = await import(new URL("en/entrySections.ts", TEXT).href);
+const { booklet } = await import(new URL("en/booklet.ts", TEXT).href);
 const { default: entryPageEs } = await import(new URL("es/entryPage.ts", TEXT).href);
 const { default: entrySectionsEs } = await import(new URL("es/entrySections.ts", TEXT).href);
-// Each language: its browser locale, its staged chat and the entry page's field
-// labels the live pictures type into.
-const language = (code, locale, page, sections) => ({
+const { default: bookletEs } = await import(new URL("es/booklet.ts", TEXT).href);
+// Each language: its browser locale, its staged chat, the entry page's field
+// labels the live pictures type into, and the booklet's Print button.
+const language = (code, locale, page, sections, sheets) => ({
   locale,
   chat: `marketing-chat${languageSuffix(code)}.html`,
   title: page.titleLabel,
   place: sections.place.label,
+  print: sheets.setup.print,
 });
 const LANGUAGES = {
-  en: language("en", "en-US", entryPage.text, entrySections.text),
-  es: language("es", "es-MX", entryPageEs.text, entrySectionsEs.text),
+  en: language("en", "en-US", entryPage.text, entrySections.text, booklet.text),
+  es: language("es", "es-MX", entryPageEs.text, entrySectionsEs.text, bookletEs.text),
 };
 const LANGS = (process.env.LANGS ?? "en,es")
   .split(",")
@@ -699,7 +700,7 @@ async function bookletSheets(browser) {
     await waitFor(d, () => window.caretookSync?.powersync.currentStatus.connected, { timeout: 20_000 });
     if (await sheet.locator("[data-sheet-frame]").count()) {
       await d.evaluate(() => (window.print = () => {}));
-      await d.getByRole("button", { name: PRINT[lang], exact: true }).click();
+      await d.getByRole("button", { name: LANGUAGES[lang].print, exact: true }).click();
       await sheet.locator("[data-sheet-code]").first().waitFor({ state: "attached", timeout: 20_000 });
     }
     await d.emulateMedia({ media: "print", colorScheme: "light" });
