@@ -34,11 +34,17 @@ export const NOT_YET =
   /(?<!\p{L})(?:(?:it |which )?(?:has|have) no (?:date|day|time) yet|(?:is |are )?not (?:yet )?(?:booked|scheduled|made|set)(?: yet)?|(?:is |are |still )?to be (?:booked|scheduled|arranged)|call to schedule)(?!\p{L})/iu;
 const LAST_DAY =
   /,?\s*(?<!\p{L})(?:no later than|by|before|antes del?|hasta el)\s+(?:\p{L}+\.?\s+)?\d[\d/.-]*(?:,\s*\d{4})?/iu;
-/** Somebody else's call that is to come: "they will call you to set a time". */
-const THEY_CALL =
-  /(?:(?<!\p{L})(?:they|we|someone|somebody|the (?:clinic|office|hospital))\s+)?(?<!\p{L})will (?:call|contact|phone|ring) you(?!\p{L})[^.;]*|(?<!\p{L})le llamar[aá]n(?!\p{L})[^.;]*/iu;
-const PHONE =
-  /[,\s]*(?:\b(?:phone|tel|at|al)\b\s*[.:]?\s*)?(?:\(\d{3}\)\s?|\b\d{3}[\s.-])?\b\d{3}[.-]\d{4}\b/giu;
+/** Somebody else's call to come, whoever it is to. */
+const WILL_CALL = String.raw`(?<!\p{L})will (?:call|contact|phone|ring)(?!\p{L})`;
+export const SOMEBODY_CALLS = new RegExp(WILL_CALL, "iu");
+/** … to them: "they will call you to set a time". */
+const THEY_CALL = new RegExp(
+  String.raw`(?:(?<!\p{L})(?:they|we|someone|somebody|the (?:clinic|office|hospital))\s+)?${WILL_CALL} you(?!\p{L})[^.;]*|(?<!\p{L})le llamar[aá]n(?!\p{L})[^.;]*`,
+  "iu",
+);
+/** A phone number, with the word and the mark that lead to it. */
+export const PHONE =
+  /[,\s]*(?:\b(?:phone|tel(?:[eé]fono)?|ph|call|at|al)\b\s*[.:]?\s*)?(?:\(\d{3}\)\s?|\b\d{3}[\s.-])?\b\d{3}[.-]\d{4}\b/giu;
 
 /** Their own call to book: what stands before it is the visit, or what they book by it. */
 const TO_CALL = /[\s,;:.–-]*(?<!\p{L})(?:please\s+)?(?:call|phone|llame)(?!\p{L}).*$/isu;
@@ -53,7 +59,7 @@ export const booksItsOwn = (sentence: string) => BOOKS_OWN.test(sentence);
  * report is no order.
  */
 const WHO_DOES =
-  /^(?:(?:(?:the|this|your)\s+)?(?:patient|pt\.?|resident|paciente)|el paciente|la paciente|he|she)(?:['’]s)?[\s:,–-]+(?:(?:(?:is|was|has been|has)\s+)?(?:(?:advised|instructed|asked|told|encouraged|scheduled|due|referred|reminded)\s+)?(?:to|for)|(?:also\s+)?(?:should|will|must|shall|may|can|needs?|requires?)(?:\s+also)?(?:\s+to)?|(?:has|is scheduled|is booked)(?=\s+(?:an?\s+|with\s+|his\s+|her\s+)?(?:\p{L}+\s+)?(?:appointment|appt|visit|follow|with))|debe(?:r[aá])?|tiene que|necesita|(?=(?:follow|see|return|f\/u|next|re-?check)\P{L}))(?:(?!\p{L})|(?<=\P{L}))\s*/iu;
+  /^(?:(?:(?:the|this|your)\s+)?(?:patient|pt\.?|resident|paciente)|el paciente|la paciente|he|she)(?:['’]s)?[\s:,–-]+(?:(?:(?:is|was|has been|has)\s+)?(?:(?:advised|instructed|asked|told|encouraged|scheduled|due|referred|reminded)\s+)?(?:to|for)|(?:also\s+)?(?:should|will|must|shall|may|can|needs?|requires?)(?:\s+also)?(?:\s+to)?|(?:has|is scheduled|is booked)(?=\s+(?:an?\s+|with\s+|his\s+|her\s+)?(?:\p{L}+\s+)?(?:appointment|appt|visit|follow|with))|debe(?:r[aá])?|tiene que|necesita|(?:(?:is|was|has been)\s+)?(?:(?:advised|instructed|asked|told)(?=\s+(?:follow|see|return|re-?check)(?!\p{L}))|discharged(?:\s+(?:to\s+)?home)?\s+with(?=\s+(?:an?\s+)?(?:\p{L}+\s+)?follow[- ]?up))|(?=(?:follow|see|return|f\/u|next|re-?check)\P{L}))(?:(?!\p{L})|(?<=\P{L}))\s*/iu;
 /** An order without who is to do it: "Patient to follow up with …" is "follow up with …". */
 export const withoutWho = (sentence: string) => sentence.replace(WHO_DOES, "");
 /** Words before what the visit is: who is to do what, in order. */
@@ -64,6 +70,9 @@ const LEADS: readonly RegExp[] = [
   /^(?:[\p{L}.'’]+\s+){0,5}?(?:to|should|will|must|debe)\s+(?:follow[- ]?up (?:with|in)|(?:be )?seen? (?:by|in)|see|ver al?)\s+(?!(?:you|him|them|us|me|(?:the )?(?:patient|pt)|her(?= (?:again|back|in)))(?!\p{L}))(?:(?:his|her|their|your)(?!\p{L}))?\s*/iu,
   WHO_DOES,
   /^(?:needs?|requires?|recommend(?:ed)?|f\/u(?: with)?)\s+/iu,
+  /^(?:be\s+(?:seen|called|contacted)(?!\p{L})(?:\s+(?:by|in|at|with)(?!\p{L}))?|contact(?!\s+(?:lens|dermatitis))(?!\p{L}))\s*/iu,
+  // Begun or gone on with: what it is stands behind it ("Start physical therapy").
+  /^(?:start|begin|continue|resume|restart)(?:\s+with)?\s+/iu,
   /^(?:with|con)\s+/iu,
   /^(?:plan|remember|be sure)\s+to\s+/iu,
   /^allow(?!\p{L})\s*/iu,
