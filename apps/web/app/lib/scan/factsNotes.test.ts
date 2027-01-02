@@ -22,6 +22,9 @@ describe("a scan's notes on a facts panel", () => {
     note({ ...seen, step: 1, facts: { ...facts, looks: 3 } }, 1200);
     expect(told.at(-1)).toMatchObject({ step: 1, kind: 2, looks: 3, printed: 19, named: 3, told: 1 });
     expect(told).toHaveLength(2);
+    // A food's panel seen is told from none.
+    note({ ...seen, step: 2, facts: { ...facts, kind: "nutrition" } }, 1300);
+    expect(told.at(-1)).toMatchObject({ kind: 3 });
     expect(told.flatMap(Object.values).every(Number.isInteger)).toBe(true);
   });
 });

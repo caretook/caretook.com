@@ -1,6 +1,6 @@
 # Scanning a list or a page
 
-The label scan ([scan](scan.md)) for whole pages: a medication list, contacts, pasted text and, on the website, a PDF. ✅ Built: Add medication, Add contact, both setup steps, Jot, and a lab report on a Lab results entry. Never read into a field: the patient's name, birth date or address. No handwriting.
+The label scan ([scan](scan.md)) for whole pages: a medication list, contacts, pasted text and, on the website, a PDF. ✅ Built: Add medication, Add contact, both setup steps, Jot, a lab report on its entry. Never read into a field: the patient's name, birth date or address. No handwriting.
 
 **Fill first** (`FILL_FIRST`, the user, 2026-12-23): a tool for entering data: what is read fills its field, doubt blanks nothing, and the person sees every row before Save. A row that makes no sense comes unticked (`doubt`), never dropped. A list changes a medication the group has only on the person's tick.
 
@@ -16,8 +16,8 @@ In [scan-list-rules](scan-list-rules.md): unknown means unsure, the corpus that 
 
 ## Readers and weighing
 
-- A screen is given **readers** (`ScanReader`, `whatIsIt.ts`; on screen `OneReader` and `ManyReader`, `lib/scan/scanFound.ts`): a kind, its target and `weigh(text)`, how surely the page is its kind. `whatIsIt` orders them; the surest is shown, and the others are offered as chips ("It's a label"). A page no reader takes says so.
-- The camera follows the first one-record reader. Where a list reader is alone, the screen starts at the photo and file buttons.
+- A screen is given **readers** (`ScanReader`, `whatIsIt.ts`; on screen `OneReader` and `ManyReader`, `lib/scan/scanFound.ts`): a kind, its target and `weigh(text)`, how surely the page is its kind. `whatIsIt` orders them; the surest is shown, and the others are offered as chips ("It's a label"). None: said.
+- The camera follows the first one-record reader, or a [food](scan-food.md)'s once proved. Where a list reader is alone, the screen starts at the photo and file buttons.
 - A page is read by the readers of the render it is read in (`park` and `resume` in `useScan`), and waits for the long list of medicine names (`useDrugNamesLoading`, at most 5 s) rather than be sorted by the short one.
 
 ## The review

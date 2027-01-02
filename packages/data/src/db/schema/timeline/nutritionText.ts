@@ -22,6 +22,10 @@ const written = (value: number, decimals: number, words: Words) =>
 const amount = (measure: Measure, value: number, units: UnitChoices, words: Words) =>
   `${written(measureToDisplay(measure, value, units), 1, words)} ${measureUnitLabel(measure, units)}`;
 
+/** An energy in the user's unit: "230 kcal". */
+export const energyText = (kcal: number, units: UnitChoices, words: Words = ENGLISH): string =>
+  amount("energy", kcal, units, words);
+
 /** The row's body line: a food's portion or a drink's volume, and the energy if known ("Ate half · 600 kcal", "240 mL"). */
 export const nutritionLine = (
   details: NutritionDetails,

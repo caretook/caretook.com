@@ -22,7 +22,7 @@ import { FullFrame } from "./FullFrame";
  * a kind is a drawing, the way that reads it best, and its words (`kind.guide.<kind>`). `label` is every medicine:
  * one row, and three things in the how-to, each scanned its own way.
  */
-export const GUIDE_KINDS = ["label", "device", "list", "labs", "paper"] as const;
+export const GUIDE_KINDS = ["label", "device", "food", "list", "labs", "paper"] as const;
 export type GuideKind = (typeof GUIDE_KINDS)[number];
 
 type HowToKind = Exclude<GuideKind, "label"> | MedicineKind;
@@ -33,6 +33,7 @@ type Way = "turn" | "photo" | "pdf";
 const WAY: Record<GuideKind, Way> = {
   label: "turn",
   device: "photo",
+  food: "photo",
   list: "photo",
   labs: "pdf",
   paper: "pdf",
@@ -81,6 +82,29 @@ const PICTURE: Record<GuideKind | HowToKind, ReactNode> = {
   box: example("box"),
   jar: example("jar"),
   device: example("cuff"),
+  // A Nutrition Facts panel: its large heading, its thick rule, the calories large, and its rows.
+  food: (
+    <>
+      <rect
+        x="-100"
+        y="-140"
+        width="200"
+        height="284"
+        rx="4"
+        fill="#000"
+        fillOpacity="0.28"
+        strokeWidth="5"
+      />
+      <path strokeWidth="18" strokeLinecap="butt" d="M-80 -106H80" />
+      <path strokeWidth="4" d="M-80 -76H36M-80 -54H80" />
+      <path strokeWidth="12" strokeLinecap="butt" d="M-80 -32H80" />
+      <path strokeWidth="13" strokeLinecap="butt" d="M-80 -4H-16M36 -4H80" />
+      <path
+        strokeWidth="4"
+        d="M-80 24H-6M56 24H80M-62 50H2M56 50H80M-80 76H-20M56 76H80M-62 102H-4M56 102H80M-80 126H-30M56 126H80"
+      />
+    </>
+  ),
   list: example("list"),
   labs: (
     <>

@@ -14,7 +14,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Switches and events that no store build may name; every sentence in a marked part of the words or switches is held to the same. */
-const NAMES = ["listAsk", "usageCounts", "page.opened", "jot.saved", "jot.editOpened", "jot.command", "jot.abandoned"];
+const NAMES = ["listAsk", "nutritionScan", "usageCounts", "page.opened", "jot.saved", "jot.editOpened", "jot.command", "jot.abandoned"];
 /** The same, of one phone's app alone. */
 const NAMES_ON = { ios: ["jotMicAndroid"], android: [] };
 /** Throws for no phone or another: nothing could say what to leave out of it. */

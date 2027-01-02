@@ -56,6 +56,14 @@ export {
   type ScannedMedication,
   weighLabel,
 } from "./medicationTarget";
+export { type NutritionValue, servingVolume } from "./nutritionFacts";
+export {
+  isNutritionPanel,
+  nutritionTarget,
+  type NutritionField,
+  type ScannedNutrition,
+  weighNutrition,
+} from "./nutritionTarget";
 export { type PageRow, pageRows } from "./pageRows";
 export { dosesOf, momentsTyped, type PaperField, type PaperLists, saysStop } from "./paperMedicines";
 export {
@@ -112,6 +120,7 @@ export type { Reading, ScanField, ScanListTarget, ScanRow, ScanTarget } from "./
 export {
   type FactsCount,
   NOT_TURNED,
+  type PanelKind,
   type TurnLook,
   type TurnHandover,
   type TurnReading,

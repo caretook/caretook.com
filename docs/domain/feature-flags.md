@@ -18,18 +18,18 @@ Release flags hide unready work so a release to production can go out without it
 
 ## The flags now
 
-**On in production for the store release** (B-5283), all but `listAsk`, `usageCounts` and `jotMicAndroid`; that release isn't promoted before the user has answered B-4742 ([ops](../../ops/runbook.md)). A change to which are on is read against [the App Store's answers](../../ops/app-store.md).
+**On in production for the store release** (B-5283), all but `listAsk`, `nutritionScan`, `usageCounts` and `jotMicAndroid`; that release isn't promoted before the user has answered B-4742 ([ops](../../ops/runbook.md)). A change to which are on is read against [the App Store's answers](../../ops/app-store.md).
 
 - **`labelScan`, `listScan`, `labScan`** ([scan](scan.md), B-3512): a label into the form; a list or a page of contacts, by camera, photo, PDF or pasted text, and Jot's Scan button; a lab report into its entry. `ScanButton` shows nothing where its way is off (`scans`, `pastes`), and the scan screens are handed only the readers that are on, so a label is not read through the list's flag nor a list through the label's.
 - **`listAsk`** ([scan](scan.md)): one question for a scanned medication list (the lines nothing read, word for word, and whether any stops or changes a medication) in place of holding every row for them; a No ticks the rows read whole. Off in production until tried on real lists.
-
+- **`nutritionScan`** ([a food's package](scan-food.md), B-4631): Jot's scanner reads a Nutrition Facts panel into a food or drink entry. Off in production until the user has tried it on their phone; off, a food's package is read as it was before.
 - **`cuffScan`, `oximeterScan`, `thermometerScan`, `scaleScan`** ([a device's display](scan-displays.md); B-3472, B-3696): that device's numbers read from its photo, on iPhones with Apple's own model; off, the photo is taken all the same and its numbers typed. One a kind, so a kind that fails its photos can go off alone. Only a release built with Xcode 27 reads any.
 - **`jotMic`, `jotMicAndroid`** ([Jot's microphone](jot-microphone.md)): Android's stays off in production until a try on a phone passes (B-5110).
 - **`paperwork`** ([paperwork](paperwork.md), B-3474): every way to add a paper (the timeline's add menu, `/entries/new?kind=paperwork`); a paper that exists always shows, so none is seeded.
 
 ## Left out of the store apps
 
-Apple bans an app from holding hidden or switched-off features (guideline 2.5.19), so a production build of the phone apps leaves out `listAsk` and `usageCounts` whole (B-5300), the iPhone's `jotMicAndroid` too (B-5318), and the sentences that say Google Calendar is coming (B-5326). Comments in the sources mark the lines (`// store-build: …` to `// store-build end`; `store-build(ios):` for the iPhone app alone); no other build sees them. `scripts/build/leftOut.mjs` takes them out and refuses a build whose files still hold their words, events or names. To ship one in the apps, delete its marks and its names there. The list reader's own branches on its `ask` option stay in: no words, nothing on screen, no way to turn them on.
+Apple bans an app from holding hidden or switched-off features (guideline 2.5.19), so a production build of the phone apps leaves out `listAsk` and `usageCounts` whole (B-5300), `nutritionScan`'s words and way in, the iPhone's `jotMicAndroid` too (B-5318), and the sentences that say Google Calendar is coming (B-5326). Comments in the sources mark the lines (`// store-build: …` to `// store-build end`; `store-build(ios):` for the iPhone app alone); no other build sees them. `scripts/build/leftOut.mjs` takes them out and refuses a build whose files still hold their words, events or names. To ship one in the apps, delete its marks and its names there. `nutritionScan` has a fourth piece that carries no marks: the iPhone's camera prompt (`Info.plist`, both `InfoPlist.strings`) names food labels. So before a store archive, its switch, marks, names there and that prompt go together: all on, or all out. The list reader's own branches on its `ask` option stay in: no words, nothing on screen, no way to turn them on.
 
 ## Shipping it
 
