@@ -79,8 +79,19 @@ describe("a medicine the group doesn't have, said with one of theirs", () => {
     expect(times(line)).toEqual([EIGHT, EIGHT]);
   });
 
-  test("leaves one of theirs after it the time that ends the list", () => {
-    expect(times("She took her lisinopril, metformin and metoprolol at 8").slice(1)).toEqual([EIGHT, EIGHT]);
+  test.each([
+    "She took her lisinopril, metformin and metoprolol at 8",
+    "She took her metformin, metoprolol and lisinopril at 8",
+    "Gave metformin, metoprolol, and lisinopril at 8",
+  ])("shares it across the commas of one list: %s", (line) => {
+    expect(times(line)).toEqual([EIGHT, EIGHT, EIGHT]);
+  });
+
+  test.each([
+    "Gave metformin with lunch, metoprolol and lisinopril at 8",
+    "Gave metformin, gave metoprolol and lisinopril at 8",
+  ])("but not with one told in its own way: %s", (line) => {
+    expect(times(line)).toEqual([NOW, EIGHT, EIGHT]);
   });
 });
 
@@ -98,6 +109,12 @@ test.each([
     "Gave metoprolol and tylenol at the pharmacy to be picked up",
     ["Metoprolol given", "tylenol at the pharmacy to be picked up"],
   ],
+  [
+    "Gave metoprolol and tylenol at the pharmacy waiting for us",
+    ["Metoprolol given", "tylenol at the pharmacy waiting for us"],
+  ],
+  // The first's verb is not its, past one of theirs that went another way.
+  ["Gave metoprolol, not metformin and lisinopril", ["Metoprolol given", "Metformin skipped", "lisinopril"]],
   // Its own verb is not the first's.
   ["Gave metoprolol, metformin refused, lisinopril", ["Metoprolol given", "Metformin refused", "lisinopril"]],
   // What to do, not what was done.

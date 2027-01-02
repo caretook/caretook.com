@@ -8037,7 +8037,12 @@ const shareTime = (chunk: string, reads: readonly ReadCandidate[], context: Quic
     if (!isGiven(piece) || !isGiven(before)) continue;
     if (action?.type === "logDose" && earlier?.type === "logDose" && action.status !== earlier.status)
       continue;
-    const linked = piece.joins || /^\s*(?:and|&|\+)\s*$/i.test(chunk.slice(before.end, piece.start));
+    const between = chunk.slice(before.end, piece.start);
+    // In "metformin, metoprolol and lisinopril at 8" the comma joins one to a list that shares its time.
+    const linked =
+      piece.joins ||
+      /^\s*,?\s*(?:and|&|\+)\s*$/i.test(between) ||
+      (shared.has(piece) && /^\s*,\s*$/.test(between));
     if (!linked || saysTime(before.text) || timeOf(before) !== context.now.toISOString()) continue;
     const tokens = tokenize(piece.text);
     const words = tokens.map((t) => t.w);
@@ -8128,7 +8133,7 @@ const AFTER_OTHER =
 
 /** Words of what is left or on its way, not of what was given: "tylenol now out of stock". */
 const OF_STOCK =
-  /\b(?:out of|stock|(?:re)?order\w*|refill\w*|(?:ran|runs?|running)\s+(?:\w+\s+)?(?:out|low)|from the pharmacy|(?:ready|waiting|available)\s+(?:at|for|to)\s+(?:the\s+)?(?:pharmacy|be picked|pick-?\s?up)|(?:for|to)\s+pick-?\s?up|at the pharmacy\s.*pick(?:ed)?-?\s?up|pharmacy (?:has|had|is|was|called|says|said))\b/i;
+  /\b(?:out of|stock|(?:re)?order\w*|refill\w*|(?:ran|runs?|running)\s+(?:\w+\s+)?(?:out|low)|from the pharmacy|(?:ready|waiting|available)\s+(?:at|for|to)\s+(?:the\s+)?(?:pharmacy|be picked|pick-?\s?up)|(?:for|to)\s+pick-?\s?up|at the pharmacy\s.*pick(?:ed)?-?\s?up|at the pharmacy,?\s+(?:(?:and|is|still|already|just)\s+)*(?:waiting(?!\s+(?:room|area|in|on|while))|ready)\b|pharmacy (?:has|had|is|was|called|says|said))\b/i;
 /** What was done before or after it says when it was given, whatever its words: "tylenol before running errands". */
 const BEFORE_OR_AFTER = /\b(?:before|after)\b.*/is;
 
@@ -8178,6 +8183,19 @@ const doseLead = (text: string, isName: (word: string) => boolean) => {
 };
 
 /**
+ * Whether a dose is only one more of the list a verb before it opens: its name, amount and time, and it went as the
+ * one with the verb. Not "not metformin", "need metformin" or "metformin is out" after "Gave metoprolol,".
+ */
+const isInListOf = (first: ReadCandidate, one: ReadCandidate, context: QuickEntryContext) => {
+  const [was, is] = [first, one].map((r) => best(r.part).actions[0]);
+  if (was?.type === "logDose" && is?.type === "logDose" && was.status !== is.status) return false;
+  const tokens = tokenize(one.text);
+  const time = findTime(tokens.map((t) => t.w))?.used;
+  const names = namesMedicationWord(context);
+  return tokens.every((t, i) => time?.has(i) || t.w === "and" || isPlainDoseWord(tokens, i, names));
+};
+
+/**
  * A piece that only adds a medicine the group doesn't have to one said before it, "lisinopril with breakfast" after
  * "She took her metoprolol and": a note that keeps the words both were said with, given when the first was unless it
  * says when itself. Else null.
@@ -8192,6 +8210,7 @@ const addedMedicine = (
   if (!entry || !namesOtherMedicine(piece.text, context)) return null;
   // The words are the nearest's in the list that has any: "She took her metoprolol, metformin and lisinopril".
   let lead: string | null = null;
+  const passed: ReadCandidate[] = [];
   for (let k = reads.length - 1, next = piece; !lead; next = reads[k]!, k--) {
     const one = reads[k];
     if (!one || one.cued || (!one.lead && best(one.part).actions[0]?.type !== "logDose")) return null;
@@ -8200,6 +8219,8 @@ const addedMedicine = (
     lead = one.lead ?? doseLead(one.text, namesMedicationWord(context));
     // One with a verb after its name was told in its own way.
     if (!lead && saysDose(one.text, context)) return null;
+    if (!lead) passed.push(one);
+    else if (!passed.every((other) => isInListOf(one, other, context))) return null;
   }
   if (!lead) return null;
   const read = parsePart(`${lead} ${piece.text}`, context, null, { keepNote: true });
@@ -8610,6 +8631,34 @@ const WAS_AFTER =
 const SOMEBODY_ELSE =
   /(?<![\p{L}\p{N}])(?:sister|brother|friend|neighbou?r|son|daughter|aunt|uncle|cousin|niece|nephew|roommate|visitor|nurse|aide|caregiver|helper|therapist|doctor|dr|grand(?:son|daughter|child))(?![\p{L}\p{N}])/iu;
 const NAMED_WITHIN = /\p{Ll}[,;]?\s+\p{Lu}\p{Ll}/u;
+/**
+ * A place by its name, where somebody went or was: "walked to Target", "sat in Central Park"; not "talked to Ann",
+ * "waved at Ann", "went to Ann's".
+ */
+const AT_A_PLACE = new RegExp(
+  "(?<=(?<![\\p{L}\\p{N}])(?:" +
+    "(?:walk\\p{L}*|went|go|drove|ran|rode|flew|travell?ed|hiked|jogged|strolled|got|been|trip)\\s+(?:back\\s+|over\\s+|down\\s+|up\\s+)?(?:to|into|around|through)" +
+    "|in|(?<!(?:look|wav|yell|smil|shout|laugh|star|glanc|mad|angry|upset)\\p{L}*\\s+)at" +
+    ")\\s+(?:the\\s+)?)\\p{Lu}[\\p{L}\\p{N}&-]*(?:\\s+\\p{Lu}[\\p{L}\\p{N}&-]*)*(?!['’]s?)(?![\\p{L}\\p{N}])",
+  "gu",
+);
+/** Whether a name stands within a line, that of somebody else: not the one it opens with, nor a place's. */
+const namesSomebody = (rest: string, context: QuickEntryContext) => {
+  const people = new Set(
+    [
+      context.recipient ?? "",
+      ...(context.members ?? []).map(({ name }) => name),
+      ...context.providers.map(({ name }) => name),
+    ].flatMap((name) => name.toLowerCase().split(/\s+/)),
+  );
+  return NAMED_WITHIN.test(
+    rest
+      .replace(ABOUT_THEM, (opening) => opening.toLowerCase())
+      .replace(AT_A_PLACE, (place) =>
+        place.split(/\s+/).some((word) => people.has(word.toLowerCase())) ? place : "there",
+      ),
+  );
+};
 
 /**
  * A note that ends in how the person was, and the symptom apart from it: "She walked to the mailbox and was dizzy
@@ -8626,7 +8675,7 @@ const symptomApart = (part: QuickEntryPart, context: QuickEntryContext): QuickEn
   const plain = rest.replace(/^((?:.*,\s*)?)(?:my|our)\s+/iu, "$1");
   const last = rest.split(/(?<=[.!?;])\s+/).at(-1)!;
   if (!ABOUT_THEM.test(rest) || !ABOUT_THEM.test(last) || NOT_PLAINLY.test(plain)) return [part];
-  if (said[1] && (SOMEBODY_ELSE.test(rest) || NAMED_WITHIN.test(rest))) return [part];
+  if (said[1] && (SOMEBODY_ELSE.test(rest) || namesSomebody(rest, context))) return [part];
   const felt = parsePart(said[2]!, context, null).part.readings.find(
     (r) => r.actions[0]?.type === "logSymptom",
   );

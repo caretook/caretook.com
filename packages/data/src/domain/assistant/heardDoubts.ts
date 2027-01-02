@@ -212,6 +212,20 @@ const isAside = (words: readonly Word[], at: number, end: number, line: string) 
   return false;
 };
 
+/** Foods the lists of supplements have, which a dose is taken with: "with honey". */
+const FOODS =
+  /^(?:honey|coffee|(?:\w+ )?tea|apples?|bananas?|lemon|oranges?|grapefruit|prunes?|pineapple|papaya|blueberr(?:y|ies)|cinnamon|cocoa|rice|ginger|cranberry|garlic|milk|oats?|water)$/i;
+/**
+ * Whether a name is another medicine given with the one before it, "Gave metoprolol with lisinopril": right after
+ * "with" or "plus", whose it is or how much between.
+ */
+const isGivenWith = (line: string, start: number, name: string) =>
+  !FOODS.test(name) &&
+  !/^\s*juice\b/i.test(line.slice(start + name.length)) &&
+  /\b(?:with|plus)\s+(?:(?:her|his|my|their|the|an?|some|one|two|half|\d\S*|mg|tab(?:let)?s?|of|doses?|morning|noon|evening|night(?:ly)?)\s+)*$/i.test(
+    line.slice(0, start),
+  );
+
 /**
  * Whether a dose's words name what was given, the group's or not: a word that is none of a dose's own. Any such
  * word counts, as another medicine offered for the one said is the worse error.
@@ -415,16 +429,26 @@ const lineDoubts = (text: string, read: Read, context: QuickEntryContext, whose:
           kinds[at] === "note" && doseParts(part.text).length ? [fold(part.text)] : [],
         )
       : [];
+  // … and the dose's own note, which may say one was given with it: "Gave metoprolol with lisinopril".
+  const withIt =
+    !kept.length && kinds.includes("dose")
+      ? parts.flatMap((part) => {
+          const action = part.readings[0]?.actions[0];
+          return action?.type === "logDose" && action.note ? [fold(action.note)] : [];
+        })
+      : [];
   // The medicines the app knows by name, the longest runs of words first: theirs, or one the group doesn't have.
   const named =
-    unnamedDose || beside.length
+    unnamedDose || beside.length || withIt.length
       ? [3, 2, 1].flatMap((length) =>
           words.slice(length - 1).flatMap((last, at) => {
             const place = { start: words[at]!.start, end: last.end };
             const said = text.slice(place.start, place.end);
-            if (!unnamedDose && !beside.some((note) => note.includes(fold(said)))) return [];
+            const given =
+              withIt.some((note) => note.includes(fold(said))) && isGivenWith(text, place.start, said);
+            if (!unnamedDose && !given && !beside.some((note) => note.includes(fold(said)))) return [];
             const is = whose(said.replace(/['’]s$/i, ""));
-            return is ? [{ ...place, is, aside: isAside(words, at, at + length, text) }] : [];
+            return is ? [{ ...place, is, aside: !given && isAside(words, at, at + length, text) }] : [];
           }),
         )
       : [];

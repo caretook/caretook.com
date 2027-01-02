@@ -29,6 +29,10 @@ describe("a symptom after what a note tells", () => {
     ],
     ["At 9am she walked to the park and she was dizzy", "At 9am she walked to the park", "Dizziness"],
     ["This morning he walked the dog but got tired afterwards.", "This morning he walked the dog", "Fatigue"],
+    ["Yesterday Mom walked to the park and she was dizzy", "Yesterday Mom walked to the park", "Dizziness"],
+    ["Mom walked to Target and she was dizzy after", "Mom walked to Target", "Dizziness"],
+    ["Mom sat in Central Park and she was dizzy after", "Mom sat in Central Park", "Dizziness"],
+    ["Mom flew to Boston and she was tired after", "Mom flew to Boston", "Fatigue"],
   ])("%s", (line, note, symptom) => {
     expect(read(line)).toEqual([note, { symptom, severity: null }]);
   });
@@ -43,6 +47,12 @@ describe("a symptom after what a note tells", () => {
     expect(at).toEqual(["2026-11-19", "2026-11-19"]);
   });
 
+  test("somebody of the group is no place", () => {
+    const line = "Mom walked over to Ann and she was dizzy";
+    const group = { ...context, members: [{ id: "a", name: "Ann Lee" }] };
+    expect(parseQuickEntry(line, group).parts).toHaveLength(1);
+  });
+
   test.each([
     "She walked to the mailbox and wasn't dizzy",
     "She never walked to the mailbox and was dizzy",
@@ -55,6 +65,10 @@ describe("a symptom after what a note tells", () => {
     "Mom's friend visited and was tired after",
     "The nurse came and was sick",
     "Mom visited her sister and she was tired after",
+    "Mom talked to Ann and she was tired after",
+    "Mom waved at Ann and she was tired after",
+    "Mom walked to the park with Ann and she was dizzy",
+    "Mom went to Ann's and she was dizzy after",
     "She saw her friend Ann. Ann walked in and was tired",
     "She walked to the mailbox and was less dizzy",
     "She walked to the store and was sick of waiting",
