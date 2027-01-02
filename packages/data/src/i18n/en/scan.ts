@@ -491,8 +491,6 @@ export const scan = defineNamespace("scan", {
     at: "When",
     calories: "Calories per serving",
     volume: "One serving",
-    // Under one of the group's own past foods.
-    before: "Logged before",
     half: "Half a serving",
     whole: "The whole package",
     servings_one: "{{number}} serving",
@@ -504,9 +502,8 @@ export const scan = defineNamespace("scan", {
     // The table of what one serving has: its one line while it is folded, and its two headings.
     table_one: "{{count}} nutrient",
     table_other: "{{count}} nutrients",
-    // Of a panel's fourteen, how many the scan didn't see: after the line above.
-    unread_one: "{{count}} not read",
-    unread_other: "{{count}} not read",
+    // Under that table: the nutrients of a panel's fourteen that weren't on it, as far as the scan saw.
+    notSeen: "Not seen on this label: {{names}}.",
     nutrient: "Nutrient",
     perServing: "One serving",
   },

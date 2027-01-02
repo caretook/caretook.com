@@ -4,7 +4,7 @@
 
 ## The question
 
-`StripQuestion` (`components/scan/`): the question, its printed line as a picture or words, answers as read first (3; [food](scan-food.md) 4), "Other" with its box. They come from what exists (two readings, near names), never new. One may set several values (`values`: a number and its range).
+`StripQuestion` (`components/scan/`): the question, its printed line as a picture or words, answers as read first (3; [food](scan-food.md) 4), "Other" with its box. What we know first, then the print (`guessesOf`); nothing read, the box opens. One may set several values (`values`: a number and its range).
 
 ## The sections
 
@@ -19,7 +19,7 @@ A row whose tick stops or changes what the group has, one its page holds, and on
 
 **The next card takes the last one's place:** the focus goes to its question, not an answer, and no tap counts for a moment (`tapGuard`).
 
-**The top is short:** what was found, its day and count, each once. **"Read as" is the last line of the scroll** (`ReadAsLine`): "Not a lab report?".
+**The top:** what was found, its day and count, once. **"Read as" is the last line of the scroll** (`ReadAsLine`): "Not a lab report?".
 
 **A label's things are its values asked** (`valueThings`): name and strength, which Add needs, then the contacts; answered, never back among the sure lines. **A box's ingredients** are a folded table after the rest (`ReviewOne.table`): a tap on a line asks there, with its row cut from the photo (`pictures`); what it holds, open, leaves Checked. "Not on the label" takes it off, Undo in the check. **Devices' are the readings,** a card a photo ([scan-displays](scan-displays.md)): one with nothing to ask stands above, or below if read later.
 

@@ -14,6 +14,7 @@ import {
   NUTRITION_LIMITS,
   TIMELINE_LIMITS,
 } from "@caretook/data/schema";
+import { guessesOf } from "../scan/guesses";
 import { retakenRow } from "../scan/retaken";
 import { suggestedTitles } from "./nutritionTitles.sync";
 import { foldName } from "./timelineFilterQuery.sync";
@@ -31,8 +32,6 @@ type Scanned = ScannedNutrition;
 
 const SERVING_MAX = NUTRITION_LIMITS.serving.max;
 const SERVINGS_MAX = NUTRITION_LIMITS.servings.max;
-/** How many of the group's own foods are offered beside what the front's words name. */
-const NEAR = 3;
 /** A word this short ("of", "no") says nothing of which food it is. */
 const WORD = 3;
 
@@ -233,23 +232,16 @@ export function foodAsk(scanned: Scanned, row: Row, key: FoodField, around: Arou
     const front = scanned.name && acceptFood("name", scanned.name.text);
     const rows = scanned.name?.rows.join("\n");
     const item = row.values.item === "drink" ? "drink" : "food";
-    const isOwn = (name: string) =>
-      [...titles.food, ...titles.drink].some((one) => foldName(one.title) === foldName(name));
-    const near = nearTitles(titles[item], rows ?? "")
-      .filter((title) => foldName(title) !== foldName(front ?? ""))
-      .slice(0, NEAR)
-      .map((value) => ({ value, under: t("food.before") }));
+    const known = [front ?? "", ...nearTitles(titles[item], rows ?? "")];
+    const answers = guessesOf(known, scanned.name?.guesses).map((value) => ({ value }));
     return {
       key,
       ask: t("food.ask.name"),
       label: t("food.name"),
-      answers: [
-        ...(front ? [{ value: front, ...(isOwn(front) && { under: t("food.before") }) }] : []),
-        ...near,
-      ],
+      answers,
       ...maybe,
       ...(rows ? { from: t("check.from"), printed: rows } : { says: t("food.noFront") }),
-      ...(!front && !near.length && { typed: true as const }),
+      ...(!answers.length && { typed: true as const }),
       maxLength: TIMELINE_LIMITS.title,
       suggests: suggestedTitles(titles[item], listed, item),
     };
