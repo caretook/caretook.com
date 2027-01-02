@@ -24,6 +24,10 @@ describe.each(["Medications", "Medication changes", "What to do next", "Instruct
       "Limit coconut oil.",
       "Coconut oil raises cholesterol.",
       "Use olive oil every day for a healthy heart.",
+      "Use olive oil instead of other oils.",
+      "Use olive oil on bread.",
+      "Use olive oil for your meals.",
+      "Use extra virgin olive oil.",
     ])("a sentence about food is no medicine: %s", (line) => {
       expect(read(heading, line)).toEqual([]);
     });
@@ -54,6 +58,14 @@ it.each([
   "Olive oil for constipation",
   "Stop olive oil today",
   "Olive oil 5 mL daily, avoid fried foods",
+  "Extra virgin olive oil 1 tablespoon daily",
+  "Virgin coconut oil 1 tbsp twice daily",
+  "Olive oil 1 tablespoon daily for cholesterol",
+  "Virgin coconut oil, apply to dry skin twice a day",
+  "Olive oil 1 tablespoon daily with meals",
+  "Olive oil for high cholesterol",
+  "Start olive oil instead of mineral oil",
+  "Olive oil 1 tablespoon daily, limit 2 a day",
 ])("a list's line keeps its medicine: %s", (line) => {
   expect(read("Medications", line)).toHaveLength(1);
 });
