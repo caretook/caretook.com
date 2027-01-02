@@ -43,6 +43,8 @@ test("one on hold, or stopped only later, isn't over", () => {
     "Lisinopril 10 mg Stop when refill runs out 01/15/2027",
     "Stop lisinopril after your appointment on 01/15/2027",
     "Stop lisinopril 10 mg at next visit 01/15/2027",
+    "Discontinue lisinopril after your appointment on 01/15/2027",
+    "Stop taking your lisinopril 10 mg tablets after your visit 01/15/2027",
     "Lisinopril 10 mg stop this medicine after your visit 01/15/2027",
     "Lisinopril 10 mg Discontinued, take until next visit 01/15/2027",
   ])
@@ -61,6 +63,8 @@ test.each([
   ["Lisinopril 10 mg Discontinued once daily at bedtime Refill by 01/15/2027", undefined],
   ["Stop lisinopril 10 mg once daily refill by 01/15/2027", undefined],
   ["Lisinopril 10 mg Discontinued Refills: 2 before 01/15/2027", undefined],
+  ["Lisinopril 10 mg Discontinued Refills remaining: 2 before 01/15/2027", undefined],
+  ["Lisinopril 10 mg Discontinued Refills left 2 before 01/15/2027", undefined],
   ["Lisinopril 10 mg Discontinued Rx ends 01/15/2027", undefined],
   ["Lisinopril 10 mg at bedtime\tExpires 01/15/2027\tDiscontinued", undefined],
   ["Lisinopril 10 mg suspendido, vence el 15 de enero de 2027", undefined],

@@ -24,11 +24,11 @@ const WAITS = String.raw`(?:at|after|when|once(?!\s+(?:daily|nightly|weekly|an?|
 /** The stop's own words up to what it waits for, a medicine's name and dose between them or "take it until". */
 const STOP_WAITS =
   String.raw`(?<!\p{L})(?:` +
-  String.raw`(?:${STOPPED_PLAINLY}|stop)\s+(?:taking\s+)?(?:it\s+)?${WAITS}|` +
-  String.raw`stop\s+(?:(?!(?:re)?fill|rx|date)[\p{L}\d][\p{L}\d./-]*\s+){1,4}${WAITS}|` +
+  String.raw`(?:${STOPPED_PLAINLY}|stop|discontinue)\s+(?:taking\s+)?(?:it\s+)?${WAITS}|` +
+  String.raw`(?:stop|discontinue)\s+(?:(?!(?:re)?fill|rx|date)[\p{L}\d][\p{L}\d./-]*\s+){1,8}${WAITS}|` +
   String.raw`(?:${STOPPED_PLAINLY}|stop)[\s,;:.(–—-]+(?:(?:but|and|pero|y)\s+)?(?:take|taking|keep taking|continue|tome|tomar|siga)\s+(?:it\s+)?(?:until|till|hasta)\s+(?:\p{L}+\s+){0,2})`;
 const ANOTHERS_DAY = new RegExp(
-  String.raw`(?<!${STOP_WAITS})(?<!\p{L})(?:(?:re)?fill(?:s|ed)?(?:\s*:?\s*\d{1,2}(?![\d/.-]))?|(?:rx|prescription|receta)\s+(?:ends?|ended|termina)|good|expir(?:es?|ation|y|ed)|exp|valid|use by|discard|due|appointment|appt|visit|follow[- ]?up|see|vence|caduca|resurtir|cita|v[aá]lid[oa])(?!\p{L})[^\d;,\n]{0,25}?(?:${MONTH_DAY})`,
+  String.raw`(?<!${STOP_WAITS})(?<!\p{L})(?:(?:re)?fill(?:s|ed)?(?:\s+(?:remaining|left))?(?:\s*:?\s*\d{1,2}(?![\d/.-]))?|(?:rx|prescription|receta)\s+(?:ends?|ended|termina)|good|expir(?:es?|ation|y|ed)|exp|valid|use by|discard|due|appointment|appt|visit|follow[- ]?up|see|vence|caduca|resurtir|cita|v[aá]lid[oa])(?!\p{L})[^\d;,\n]{0,25}?(?:${MONTH_DAY})`,
   "giu",
 );
 
