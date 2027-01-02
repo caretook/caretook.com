@@ -3,6 +3,7 @@ import type * as PaperReading from "~/lib/paperwork/readPaper";
 import type { PaperReaders } from "~/lib/paperwork/sortPaper";
 import type { DeviceOptions } from "../../../test/device";
 
+import { scan } from "@caretook/data/i18n";
 import { GROUP_TEXT_LIMIT } from "@caretook/data/domain";
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
@@ -751,7 +752,9 @@ describe("a file is a document", () => {
     await pick(new File([await drawnJpeg(320, 200)], "page.jpg", { type: "image/jpeg" }));
     await expect.poll(lines).toEqual(["paperwork"]);
     await openLine();
-    expect(document.querySelector("[data-paper-status]")?.textContent).toContain("without being read");
+    expect(document.querySelector("[data-paper-status]")?.textContent).toContain(
+      scan.text.paper.photosUnreadKept_one.replace("{{count}}", "1"),
+    );
     await userEvent.fill(page.getByRole("textbox", { name: "Title" }), "Visit report");
     await save();
     expect(await papers()).toMatchObject([{ title: "Visit report" }]);
