@@ -340,10 +340,15 @@ const WAS =
 const A_WEEKDAY = "(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:mon|tue|wed|thu|fri|sat|sun)\\b\\.?)";
 const A_DATE = String.raw`(?:${A_WEEKDAY},?\s+)?(?:(?:${MONTH_NAMES}|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.?\s+\d|\d{1,4}[/.-]\d)`;
 /** A visit called off, a result's day, or what is paid for until a day: a day to come, and no visit on it. */
+/** One in another's place: "to replace your cancelled visit", and never what a surgeon puts in ("to replace your knee"). */
+const REPLACES =
+  String.raw`\breplace(?:ment\s+for)?\s+(?:(?:your|the|a|an|that|this|our|my|his|her)\s+)?` +
+  String.raw`(?:(?:\p{L}+\s+){0,2}(?:visits?|appointments?|appt|one|sessions?|check-?up)\b` +
+  String.raw`(?:(?!\b(?:is|are|was|were|has|have|will|be)\b)[^.;,])*(?:\b(?:that|which)\b[^.;,]*)?)?`;
 const CALLED_OFF = new RegExp(
   [
     // Not what to do should it be: "If it must be cancelled, call us".
-    String.raw`(?<!\b(?:if|si)\b[^.;,]{0,30}|\b(?:replac(?:es|ed|ing)|instead of|in place of)\b[^.;,]*|(?<!\b(?:will|shall)\s)\b(?:be|ser)\s)\b(?:cancell?ed|called off|postponed|cancelad[oa]s?|suspendid[oa]s?)\b(?![^.;]*\b(?:unless|a menos que|salvo que)\b)`,
+    String.raw`(?<!\b(?:if|si)\b[^.;,]{0,30}|\b(?:replac(?:es|ed|ing)|instead of|in place of)\b[^.;,]*|${REPLACES}|(?<!\b(?:will|shall)\s)\b(?:be|ser)\s)\b(?:cancell?ed|called off|postponed|cancelad[oa]s?|suspendid[oa]s?)\b(?![^.;]*\b(?:unless|a menos que|salvo que)\b)`,
     String.raw`\b(?:rescheduled(?!:| (?:to|for|on))|reprogramad[oa]s?(?!:| (?:para|al?|el)))\b`,
     String.raw`\b(?:not|no longer) cover\w*\b.*\b(?:after|past|beyond)\b|\bno cubr\w*.*\b(?:despu[eé]s|a partir)\b`,
     String.raw`\bresults? (?:(?:is|are) )?(?:due|expected|ready)\b`,
@@ -776,7 +781,6 @@ function nextRows(
   const past = new Set<Item>();
   for (const part of parts) {
     if (part.kind !== "followUp") continue;
-    const from = items.length;
     let last: Item | null = null;
     /** A row no visit and nothing to book took: the name of a visit whose day stands under it. */
     let over: string | null = null;
@@ -1021,12 +1025,13 @@ function nextRows(
         if (over && box === null && empty) empty = "maybe";
       }
     }
-    const visits = items.slice(from).filter(({ kind }) => kind === "visit");
-    for (const [i, item] of visits.entries()) {
-      const then = visits[i + 1]?.row.reading.values.when?.slice(0, 10);
-      if (then && item.told && WAS_SEEN.test(item.told) && tellsEarlier(item.told, then, foreign))
-        past.add(item);
-    }
+  }
+  // The visit to come may stand under a label of its own: "Next appointment: 3/9/2031 Cast check".
+  const visits = items.filter(({ kind }) => kind === "visit");
+  for (const [i, item] of visits.entries()) {
+    const then = visits[i + 1]?.row.reading.values.when?.slice(0, 10);
+    if (then && item.told && WAS_SEEN.test(item.told) && tellsEarlier(item.told, then, foreign))
+      past.add(item);
   }
   // Behind an empty box it is none where the paper ticks others; where it ticks none the boxes may be its bullets.
   const named = items

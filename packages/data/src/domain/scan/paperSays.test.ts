@@ -138,6 +138,8 @@ describe("somebody else's medicine", () => {
     "No tome lisinopril si le salen ronchas.",
     "Suspenda lisinopril cuando se sienta mareado.",
     "Lisinopril should be stopped if you get hives.",
+    "Stop lisinopril, if you feel dizzy, and do not start it again.",
+    "Stop lisinopril and take no more if you get a rash.",
   ])("is no stop while it only may come: %s", (line) => {
     const list = [h("Your medications"), p("Lisinopril 10 mg once a day")];
     const [row, ...more] = read(...list, h("Medication changes"), p(line));
@@ -163,6 +165,9 @@ describe("somebody else's medicine", () => {
     "Stop lisinopril and check your blood pressure when you wake up.",
     "Stop lisinopril and get help if you feel dizzy.",
     "Stop lisinopril, but if your pressure goes over 160 start it again.",
+    "Stop lisinopril, but if your pressure goes over 160 start taking it.",
+    "Stop lisinopril, but if your pressure goes over 160 take it.",
+    "Stop lisinopril and take no more unless your doctor says so.",
   ])("is stopped where the condition is another clause's: %s", (line) => {
     expect(changes(line)).toMatchObject([{ name: "Lisinopril", said: "stop", doubt: "stopped" }]);
   });
@@ -236,6 +241,109 @@ describe("somebody else's medicine", () => {
       ["Lisinopril", "continue"],
       ["Warfarin", "stop"],
     ]);
+  });
+
+  it.each([
+    "Do not stop taking lisinopril.",
+    "Don't stop lisinopril.",
+    "Never stop lisinopril without asking us.",
+    "Do not miss a dose or stop lisinopril.",
+    "Lisinopril should not be stopped suddenly.",
+    "No deje de tomar lisinopril.",
+  ])("goes on where the paper says not to stop it: %s", (line) => {
+    expect(changes(line)).toMatchObject([{ name: "Lisinopril", said: "continue" }]);
+    const list = [h("Your medications"), p("Lisinopril 10 mg once a day")];
+    expect(read(...list, h("Instructions"), p(line))[0]).not.toMatchObject({ doubt: "stopped" });
+  });
+
+  it("is neither where a stop is only spoken of, and is stopped on a condition not meant of 'not'", () => {
+    for (const line of [
+      "Ask your doctor before you stop warfarin.",
+      "Pregunte antes de suspender warfarin.",
+    ]) {
+      expect(changes(line), line).toHaveLength(1);
+      expect(changes(line)[0], line).not.toHaveProperty("said");
+      expect(read(h("Instructions"), p(line)), line).toEqual([]);
+    }
+    expect(changes("Before surgery, stop warfarin.")).toMatchObject([{ said: "stop" }]);
+    expect(changes("If you have not stopped lisinopril, stop it now.")).toMatchObject([{ said: "stop" }]);
+  });
+
+  it("is said of the medicine it is meant of, and of each that it is", () => {
+    const of = (line: string) => changes(line).map(({ name, said }) => [name, said]);
+    expect(of("Hold warfarin tonight and do not stop metformin.")).toEqual([
+      ["Warfarin", "hold"],
+      ["Metformin", "continue"],
+    ]);
+    for (const line of [
+      "Warfarin is on hold and metformin is unchanged.",
+      "Warfarin is on hold, metformin stays the same.",
+    ])
+      expect(of(line), line).toEqual([["Warfarin", "hold"]]);
+    for (const line of [
+      "Stop ibuprofen and naproxen, may cause bleeding.",
+      "Stop ibuprofen and naproxen (can hurt your kidneys).",
+      "Stop ibuprofen 200 mg and naproxen 500 mg, can be restarted Monday.",
+    ])
+      expect(of(line), line).toEqual([
+        ["Ibuprofen", "stop"],
+        ["Naproxen", "stop"],
+      ]);
+    expect(of("Keep taking your other medicines (metformin and sertraline) the same way.")).toEqual([
+      ["Metformin", "continue"],
+      ["Sertraline", "continue"],
+    ]);
+    for (const line of [
+      "In the hospital, lisinopril and metformin were stopped.",
+      "On Monday lisinopril and metformin were stopped.",
+      "Your home medicines lisinopril and metformin were stopped.",
+      "Lisinopril and metformin have both been stopped.",
+      "Lisinopril y metformin han sido suspendidos.",
+      "Because lisinopril and metformin made you dizzy, stop them.",
+    ])
+      expect(of(line), line).toEqual([
+        ["Lisinopril", "stop"],
+        ["Metformin", "stop"],
+      ]);
+    expect(
+      of("Because ibuprofen and naproxen hurt your stomach, stop them, and start metformin 500 mg daily."),
+    ).toEqual([
+      ["Ibuprofen", "stop"],
+      ["Naproxen", "stop"],
+      ["Metformin", "new"],
+    ]);
+  });
+
+  it("ends the medicine another is taken instead of, and leaves those words out of how to take it", () => {
+    for (const instead of ["instead of lisinopril.", "in place of your lisinopril."])
+      expect(changes(`Start losartan 50 mg daily ${instead}`)).toMatchObject([
+        { name: "Losartan", said: "new", directions: "daily", source: "Start losartan 50 mg daily" },
+        { name: "Lisinopril", said: "stop" },
+      ]);
+    expect(changes("Do not take losartan instead of lisinopril.")).toEqual([]);
+    expect(changes("Do not start losartan instead of lisinopril.")).not.toContainEqual(
+      expect.objectContaining({ name: "Lisinopril" }),
+    );
+  });
+
+  it("is read behind a reason that names another's medicine, and never cuts a list of names", () => {
+    expect(changes("Because your mother takes warfarin, ibuprofen was stopped.")).toMatchObject([
+      { name: "Ibuprofen", said: "stop" },
+    ]);
+    expect(changes("Because your lisinopril, losartan and metformin were stopped, call us.")).toHaveLength(3);
+  });
+
+  it("raises no doubt on another medicine of its sentence", () => {
+    const rows = read(
+      h("Your medications"),
+      p("Lisinopril 10 mg once a day", "Losartan 50 mg once a day"),
+      h("Medication changes"),
+      p("Stop lisinopril and take losartan 50 mg daily."),
+    );
+    expect(rows.find(({ name }) => name === "Losartan")!.source).toBe("Losartan 50 mg once a day");
+    expect(changes("Stop lisinopril and take losartan 50 mg daily.")[1]!.source).toBe(
+      "take losartan 50 mg daily.",
+    );
   });
 
   it("is none of it for a remark after the line, and is for one only spoken of", () => {

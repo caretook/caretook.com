@@ -190,7 +190,34 @@ function tailOf(text: string): { at: number; said: PaperSaid; was?: string } | n
 /** Words of stopping or holding, wherever they stand in a row's lines. */
 const STOP_WORDS =
   /\b(?:stop(?:ped|ping)?|discontinu\w*|hold|held|withh[eo]ld|paus(?:e|ed|ing)|no longer|do not (?:take|resume|restart|continue)|don t take|quit|suspend\w*|ya no|dej[ea]r? de tomar|no tom[ea]r?|descontinu\w*)\b/;
-export const saysStop = (text: string) => STOP_WORDS.test(foldHead(text.replace(STOPS_A_HABIT, " ")));
+const TO_STOP =
+  "(?:stop|hold|held|quit|discontinu|paus|suspend|interrump)\\p{L}*|(?:dej[ea]r?|parar?|pare) de (?:tomar|usar)";
+const OR_ELSE = "(?:miss (?:(?:a|any) )?doses?|start|change|skip|reduce|lower|stop|hold|cambi[ea]r?|empezar)";
+const NO_HABIT = "(?!\\p{L})(?!\\s+(?:smoking|vaping|drinking|de (?:fumar|beber)))";
+/** An order not to stop: "Do not stop taking lisinopril", "never stop warfarin", "no deje de tomar". */
+const NOT_STOPPED = new RegExp(
+  // "If you have not stopped it, do so now" is none.
+  `(?<!(?<!\\p{L})(?:if|si)\\s+(?:\\p{L}+\\s+){0,2})(?<!\\p{L})(?:(?:do|does|did|should|must|can|could|was|were|is|are|has|have)(?:\\s+not|n['’]?t)|cannot|never|not|no|nunca|jam[aá]s)\\s+` +
+    `(?:(?:be|been|to|ever|just|\\p{L}+ly|on|debe)\\s+){0,2}(?:${OR_ELSE}\\s+(?:or|o|ni)\\s+)?(?:${TO_STOP})${NO_HABIT}(?:\\s+(?:or|o|ni)\\s+${OR_ELSE}(?!\\p{L}))?`,
+  "giu",
+);
+/** A stop only spoken of: "ask your doctor before you stop warfarin", "instead of stopping it". */
+const BEFORE_A_STOP = new RegExp(
+  String.raw`(?<!\p{L})(?:before|without|instead of|rather than|about|antes de(?: que)?|sin|en (?:lugar|vez) de)\s+(?:(?:you|he|she|they)\s+)?(?:\p{L}+ly\s+)?` +
+    `(?:${OR_ELSE.replace("(?:", "(?:changing|starting|skipping|")}\\s+(?:or|o)\\s+)?` +
+    `(?:stop(?:s|ping)?|hold(?:s|ing)?|quit(?:s|ting)?|discontinu(?:es?|ing)|paus(?:es?|ing)|suspend(?:er|a)|(?:dej[ea]r?|parar?) de (?:tomar|usar))${NO_HABIT}(?:\\s+(?:or|o)\\s+(?:changing|starting|skipping|${OR_ELSE})(?!\\p{L}))?`,
+  "giu",
+);
+/**
+ * A text with each order not to stop as the word to go on, and each stop only spoken of left out. As long as it was, so
+ * that a place in one is the same place in the other.
+ */
+const withoutNoStops = (text: string) =>
+  text
+    .replace(NOT_STOPPED, (words) => "continue".padEnd(words.length).slice(0, words.length))
+    .replace(BEFORE_A_STOP, (words) => " ".repeat(words.length));
+export const saysStop = (text: string) =>
+  STOP_WORDS.test(foldHead(withoutNoStops(text).replace(STOPS_A_HABIT, " ")));
 const CHANGE_WORDS =
   /\b(?:increas\w*|decreas\w*|lower\w*|rais\w*|reduc\w*|went (?:up|down)|chang\w*|new dose|aument\w*|baj[ea]\w*|sub[ae]\w*|cambi\w*|dosis nueva)\b/;
 const NEW_WORDS = /\b(?:start\w*|begin\w*|new|add\w*|empiece|empezar|comience|comenzar|inici\w*|nuev[oa])\b/;
@@ -208,7 +235,7 @@ const HOLD_ONLY = /^(?:(?:on|put on) hold|hold|held|paused|en pausa)\b/iu;
  * here, for it isn't taken now, but the medicine isn't over. It is for a look, and changes nothing the group has.
  */
 const heldOnly = (row: ScanRow<PaperField>, said: string): ScanRow<PaperField> => {
-  const words = foldHead(`${said} ${row.source}`);
+  const words = foldHead(withoutNoStops(`${said} ${row.source}`));
   const { values } = row.reading;
   const bare = HOLD_ONLY.test(values.directions ?? "");
   if (ENDED.test(words) || !(bare || (values.said === "stop" && HOLD_WORDS.test(words)))) return row;
@@ -229,7 +256,7 @@ const WHY = /(?<!\p{L})(?:now that|because|ahora que|porque|ya que)(?!\p{L})[^,;
 
 /** What a sentence says to do, by its own words: a stop before anything else it may also say. */
 function saidBy(text: string): PaperSaid | undefined {
-  const own = text.replace(STOPS_A_HABIT, " ").replace(WHY, " ");
+  const own = withoutNoStops(text).replace(STOPS_A_HABIT, " ").replace(WHY, " ");
   const folded = foldHead(own.replace(NO_CHANGE, " "));
   if (STOP_WORDS.test(folded)) return "stop";
   if (FROM_TO.test(text) || NOW_TAKES.test(text) || CHANGE_WORDS.test(folded)) return "change";
@@ -575,7 +602,7 @@ function told(part: PaperPart, lists: PaperLists): Found[] {
     .join(" ")
     .split(/(?<=[.!?;])\s+/);
   return sentences.flatMap((printed): Found[] => {
-    const source = withoutWhy(printed, lists);
+    const source = withoutNoStops(withoutWhy(printed, lists));
     const words = source
       .replace(WHY, " ")
       .split(/\s+/)
@@ -1205,7 +1232,7 @@ const PRESCRIBED = /\b(?:prescribed|recet\w+)\b/;
 const HOW_SENTENCE = /^(?:take|use|inject|inhale|apply|place|tom[ae]|use|inyect\w+|inhale|aplique)\b/i;
 /** A stop said after the medicine's name ("Your lisinopril was stopped", "warfarin: on hold until Friday"). */
 const STOPPED_AFTER =
-  /^(?:[^.]{0,60}\s)?(?:(?:was|were|is|are|has been|have been|should be|fue|fueron|ha sido|queda|esta)\s+(?:now\s+|also\s+|being\s+)?(?:stopped|discontinued|held|paused|on hold|put on hold|suspendid[oa]s?|descontinuad[oa]s?)|on hold)\b/;
+  /^(?:[^.]{0,60}\s)?(?:(?:was|were|is|are|(?:has|have)\s+(?:(?:both|all|also|now)\s+)?been|should\s+(?:(?:both|all)\s+)?be|fue|fueron|ha\s+sido|han\s+sido|quedan?|estan?)\s+(?:(?:now|also|being|both|all|ya|amb[oa]s)\s+)?(?:stopped|discontinued|held|paused|on hold|put on hold|suspendid[oa]s?|descontinuad[oa]s?)|on hold)\b/;
 /** Medicines spoken of in general, as an example of their kind: nobody's own. */
 const IN_GENERAL =
   /\b(?:(?:some|many|most|other) (?:people|patients|adults)|(?:algunas|muchas) personas|such as|like|includ\w+|for example|sometimes|tales como|por ejemplo|incluy\w+|a veces)\b/;
@@ -1234,18 +1261,54 @@ const REASON_FIRST =
 /** The same of a reason alone, to where the order begins: a comma inside it ends none ("Because you had hives, itching, …, we stopped"). */
 const WHY_FIRST =
   /^\s*(?:because|due to|since|as(?=\s(?:you|he|she|your|his|her)\s)|porque|debido a|ya que)\s[^.:;]*?,\s+(?=(?:(?:so|then|please|por favor)\s+)?(?:we(?!\s+(?:know|think))|your (?:doctor|team)|stop|start|begin|take|do not|don['’]t|avoid|hold|continue|keep|increase|decrease|reduce|change|switch|suspendimos|le|deje|suspenda|empiece|comience|tome|no tome|evite|contin[uú]e|siga|aumente|cambie)(?!\p{L}))/iu;
+const AFTER_STOP = String.raw`(?<=^[^,;]*(?<!\p{L})(?:stop(?:ped)?|h[oe]ld|paused?|discontinued?|quit|do not take)(?:\s+(?:taking|using))?\s+)`;
 /** A stop of what the reason before it names: "Because lisinopril made you cough, stop it, and start losartan". */
-const STOPS_IT =
-  /(?<=^[^,;]*(?<!\p{L})(?:stop(?:ped)?|h[oe]ld|paused?|discontinued?|quit|do not take)(?:\s+(?:taking|using))?\s+)(?:it|(?:this|that)(?:\s+(?:medicine|medication|drug|pill))?)(?!\p{L})/iu;
+const STOPS_IT = new RegExp(
+  String.raw`${AFTER_STOP}(?:it|(?:this|that)(?:\s+(?:medicine|medication|drug|pill))?)(?!\p{L})`,
+  "iu",
+);
+/** … and of each of several: "stop them", "stop both medicines". */
+const STOPS_THEM = new RegExp(
+  String.raw`${AFTER_STOP}(?:(?:both|all)(?:\s+of)?\s+)?(?:them|(?:these|those|both)(?:\s+(?:medicines|medications|drugs|pills))?)(?=\s*(?:[,;.]|$|(?:and|then|so|because|for|until|now|today)(?!\p{L})))`,
+  "iu",
+);
+/** What was done to a medicine, said right behind its name: "ibuprofen was stopped". */
+const WAS_CHANGED =
+  /^\s*(?:(?:was|is|has been|should be)|(?<many>were|are|have been))\s+(?:now\s+|also\s+|both\s+)?(?:stopped|discontinued|held|paused|on hold|put on hold|started|restarted|resumed|changed|increased|decreased|lowered|raised|reduced)(?!\p{L})/iu;
+/**
+ * Where the order begins behind a reason that opens the sentence, by the medicine it is of: "Because your mother takes
+ * warfarin, ibuprofen was stopped". None where the reason tells a stop too, or its comma may stand in a list of names.
+ */
+const orderBehindWhy = (sentence: string, lists: PaperLists) => {
+  if (!/^\s*(?:because|due to|since|as|porque|debido a|ya que)\s/iu.test(sentence)) return null;
+  const mentions = mentionsIn(sentence, lists);
+  for (const { 0: mark, index } of sentence.matchAll(/,\s+(?:(?:so|then)\s+)?(?:(?:your|the|both)\s+)*/giu)) {
+    const from = index + mark.length;
+    let last = mentions.findIndex((one) => one.from === from);
+    if (last < 0 || saysStop(sentence.slice(0, index))) continue;
+    const first = last;
+    const behind = () => sentence.slice(mentions[last]!.to, mentions[last + 1]?.from).replace(STRENGTH, " ");
+    while (mentions[last + 1] && ONLY_JOINED.test(behind())) last++;
+    const told = WAS_CHANGED.exec(behind());
+    if (!told) continue;
+    const over = mentions[first - 1];
+    const inList = !!over && !sentence.slice(over.to, index).replace(STRENGTH, " ").trim();
+    if (last === first ? !told.groups!.many : !inList) return sentence.slice(from);
+  }
+  return null;
+};
 /**
  * A sentence without the reason it opens with, whose medicines are another's or the cause; whole where the rest names
- * none. An "it" the rest stops is the one medicine of the reason, by its name.
+ * none. An "it" the rest stops is the one medicine of the reason, by its name, and a "them" each of several.
  */
 const withoutWhy = (sentence: string, lists: PaperLists) => {
-  const rest = sentence.replace(WHY_FIRST, "");
-  if (rest === sentence || !mentionsIn(rest, lists).length) return sentence;
-  const [cause, ...more] = mentionsIn(sentence.slice(0, sentence.length - rest.length), lists);
-  return cause && !more.length ? rest.replace(STOPS_IT, () => cause.name) : rest;
+  const order = sentence.replace(WHY_FIRST, "");
+  const rest = order === sentence ? (orderBehindWhy(sentence, lists) ?? sentence) : order;
+  if (rest === sentence) return sentence;
+  const causes = mentionsIn(sentence.slice(0, sentence.length - rest.length), lists).map(({ name }) => name);
+  const all = causes.length > 1 ? rest.replace(STOPS_THEM, () => causes.join(" and ")) : rest;
+  if (!mentionsIn(all, lists).length) return sentence;
+  return causes.length === 1 ? rest.replace(STOPS_IT, () => causes[0]!) : all;
 };
 /** A medicine not to take "anymore" is one they took. */
 const TAKEN_TILL_NOW = /(?<!\p{L})(?:any ?more|any longer|no longer|ya no|ya m[aá]s)(?!\p{L})/iu;
@@ -1326,7 +1389,16 @@ const ASKS =
 const ITS_OWN =
   /\b(?:i|you|we|he|she|it|they|can|may|will|should|is|are|was|were|says?|tells|knows?|decides?|see|go|come|return|resume|restart|report|check|watch|get|start|begin|take|use|continue|keep|bring|measure|weigh|avoid|increase|decrease|change|hold|puede|debe|es|esta|fue|empiece|tome|use|siga|reanude|vuelva|regrese|evite)\b/;
 /** What a condition may have to do with the medicine once it is stopped: "but if it goes over 160 start it again". */
-const TAKE_AGAIN = /\b(?:restart|resume)\b|\b(?:start|take|begin)\b.*\bagain\b/;
+const TAKE_AGAIN =
+  /\b(?:restart|resume)\b|\b(?:start|take|begin)\b.*\bagain\b|(?<!\b(?:you|he|she|they)(?: \w+)? )\b(?:start taking|(?:start|begin|take) (?:it|them)\b(?! (?:back|easy|slow\w*|to|off|out|away)\b))/;
+/** … and not to: "and do not start it again". */
+const NOT_AGAIN = /\b(?:do not|don t|never|not) (?:\w+ )?(?:restart|resume|start|take|begin)\b.*$/;
+/** A clause with an order of its own behind a condition's, and not more of the condition: "and call us", not "and you feel ill". */
+const NEXT_ORDER =
+  /^(?:and|but|so|y|pero) (?!(?:then )?(?:if|when|you|your|it|he|she|they|the|is|are|feel|have|has|get|gets|goes)\b)/;
+/** Taking no more of it, which is the stop said again. */
+const NO_MORE =
+  /\b(?:take|use) (?:no (?:more|further)|none)\b|\b(?:do not|don t|never) (?:take|use) (?:any )?more\b|\bno (?:tome|use) mas\b/;
 /**
  * Whether the stop a sentence says of the medicine named at `name` only may come: "stop it if you get a rash". Only a
  * condition of the stop's own leaves it open, never one of another clause ("Stop lisinopril and call us if you feel
@@ -1373,11 +1445,15 @@ function stopMayCome(sentence: string, name: number): boolean {
   const later = clauses.slice(at + 1);
   for (const [i, { words }] of later.entries()) {
     const one = open(words);
-    const head = one?.head ?? words;
+    const unless = !!one && /^(?:unless|salvo)$/.test(one.word);
+    const head = unless ? one.head : (one?.head ?? words).replace(NO_MORE, " ");
     if (ITS_OWN.test(head) || ASKS.test(head)) return false;
     if (!one) continue;
-    const rest = [one.rest, ...later.slice(i + 1).map((more) => more.words)].join(" ");
-    return /^(?:unless|salvo)$/.test(one.word) || !(ASKS.test(rest) || TAKE_AGAIN.test(rest));
+    const behindIt = later.slice(i + 1).map((more) => more.words);
+    const next = behindIt.findIndex((more) => NEXT_ORDER.test(more));
+    const order = [one.rest, ...(next < 0 ? behindIt : behindIt.slice(0, next))].join(" ");
+    const asks = ASKS.test([one.rest, ...behindIt].join(" "));
+    return unless || !(asks || TAKE_AGAIN.test(order.replace(NOT_AGAIN, " ")));
   }
   return false;
 }
@@ -1386,7 +1462,19 @@ const JOINS = String.raw`(?:[,;/&+]|(?<!\p{L})(?:and|y|e|or|o|nor|ni))\s*(?:(?:a
 const JOINED = new RegExp(JOINS, "iu");
 const ONLY_JOINED = new RegExp(String.raw`^\s*${JOINS}`, "iu");
 /** What is said of more than one: "… were stopped", "… are on hold". */
-const SAID_OF_SEVERAL = /^(?:(?:\S+ ){0,6}?(?:were|are|have been|should be|fueron|estan|han sido)|on hold)\b/;
+const SAID_OF_SEVERAL =
+  /^(?:(?:\S+ ){0,6}?(?:were|are|have (?:(?:both|all|also|now) )?been|should (?:(?:both|all) )?be|fueron|estan|quedan|han sido)|on hold)\b/;
+/** One medicine in another's place, which ends the other: "Start losartan 50 mg daily instead of lisinopril". */
+const INSTEAD =
+  /(?<!\p{L})(?:instead of|in place of|rather than|en (?:lugar|vez) de)(?:\s+(?:taking|using|your|the|tomar|sus?|la|el))*\s*$/iu;
+/** Words before the first of several that say it is taken, so that what ends the others is none of its. */
+const TAKEN =
+  /\b(?:on|of|with|for|takes?|taking|took|uses?|using|need|needs|have|has|had|tom[ae]|usa|con)(?: (?:now|also|both|your|the|sus?|la|el|los))*$/;
+/** What is said of a name joined to the one before it that ends the order before: "… and metformin is unchanged". */
+const ITS_OWN_STATE =
+  /^(?:(?:dose|dosis) )?(?:is|was|stays?|remains?|continues?|keeps?|should|will|can|may|has|unchanged|no change|es|esta|sigue|queda|continua|sin cambios?)\b/;
+/** … and what ends a stop alone: "stop lisinopril, metformin same as before", where "keep taking" both says it too. */
+const AS_IT_WAS = /^(?:the same|same|as before|igual)\b/;
 /** An order told as done, which under a heading of changes is one still: "we started losartan". */
 const TOLD_DONE =
   /\b(?:started|restarted|resumed|continued|increased|decreased|lowered|raised|reduced|changed)(?: (?:on|taking|you|your|the|to|dose|of))*$/;
@@ -1409,11 +1497,13 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
       .join(" ")
       .split(/(?<=[.!?;])\s+(?=[\p{Lu}¿¡])|\s*\n/u);
     for (const [at, printed] of sentences.entries()) {
-      const source = withoutWhy(printed, lists);
+      const asSaid = withoutWhy(printed, lists);
+      const source = withoutNoStops(asSaid);
       const mentions = mentionsIn(source, lists);
       let from = 0;
       let before: PaperSaid | undefined;
       let advised = false;
+      let kept = false;
       mentions.forEach((mention, i) => {
         const next = mentions[i + 1];
         // Where one medicine's words end and the next one's begin: the last pause between them.
@@ -1426,7 +1516,11 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
         const order = [...gap.matchAll(/(?<=\s)\p{L}/gu)].find(
           ({ index }) => TO_DO.exec(foldHead(gap.slice(index)))?.index === 0,
         );
-        const until = !next ? source.length : mention.to + (cut < 0 ? (order?.index ?? gap.length) : cut);
+        const instead = changes ? INSTEAD.exec(gap)?.index : undefined;
+        const until = !next
+          ? source.length
+          : mention.to +
+            (instead !== undefined && instead > cut ? instead : cut < 0 ? (order?.index ?? gap.length) : cut);
         const [start, ahead, after] = [
           from,
           source.slice(from, mention.from),
@@ -1447,21 +1541,34 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
         const ended =
           isEnded(after) ||
           (last > i &&
-            /^(?:(?:and|y|also|both|your|the|sus?|el|la|los)(?: |$))*$/.test(lead) &&
+            !saidBy(ahead) &&
+            !TAKEN.test(lead) &&
             SAID_OF_SEVERAL.test(foldHead(behindAll)) &&
             isEnded(behindAll));
         const own = ended
           ? ("stop" as const)
-          : (saidBy(ahead) ?? (PRESCRIBED.test(lead) ? ("new" as const) : undefined));
+          : changes && INSTEAD.test(ahead) && !(i && (before === "stop" || advised || kept))
+            ? ("stop" as const)
+            : (saidBy(ahead) ?? (PRESCRIBED.test(lead) ? ("new" as const) : undefined));
         // "Stop taking aspirin and ibuprofen": the word carries on to a name with none of its own.
         // Never on past another word: "Do not take ibuprofen while you take warfarin".
         const between = i ? source.slice(mentions[i - 1]!.to, mention.from) : "";
         const listed = JOINED.test(between);
+        // Right behind the name alone: past a comma or a bracket it is a remark on them all ("…, may cause bleeding").
+        const state = /^\s*(?!\p{L})\S/u.test(after.replace(STRENGTH, " "))
+          ? ""
+          : foldHead(after.replace(STRENGTH, " "));
         const carries =
-          !own && listed && /^(?:(?:and|y|or|o|nor|also|both|your|the|tambien|su|el|la)(?: |$))*$/.test(lead);
+          !own &&
+          listed &&
+          /^(?:(?:and|y|or|o|nor|also|both|your|the|tambien|su|el|la)(?: |$))*$/.test(lead) &&
+          !ITS_OWN_STATE.test(state) &&
+          !(before === "stop" && AS_IT_WAS.test(state));
         const said = own ?? (carries ? before : undefined);
         before = said;
         advised = ADVICE.test(lead) || (carries && advised);
+        // "Do not stop taking it" goes for whoever takes it: no word that this person does.
+        kept = asSaid.slice(start, mention.from) !== ahead || (carries && kept);
         const prescribed = PRESCRIBED.test(lead);
         // Only a word of what to do makes a sentence of the past one of now ("you were taking 10 mg; now take").
         if (
@@ -1474,7 +1581,9 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
         // "Do not take ibuprofen": advice, unless it is a medicine the paper lists.
         if (isNobodys(source.slice(0, until), mention.to, ADVICE.test(lead))) return;
         const advice =
-          (said === "stop" && !ended && ((mentions.length > 1 && !changes) || advised)) || undefined;
+          (said === "stop" && !ended && ((mentions.length > 1 && !changes) || advised)) ||
+          (said === "continue" && kept && !changes) ||
+          undefined;
         const conditional = said === "stop" && stopMayCome(source, mention.from);
         const fromTo = FROM_TO.exec(after);
         const dose = STRENGTH.exec(after);
@@ -1497,12 +1606,12 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
           !strength &&
           !directions &&
           !ended &&
-          !(said && (TO_DO.test(lead) || (changes && TOLD_DONE.test(lead)) || !own))
+          !(said && (TO_DO.test(lead) || (changes && (TOLD_DONE.test(lead) || INSTEAD.test(ahead))) || !own))
         )
           return;
         const { name, key } = mention;
         // Of changes told in one sentence, its own words alone, where they say it: another's stop is none of its.
-        const alone = changes && !!own && said !== "stop" && mentions.length > 1;
+        const alone = changes && !carries && !conditional && said !== "stop" && mentions.length > 1;
         found.push({
           ...(advice && { advice }),
           row: {
@@ -1518,9 +1627,9 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
               unsure: [],
             },
             source: alone
-              ? source
+              ? asSaid
                   .slice(start, until)
-                  .replace(/^[\s,;]+(?:(?:and|y|then|luego)\s+)?/iu, "")
+                  .replace(/^[\s,;]+(?:(?:and|y|then|luego)\s+)?|[\s,;]+(?:(?:and|or|y|o)\s*)?$/giu, "")
                   .trim()
               : printed,
             doubt: said === "stop" && !conditional ? "stopped" : "unsure",
