@@ -4330,8 +4330,9 @@ export function ScanReview<Key extends string>({
       </div>
       <ConfirmDialog
         open={leaving}
-        title={t("review.leaveTitle")}
-        message={t("review.leaveMessage")}
+        // With a caller that keeps the rows it is asked only over words no box can keep: those alone go.
+        title={t(keep ? "review.leaveTimeTitle" : "review.leaveTitle")}
+        message={t(keep ? "review.leaveTimeMessage" : "review.leaveMessage")}
         confirmLabel={t("review.leave")}
         cancelLabel={t("review.stay")}
         onConfirm={leave}
