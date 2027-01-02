@@ -248,8 +248,9 @@ export const wipeDevice = async (signedInSince?: Since) => (await wipe(null, sig
 
 /** The sign-out owed is of someone whose place another has taken: the copy and the cached user are theirs. */
 const takenSince = ({ sessionId, userId, owner }: OwedSignOut) => {
-  if (userId === null) return ![null, sessionId].includes(confirmedSessionId());
-  return [copyOwner(), cachedUser()?.id].some((id) => id && id !== userId && id !== owner);
+  const signedIn = ![null, sessionId].includes(confirmedSessionId());
+  if (userId === null) return signedIn;
+  return [copyOwner(), cachedUser()?.id].some((id) => id && id !== userId && (signedIn || id !== owner));
 };
 
 /**

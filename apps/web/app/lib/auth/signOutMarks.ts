@@ -29,16 +29,20 @@ export type OwedSignOut = {
 
 const named = (id: unknown) => (typeof id === "string" && id !== "" ? id : null);
 
+const parsed = (raw: string) => {
+  try {
+    return JSON.parse(raw) as Record<string, unknown> | null;
+  } catch {
+    // It names nobody.
+    return null;
+  }
+};
+
 /** The sign-out owed (its marker may name neither), or null for none. */
 export const owedSignOut = (): OwedSignOut | null => {
   const raw = readItem(PENDING_KEY);
   if (raw === null) return null;
-  let marker: Record<string, unknown> | null = null;
-  try {
-    marker = JSON.parse(raw) as typeof marker;
-  } catch {
-    // It names nobody.
-  }
+  const marker = parsed(raw);
   return {
     sessionId: named(marker?.session),
     userId: named(marker?.user),

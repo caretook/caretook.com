@@ -683,6 +683,17 @@ describe("a sign-out whose wipe was cut short or failed", () => {
     expect([file, mark()]).toEqual([null, null]);
   });
 
+  it("spares another person's copy that was there as it began, once they have signed in again", async () => {
+    leave(OTHER);
+    items.set(
+      "caretook:sign-out-pending",
+      JSON.stringify({ at: Date.now(), session: null, user: USER.id, owner: OTHER.id, wipe: true }),
+    );
+    auth.getSession.mockResolvedValue(signedIn(OTHER));
+    await start(await page(null));
+    expect([closed, file]).toEqual([0, OTHER.id]);
+  });
+
   it("naming nobody, never ends the session of someone who signed in after the server had heard", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     onTestFinished(() => void vi.restoreAllMocks());
