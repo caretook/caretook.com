@@ -141,6 +141,29 @@ test("a required day has no Clear; left empty or before its first day, it says s
   await expect.poll(() => dayError("day")).toBeNull();
 });
 
+test("in a parent as wide as its content, the day keeps one line; in a narrow one it stays inside", async () => {
+  await applyLanguage("es");
+  await renderInRouter(
+    <>
+      <div className="flex">
+        <form>
+          <DayField label="Día" name="day" defaultValue="2027-09-28" />
+        </form>
+      </div>
+      <div style={{ width: 120 }} data-narrow="">
+        <DayField label="Día" name="narrow" defaultValue="2027-09-28" />
+      </div>
+    </>,
+  );
+  const tops = () =>
+    (["day", "month", "year"] as const).map((part) =>
+      Math.round(dayPart("day", part)?.getBoundingClientRect().top ?? 0),
+    );
+  await expect.poll(() => new Set(tops()).size).toBe(1);
+  const narrow = await found(() => document.querySelector<HTMLElement>("[data-narrow]"));
+  expect(narrow.scrollWidth).toBeLessThanOrEqual(120);
+});
+
 test("the help and the error describe the parts", async () => {
   await renderInRouter(<DayField label="Day" name="day" help="Leave it empty." error="Too early." />);
   const month = await found(() => dayPart("day", "month"));

@@ -1,12 +1,12 @@
 # Jot's microphone
 
-Jot's own microphone in the phone apps: speak a line, the phone's dictation writes it with the group's names as hints, Jot reads it as typed; in Spanish (iPhone only) the words are saved as one plain note. Flags `jotMic` (iPhone) and `jotMicAndroid` (off in production until a phone try passes). The box and parser are [assistant](assistant.md); the app is [native](native.md).
+Jot's own microphone in the phone apps: speak a line, the phone's dictation writes it with the group's names as hints, Jot reads it as typed; Spanish words are saved as one plain note. Flags `jotMic` (iPhone) and `jotMicAndroid` (off in production until a phone try passes). The box and parser are [assistant](assistant.md); the app is [native](native.md).
 
 ## The listener (`lib/native/dictation.ts`; the iPhone's `ios/App/App/Dictation.swift`)
 
 **The one rule:** with no take in hand, the microphone is off and the session given back. Every take has the page's id: each event carries it, a stop or cancel names it, and both sides drop what isn't the present take's; a page that loads anew ends whatever take the phone held (`test/standInCapture.ts` keeps the same rule for the box's tests).
 
-- **Where:** iOS 26 or later with dictation in the app's language (`canListen(language)`: the plugin's answer; false on the web, an older app, and for Spanish on Android). The region is the phone's own when it speaks that language, else the first of `regions` offered (en-US; es-US, es-MX, es-ES). The plugin is registered beside `TextCapture`; everything from Apple's newer speech classes sits behind `@available(iOS 26.0, *)`.
+- **Where:** iOS 26 or later with dictation in the app's language (`canListen(language)`: the plugin's answer; false on the web and an older app). The region is the phone's own when it speaks that language, else the first of `regions` offered (en-US; es-US, es-MX, es-ES). The plugin is registered beside `TextCapture`; everything from Apple's newer speech classes sits behind `@available(iOS 26.0, *)`.
 - **A take:** `listen({ names, onPreview, onEnded })` gives a `Take`: `stop` answers `{ text, floor }`, `cancel` drops it. `onEnded`: the phone ended it, at 60 s or (iPhone) as a call took the microphone with the words, or `left` (in the background) with none. It stays awake.
 - **Records, then hears:** the sound is buffers in memory, from the first one. While speaking they feed a preview (the progressive short preset); after Stop the microphone stays on 0.6 s (`tail`), then the whole take is heard once by `longDictation` with the names as `contextualStrings`, and dropped. The answer is never the preview's. Hearing has 20 s.
 - **No sound is kept or sent:** no file, recorder, network or log in the Swift (`scripts/scan-check/dictationScope.test.mjs` holds it to that); the wrapper logs nothing heard. [data-copies](../../ops/data-copies.md) has the promise.
@@ -14,34 +14,34 @@ Jot's own microphone in the phone apps: speak a line, the phone's dictation writ
 - **Failures are kinds:** `denied` (the box offers the phone's Settings, `openPhoneSettings`), `unready` (Apple's speech files aren't on the phone: the box says to try again in a minute), `failed`, `unsupported`.
 - **A start has an end:** the phone waits 15 s (`readyPatience`) for Apple's speech files, then answers `unready` and leaves the fetch running for the next tap (unproven on a phone: that a second tap joins it). The page gives a start up through `listen`'s `signal` (the box closed, the scan opened): it answers at once and the phone is told, so no microphone opens for a take nobody holds.
 - **`floor`:** the level a tenth of the microphone's buffers were under, dBFS, on the raw input, the tail and any wait before speaking included.
-- **Checked:** the Swift by compiling (`xcodebuild build`, as `codeql.yml`'s swift job); the hearing by hand in an iOS 26.3 simulator on made-up clips; the microphone only on a phone.
-
-- **Spanish, measured** (1 Jan 2027, iOS 26.3 simulator, made-up lines, two clear Mac voices, es-US, names as hints): 34 of 46 medicine names right, near a Mac voice's English (16 of 21). es-ES won on the first lines, lost on the next (20 of 40 to 30, four voices): it is last. No person's voice yet. Apple's files took 34 to 62 s: a first take is `unready`, a later tap works.
+- **Checked:** the hearing in a simulator; the microphone only on a phone.
+- **Spanish, measured** (1 Jan 2027, iOS 26.3 simulator, made-up lines, two Mac voices, es-US, names as hints): 34 of 46 medicine names right, near a Mac voice's English (16 of 21). es-ES did worse (20 of 40 to 30). No person's voice yet. Apple's files took 34 to 62 s: a first take is `unready`, a later tap works.
 
 ## Android's listener (`DictationPlugin.kt`)
 
 The iPhone's calls, events, failure kinds, tail, limits and one rule, but:
 
-- **Where:** Android 13 or later, where the phone's on-phone listener says it has English or can fetch it. Else no button.
-- **Only `createOnDeviceSpeechRecognizer`:** the plain one may send sound to Google, and `EXTRA_PREFER_OFFLINE` promises nothing. **Google means to retire it** after Android 17 for a way that may leave the phone: then the user decides (B-5112).
-- **The app opens the microphone** and pipes the sound in memory: a pause doesn't end a take (`EXTRA_SEGMENTED_SESSION`), `floor` is measured. One hearing gives preview and answer.
-- **English to be fetched:** the phone asks, over the app (62 MB). After 15 s the take is `unready`; a later tap finds it. Android 13 never says when: asked every 1.5 s (unproven).
+- **Where:** Android 13 or later, where the on-phone listener says it has the app's language or can fetch it (`Speech`: the phone's own region, else the iPhone's list, one already there first). Else no button.
+- **Only `createOnDeviceSpeechRecognizer`:** the plain one may send sound to Google, and `EXTRA_PREFER_OFFLINE` promises nothing. **Google means to retire it** after Android 17; its heir may send sound: the user decides (B-5112).
+- **The app opens the microphone** and pipes the sound in memory: a pause doesn't end a take (`EXTRA_SEGMENTED_SESSION`); `floor` is measured. One hearing gives preview and answer.
+- **A language to be fetched:** the phone asks, over the app (about 50 MB). After 15 s, or a no, the take listens in a region already there, asking no more until the app restarts; with none, `unready`. A later tap finds it. Android 13 never says: asked each 1.5 s (unproven).
 - **The phone's own questions pause the app** as leaving does: a take not yet listening waits, else it ends.
 - **A call** answered, or ringing as the app is left, ends a take with its words; ringing alone doesn't. It stays awake.
 - **A listener made just as the last is let go fails:** the next waits 0.3 s (`Listeners`), the sound kept.
 
 ## Android: what the emulator showed
 
-2026-12-31, Android 17's Google Play image, 12 made-up lines, the Mac's voice.
+2026-12-31, Android 17's Google Play image, 12 made-up lines in English, the Mac's voice.
 
-1. **Is it there? Seen:** Android System Intelligence, English fetched in 35 s after the phone's own question. A phone using Google's speech app gets no button: it can't say what it supports.
+1. **Is it there? Seen:** Android System Intelligence, English fetched in 35 s after the phone's own question. A phone using Google's speech app gets no button.
 2. **Does it hear? Seen,** through the pipe. Without the tail the last word was cut.
 3. **Do the names help? Not seen:** the same with and without, 3 of 12 names right. The box asked about 8 of the other 9.
 4. **Who holds the microphone? Only the app,** closed at every end of a take.
-5. **Does a pause end the take** if the listener opens the microphone? **Can't be told here.**
-6. **What may be said of it?** It hears with the network off: seen.
+5. **What may be said of it?** It hears with the network off: seen.
 
-**Chosen: the app opens the microphone** (2 and 4). **The button:** steps 1 to 4 and 6 below are right with a clip for the microphone. **Not seen:** step 5.
+Steps 1 to 4 and 6 below are right with a clip; 5 untried.
+
+**Spanish** (1 Jan 2027, 15 made-up lines, two Mac voices, es-US, names as hints): 26 of 30 medicine names right; 3 lines lost their first words, 2 of them not with a second more silence first. Fetched in 26 s: the first tap was `unready`.
 
 ## The box (`components/quick-entry/`)
 
@@ -71,4 +71,4 @@ A fail: the dot on with no Stop, or another take's words. Also to read off the t
 
 - **Permission:** if a fresh install's first take fails as "couldn't listen", the listener must ask for speech too (B-3756).
 - **9 in 10** medicine names right in a quiet room, the goal (Android's own list: B-4980); then `LOUD_FLOOR_DB` and the tail.
-- **Watch, no rule yet:** the cut-off mark (11 of 672 right made-up lines ended on "in"/"on"); a wrong medicine first among the six when a heard number isn't a strength; English outside the US; a headset or car microphone.
+- **Watch, no rule yet:** the cut-off mark (11 of 672 right made-up lines ended on "in"/"on"); a wrong medicine first among the six when a heard number isn't a strength; English outside the US; a headset or car microphone; first words lost (Android).

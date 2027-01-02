@@ -127,6 +127,10 @@ const WAITS: Record<string, Waits> = {
     admin: OWNER_ONLY_ASSISTANTS,
     caretaker: OWNER_ONLY_ASSISTANTS,
   },
+  "booklet.sheetChoice": {
+    prepare: now((api, w) => api.booklet.sheetChoice({ groupId: w.groupId })),
+    caretaker: "FORBIDDEN:permissions:unauthorized",
+  },
   "booklet.saveSheetChoice": {
     prepare: now((api, w) => api.booklet.saveSheetChoice({ groupId: w.groupId, choice: null })),
     caretaker: "FORBIDDEN:permissions:unauthorized",

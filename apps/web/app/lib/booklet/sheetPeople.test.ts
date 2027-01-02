@@ -24,3 +24,13 @@ it("numbers two with the same initials, and them alone", () => {
   const people = sheetPeople([member("Ana Lark"), member("Ben Ortiz"), member("Amy Lowe")]);
   expect(people.map((one) => one.initials)).toEqual(["AL1", "AL2", "BO"]);
 });
+
+it("gives initials that read as AM or PM a letter more, or all a number where two would still be alike", () => {
+  const initialsOf = (...names: string[]) =>
+    sheetPeople(names.map((name) => member(name))).map((one) => one.initials);
+  expect(initialsOf("Alex Moreno", "Ava Mills", "Pia M")).toEqual(["AMo", "AMi", "PiM"]);
+  expect(initialsOf("Alex Moreno", "Amy Moss")).toEqual(["AM1", "AM2"]);
+  // A number and a small letter side by side are too easily mixed up: all of them get one.
+  expect(initialsOf("Alex Moreno", "Amy Moss", "Ava Mills")).toEqual(["AM1", "AM2", "AM3"]);
+  expect(initialsOf("A M", "Ben Ortiz")).toEqual(["AM1", "BO"]);
+});

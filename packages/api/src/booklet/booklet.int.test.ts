@@ -19,11 +19,14 @@ const setup = async () => {
   });
   const groupId = world.group.id;
   type Who = keyof typeof world.u;
-  const save = (who: Who, choice: typeof CHOICE | typeof OTHER | null) =>
+  const api = (who: Who) =>
     clientFor({
       ...world.u[who].ctx.authUser,
       groupRoles: who === "outsider" ? {} : { [groupId]: who as "owner" },
-    }).booklet.saveSheetChoice({ groupId, choice });
+    }).booklet;
+  const save = (who: Who, choice: typeof CHOICE | typeof OTHER | null) =>
+    api(who).saveSheetChoice({ groupId, choice });
+  const read = (who: Who) => api(who).sheetChoice({ groupId });
   const rows = async (who: Who = "viewer") =>
     ok(
       await sheetChoiceModel.list({
@@ -31,7 +34,7 @@ const setup = async () => {
         filter: { groupId: { type: "eq", value: groupId } },
       }),
     ).data;
-  return { ...world, groupId, save, rows };
+  return { ...world, groupId, save, read, rows };
 };
 
 describe("booklet.saveSheetChoice", () => {
@@ -58,6 +61,16 @@ describe("booklet.saveSheetChoice", () => {
       expect(await codeOf(save(who, null))).toBe("FORBIDDEN");
     expect(await codeOf(save("outsider", null))).toBe("NOT_FOUND");
     expect((await rows()).map(({ choice }) => choice)).toEqual([CHOICE]);
+  });
+
+  it("is read back by those who may save it, and by nobody else", async () => {
+    const { groupId, save, read } = await setup();
+    expect(await read("owner")).toEqual({ groupId, choice: null });
+    await save("admin", CHOICE);
+    expect(await read("owner")).toEqual({ groupId, choice: CHOICE });
+    for (const who of ["caretaker", "viewer", "easy_helper"] as const)
+      expect(await codeOf(read(who))).toBe("FORBIDDEN");
+    expect(await codeOf(read("outsider"))).toBe("NOT_FOUND");
   });
 
   it("keeps one row when two managers first save at once", async () => {

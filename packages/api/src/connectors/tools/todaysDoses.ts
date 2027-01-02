@@ -46,7 +46,7 @@ export const todaysDoses = defineTool({
   name: "todays_doses",
   title: "Today's doses",
   description:
-    "Today's medication doses in the care recipient's day, as the app's Today shows them: each med time (such as Morning, with its id for give_pass) or medication's own time with its medications and their state (upcoming, due, overdue, given, skipped, refused), who logged the answered ones, yesterday's missed doses, and as-needed medications with how many were given in the last 24 hours (countLast24Hours; hours, not the calendar day, so midnight resets nothing) against their maximum (maxPerDay), how many more that leaves now (left), their least hours between doses (minHoursBetween) and when the next dose is allowed (nextAllowedAt): the later of that gap's end and, once left is 0, the moment enough of those doses are 24 hours old; null when neither limit holds one back now. A medication every few hours (interval) is at its own times: today's doses so far and its next one, never the rest of the day laid out; counted from when given, the next is due an interval after the last answer, and an unanswered one stays overdue. For the days ahead, use dose_schedule.",
+    "Today's medication doses in the care recipient's day, as the app's Today shows them: each med time (such as Morning, with its id for give_pass) or medication's own time with its medications and their state (upcoming, due, overdue, given, skipped, refused), who logged the answered ones, yesterday's doses not recorded, and as-needed medications with how many were given in the last 24 hours (countLast24Hours; hours, not the calendar day, so midnight resets nothing) against their maximum (maxPerDay), how many more that leaves now (left), their least hours between doses (minHoursBetween) and when the next dose is allowed (nextAllowedAt): the later of that gap's end and, once left is 0, the moment enough of those doses are 24 hours old; null when neither limit holds one back now. A medication every few hours (interval) is at its own times: today's doses so far and its next one, never the rest of the day laid out; counted from when given, the next is due an interval after the last answer, and an unanswered one stays overdue. For the days ahead, use dose_schedule.",
   scope: "read",
   input: z.object({}),
   annotations: READ_ANNOTATIONS,
@@ -101,7 +101,7 @@ export const todaysDoses = defineTool({
       ...(rounds.length ? rounds.map(roundLine) : ["No scheduled doses today."]),
       ...(missed.length
         ? [
-            `Missed yesterday: ${missed.map(missedLabel).join(", ")}.${doseIds(missed.map((s) => ({ ...s, label: missedLabel(s) })))}`,
+            `Not recorded yesterday: ${missed.map(missedLabel).join(", ")}.${doseIds(missed.map((s) => ({ ...s, label: missedLabel(s) })))}`,
           ]
         : []),
       ...(asNeeded.length

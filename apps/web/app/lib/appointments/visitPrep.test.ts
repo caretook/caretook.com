@@ -207,13 +207,13 @@ describe("visitPrepSection", () => {
         window,
       ),
     );
-    expect(lines.slice(lines.indexOf("Missed doses") - 2)).toEqual([
+    expect(lines.slice(lines.indexOf("Doses not recorded") - 2)).toEqual([
       "Current medications",
       "Lisinopril 10 mg · 1 tablet · Morning",
-      "Missed doses",
+      "Doses not recorded",
       // Most first, then by name; Oxybutynin's 20:00 on Nov 15 and 16, until it stopped.
-      "Lisinopril 10 mg: 1 missed, 1 refused (of 3)",
-      "Oxybutynin 5 mg: 2 missed (of 2)",
+      "Lisinopril 10 mg: 1 not recorded, 1 refused (of 3)",
+      "Oxybutynin 5 mg: 2 not recorded (of 2)",
     ]);
   });
 
@@ -225,10 +225,10 @@ describe("visitPrepSection", () => {
       details: { medicationId: LISINOPRIL.id, status: "given" as const, scheduledFor: "08:00" },
     }));
     expect(texts(visitPrepSection(data({ medications: [LISINOPRIL], doses }), window))).not.toContain(
-      "Missed doses",
+      "Doses not recorded",
     );
     expect(texts(visitPrepSection(data({ medications: [LISINOPRIL] }), WINDOW))).not.toContain(
-      "Missed doses",
+      "Doses not recorded",
     );
   });
 
@@ -309,8 +309,8 @@ describe("visitPrepSection", () => {
         window,
       ),
     );
-    const from = lines.indexOf("Missed doses");
-    expect(lines.slice(from, from + 2)).toEqual(["Missed doses", "Added: 1 missed (of 5)"]);
+    const from = lines.indexOf("Doses not recorded");
+    expect(lines.slice(from, from + 2)).toEqual(["Doses not recorded", "Added: 1 not recorded (of 5)"]);
     expect(lines.filter((l) => l.startsWith("Moved:") || l.startsWith("Paused:"))).toEqual([]);
   });
 
@@ -364,10 +364,10 @@ describe("visitPrepSection", () => {
       const lines = texts(
         visitPrepSection(data({ medications: [morphine, haloperidol], passes, doses, lastAnswers }), window),
       );
-      return lines.slice(lines.indexOf("Missed doses") + 1);
+      return lines.slice(lines.indexOf("Doses not recorded") + 1);
     };
     // Rounds at 21:30, 05:30 and 13:30 UTC, from Nov 15 21:30 to Nov 19 13:30.
-    expect(missedLines(before)).toEqual(["Haloperidol: 3 missed (of 12)"]);
+    expect(missedLines(before)).toEqual(["Haloperidol: 3 not recorded (of 12)"]);
 
     // What Today showed each day, from the whole record as it was then.
     const todayMissed = new Set(

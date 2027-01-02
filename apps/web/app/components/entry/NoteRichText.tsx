@@ -87,7 +87,7 @@ function Block({ block, marks, photo, words }: { block: NoteBlock } & BlockProps
       );
     case "listItem":
       return (
-        <li>
+        <li className={block.continued && "list-none"}>
           <Blocks blocks={block.children} marks={marks} photo={photo} words={words} />
         </li>
       );

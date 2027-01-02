@@ -371,7 +371,7 @@ const currentMedicationLines = (data: VisitPrepData, words: Words) =>
 
 /**
  * Missed doses in the window, per medication, most first: "Metformin 500 mg:
- * 3 missed, 1 refused (of 28)". Missed is a scheduled slot nothing answered
+ * 3 not recorded, 1 refused (of 28)". Not recorded is a scheduled slot nothing answered
  * by the end of its day, against the schedule of that day (`doseSlotsBetween`);
  * skipped and refused are as logged. Today's slots still open don't count.
  */

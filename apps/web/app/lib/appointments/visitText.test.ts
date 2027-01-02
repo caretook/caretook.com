@@ -338,15 +338,15 @@ describe("medications, in English and Spanish", () => {
     };
     expect(missed(["given", "given"])).toEqual([[], []]);
     expect(missed([null, "given"])).toEqual([
-      ["Missed doses", "Lisinopril 10 mg: 1 missed (of 2)"],
+      ["Doses not recorded", "Lisinopril 10 mg: 1 not recorded (of 2)"],
       ["Dosis sin registrar", "Lisinopril 10 mg: 1 sin registrar (de 2)"],
     ]);
     expect(missed([null, null, "skipped", "refused"]).map((texts) => texts[1])).toEqual([
-      "Lisinopril 10 mg: 2 missed, 1 skipped, 1 refused (of 4)",
+      "Lisinopril 10 mg: 2 not recorded, 1 skipped, 1 refused (of 4)",
       "Lisinopril 10 mg: 2 sin registrar, 1 omitida, 1 rechazada (de 4)",
     ]);
     expect(missed([null, "skipped", "skipped", "refused", "refused"]).map((texts) => texts[1])).toEqual([
-      "Lisinopril 10 mg: 1 missed, 2 skipped, 2 refused (of 5)",
+      "Lisinopril 10 mg: 1 not recorded, 2 skipped, 2 refused (of 5)",
       "Lisinopril 10 mg: 1 sin registrar, 2 omitidas, 2 rechazadas (de 5)",
     ]);
   });
