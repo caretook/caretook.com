@@ -241,3 +241,47 @@ it("a can's size off its front is its amount, asked of nobody; a front of claims
   expect(can.saved()?.details).toMatchObject({ item: "drink", volume: 355 });
   expect(check({ ...drink, servingsPerContainer: 12 }).open()).toContain("volume");
 });
+
+describe("a number in doubt", () => {
+  const ask = (scanned: ScannedNutrition, key: FoodField, said: [FoodField, string][] = []) => {
+    const one = check(scanned);
+    for (const [field, value] of said) one.say(field, value);
+    return one.asks().find((asked) => asked.key === key)!;
+  };
+  const values = (asked: ReturnType<typeof ask>) => asked.answers.map(({ value }) => value);
+
+  it("offers every reading of it with its unit, three at most, and picks none", () => {
+    const sodium = { amount: 160, row: "Sodium 160mg", doubt: true as const, rivals: [180, 16, 60] };
+    const scanned = { ...CEREAL, nutrients: { sodium } };
+    const asked = ask(scanned, "sodium");
+    expect(values(asked)).toEqual(["160 mg", "180 mg", "16 mg"]);
+    expect([asked.typed, asked.typeIt]).toEqual([undefined, undefined]);
+    const one = check(scanned);
+    one.say("had", "1");
+    expect(one.saved()!.details.nutrients?.sodium).toBeUndefined();
+  });
+
+  it("offers what a row with no sure amount may say, and is typed only where there is nothing", () => {
+    const fat = { amount: null, row: "Total Fat 89", doubt: true as const };
+    const of = (rivals?: number[]) =>
+      ask({ ...CEREAL, nutrients: { totalFat: { ...fat, ...(rivals && { rivals }) } } }, "totalFat");
+    expect(values(of([8, 89]))).toEqual(["8 g", "89 g"]);
+    expect(of([8, 89]).typeIt).toBeUndefined();
+    expect(of().typeIt).toBeDefined();
+  });
+
+  it("offers a serving's other readings, and a drink's likely amounts", () => {
+    const serving = { text: "2/3 cup (55g)", doubt: true as const, rivals: ["2/3 cup (65g)"] };
+    expect(values(ask({ ...CEREAL, serving }, "serving"))).toEqual(["2/3 cup (55g)", "2/3 cup (65g)"]);
+    const drink: ScannedNutrition = { ...CAN, item: "drink", sizes: [355, 335] };
+    const volume = ask({ ...drink, servingsPerContainer: 1 }, "volume");
+    expect(values(volume)).toEqual(["355 mL", "335 mL"]);
+    expect(volume.typed).toBeUndefined();
+    expect(ask({ ...CAN, item: "drink" }, "volume")).toMatchObject({ answers: [], typed: true });
+  });
+
+  it("offers none that is too much for an entry", () => {
+    const protein = { amount: 800, row: "Protein 800g", rivals: [8] };
+    expect(values(ask({ ...CEREAL, nutrients: { protein } }, "protein", [["had", "2"]]))).toEqual(["8 g"]);
+  });
+});

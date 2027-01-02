@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isNutritionFacts, nutritionIn, servingVolume } from "./nutritionFacts";
+import { isNutritionFacts, measureVolume, nutritionIn, servingVolume } from "./nutritionFacts";
 import {
   APART,
   AS_PREPARED,
@@ -48,6 +48,8 @@ describe("a Nutrition Facts panel", () => {
       amount: null,
       row: "Total Fat 89 10%",
       doubt: true,
+      // Its g may be read as a 9.
+      rivals: [8, 89],
     });
   });
 
@@ -138,8 +140,8 @@ describe("a Nutrition Facts panel", () => {
       "Calories 9, Sodium 380mg, Iron 0mg,",
     ];
     expect(nutritionIn(lines.map((text) => ({ text }))).nutrients).toMatchObject({
-      sodium: { amount: 190, doubt: true },
-      totalFat: { amount: null, doubt: true },
+      sodium: { amount: 190, doubt: true, rivals: [380] },
+      totalFat: { amount: null, doubt: true, rivals: [8, 89] },
       protein: { amount: 1 },
     });
   });
@@ -183,5 +185,15 @@ describe("a Nutrition Facts panel", () => {
     ["=.5 L", 500],
   ])("reads the whole of a volume's number: %s", (serving, volume) => {
     expect(servingVolume(serving)).toBe(volume);
+  });
+
+  it.each([
+    ["1 cup", 240],
+    ["1 1/2 cups", 360],
+    ["2 Tbsp (30g)", 30],
+    ["1 can", null],
+    ["1/0 cup", null],
+  ])("knows what a kitchen measure holds: %s", (serving, volume) => {
+    expect(measureVolume(serving)).toBe(volume);
   });
 });

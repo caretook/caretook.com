@@ -33,12 +33,16 @@ export type NutritionValue = {
   /** Its printed row, as the words were read. */
   row?: string;
   doubt?: true;
+  /** Of one in doubt, what else it may be: as another look read it, or with its unit mended. Only ever to pick. */
+  rivals?: readonly number[];
 };
+/** The serving as printed. `rivals`: as another look read it, where it is in doubt. */
+export type NutritionServing = { text: string; row?: string; doubt?: true; rivals?: readonly string[] };
 /** What a panel says of one serving, as printed. */
 export type NutritionRead = {
   /** Why none of its rows is read: it has more than one column of amounts. */
   unread?: "columns";
-  serving?: { text: string; row?: string; doubt?: true };
+  serving?: NutritionServing;
   servingsPerContainer?: number;
   calories?: NutritionValue;
   nutrients: Partial<Record<Nutrient, NutritionValue>>;
@@ -234,6 +238,13 @@ function runningText(rows: readonly Placed[]): Placed | null {
   return { ...on[0]!, box: { ...on[0]!.box, x, width } };
 }
 
+/** What a number with its unit misread may be: "89" is 8 g with its g read as a 9, or 89. */
+const amountsMeant = (digits: string, name: Nutrient): number[] => {
+  const all = numberOf(digits);
+  const isUnit = NUTRIENT_UNITS[name] === "g" && /\d9$/.test(digits);
+  return [...(isUnit ? [numberOf(digits.slice(0, -1))] : []), all];
+};
+
 /** A row's pieces side by side, then the next row's: pieces this near in height are one row. */
 const SAME_ROW = 0.6;
 /** Rows further apart than this have one between them that wasn't read: no fact goes on over it. */
@@ -286,15 +297,21 @@ function runningIn(lines: readonly (Placed & { printed: string })[]): NutritionR
   const text = end < 0 ? run.text : run.text.slice(0, end);
 
   const nutrients: NutritionRead["nutrients"] = {};
-  const add = (name: Nutrient, amount: number | null, sure: boolean, from: number, to: number) => {
+  const add = (
+    name: Nutrient,
+    { amount, ...read }: Omit<NutritionValue, "row">,
+    from: number,
+    to: number,
+  ) => {
     const had = nutrients[name];
     if (had && had.amount !== null) {
       // Printed twice with two amounts: which is one serving's can't be told.
-      if (amount !== null && amount !== had.amount) nutrients[name] = { ...had, doubt: true };
+      if (amount !== null && amount !== had.amount)
+        nutrients[name] = { ...had, doubt: true, rivals: [...(had.rivals ?? []), amount] };
       return;
     }
     if (had && amount === null) return;
-    nutrients[name] = { amount, row: run.rowAt(from, to), ...(!sure && { doubt: true as const }) };
+    nutrients[name] = { amount, row: run.rowAt(from, to), ...read };
   };
   let at = 0;
   for (let found = amountIn(text); found; found = amountIn(text.slice(at))) {
@@ -304,10 +321,12 @@ function runningIn(lines: readonly (Placed & { printed: string })[]): NutritionR
     const own = pieces.pop();
     // "Total Fat 89," among them: its row is there, its unit misread.
     for (const piece of pieces) {
-      const bare = /^(\D*\p{L}\D*?)\s*\d+\s*$/u.exec(piece[0].replace(PERCENT, " "))?.[1];
-      const name = bare === undefined ? null : nutrientOf(bare);
+      const [, bare = "", digits = ""] =
+        /^(\D*\p{L}\D*?)\s*(\d+)\s*$/u.exec(piece[0].replace(PERCENT, " ")) ?? [];
+      const name = nutrientOf(bare);
       const start = since + piece.index;
-      if (name) add(name, null, false, start, start + piece[0].length);
+      const end = start + piece[0].length;
+      if (name) add(name, { amount: null, doubt: true, rivals: amountsMeant(digits, name) }, start, end);
     }
     const label = (own?.[0] ?? "").replace(PERCENT, " ").replace(/\bdv\b/gi, " ");
     const isLess = /less\s+than|</i.test(label);
@@ -318,7 +337,7 @@ function runningIn(lines: readonly (Placed & { printed: string })[]): NutritionR
     const amount = number === undefined ? null : numberOf(number);
     const sure = amount !== null && !isLess && unit === NUTRIENT_UNITS[name];
     const start = from - (own?.[0].trimStart().length ?? 0);
-    add(name, amount, sure, start, to + (after?.[0].length ?? 0));
+    add(name, { amount, ...(!sure && { doubt: true as const }) }, start, to + (after?.[0].length ?? 0));
   }
 
   const calories =
@@ -386,9 +405,15 @@ export function nutritionIn(lines: readonly ScanLine[]): NutritionRead {
       const found = amountIn(plain);
       if (!found) {
         // "Total Fat 89": the row is there, its unit misread.
-        const bare = /^(\D*\p{L}\D*?)\s*\d/u.exec(plain)?.[1];
-        const name = bare === undefined ? null : nutrientOf(bare);
-        if (name) nutrients[name] ??= { amount: null, row: row.text, doubt: true };
+        const [, bare = "", digits = ""] = /^(\D*\p{L}\D*?)\s*(\d+(?:[.,]\d+)*)/u.exec(plain) ?? [];
+        const name = nutrientOf(bare);
+        if (name)
+          nutrients[name] ??= {
+            amount: null,
+            row: row.text,
+            doubt: true,
+            rivals: amountsMeant(digits, name),
+          };
         continue;
       }
       const rest = plain.slice(found.end);
@@ -441,6 +466,21 @@ export function servingVolume(serving: string): number | null {
   const [ml, liters, ounces] = [of("mls?"), of("l"), of(String.raw`fl\.?\s*oz`)];
   const volume = ml ?? (liters !== null ? liters * 1000 : ounces !== null ? ounces * FL_OZ : null);
   return volume ? Math.round(volume) : null;
+}
+
+/** What a US label takes a kitchen measure to hold, in mL. */
+const MEASURES: readonly [RegExp, number][] = [
+  [/^cups?$/i, 240],
+  [/^(?:tbsp|tablespoons?)$/i, 15],
+  [/^(?:tsp|teaspoons?)$/i, 5],
+];
+/** A serving in a kitchen measure as mL ("1 1/2 cups"), only ever a guess; null for any other. */
+export function measureVolume(serving: string): number | null {
+  const [, whole, top, under, plain, unit = ""] =
+    /(?<![\d/.,])(?:(?:(\d+)[\s-]+)?(\d+)\s*\/\s*(\d+)|(\d+(?:\.\d+)?))\s*(\p{L}+)/u.exec(serving) ?? [];
+  const each = MEASURES.find(([name]) => name.test(unit))?.[1];
+  const count = plain ? Number(plain) : Number(whole ?? 0) + Number(top) / Number(under);
+  return each && Number.isFinite(count) && count > 0 ? Math.round(count * each) : null;
 }
 
 /** Whether a serving says what it weighs: no drink's does. */

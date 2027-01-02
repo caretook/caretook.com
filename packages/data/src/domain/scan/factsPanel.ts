@@ -284,6 +284,26 @@ const ingredientIn = (text: string, names: Names, supplement: boolean) =>
 /** A drug's name and a number whose unit was misread ("Examplol 7 rng"): the ingredient is there, how much isn't told. */
 const UNTOLD = /^((?:\W*[\p{L}-]+){1,3})[^\p{L}\p{N}]+\d/u;
 
+/** The units a misread one may be: "rng" is mg, "meg" mcg or mg. A "%" or a word is none. */
+const MENDED_TO = ["mg", "mcg", "g", "IU"];
+/** Words as short that are what they say. */
+const NO_UNIT = /^(?:ml|in|m?c?g|iu|oz|of|or|to)$/i;
+/**
+ * What a row's amount may be where its unit was misread, the likeliest first: only ever to pick. None where no amount
+ * was there to misread, or a unit is read, whose number is the trouble.
+ */
+export function amountsMended(row: string): string[] {
+  const [, number, printed] =
+    /\p{L}{3}[^\d]*?(?<![\d.,/])(\d+(?:[.,]\d+)?)\s*(\p{L}{1,4})(?![\p{L}\p{N}])/u.exec(row) ?? [];
+  if (!number || !printed || NO_UNIT.test(printed) || !Number(number.replace(",", "."))) return [];
+  const unit = printed.toLowerCase().replace("rn", "m").replace("q", "g");
+  return MENDED_TO.map((to) => ({ to, apart: lettersApart(unit, to.toLowerCase(), 1) }))
+    .filter(({ to, apart }) => apart <= 1 && (to.length > 1 || unit === "g"))
+    .sort((a, b) => a.apart - b.apart)
+    .filter(({ apart }, _, [nearest]) => apart === nearest!.apart)
+    .map(({ to }) => `${number} ${to}`);
+}
+
 /** Where a view's panel starts, and the rows of its table; null where no such start is in view. */
 function tableIn(lines: readonly ScanLine[]) {
   const placed = lines.flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
