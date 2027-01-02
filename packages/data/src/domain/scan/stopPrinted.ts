@@ -15,10 +15,18 @@ const ENDED_ON = new RegExp(
   "giu",
 );
 
+const MONTH_DAY = String.raw`\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}|\p{L}{3,10}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{1,2}\s+(?:de\s+)?\p{L}{3,10}\.?\s+(?:del?\s+)?\d{4}`;
+/** A day of something else on the row, by the words before it: a refill's, a fill's, the next visit's, or the bottle's end. */
+const ANOTHERS_DAY = new RegExp(
+  String.raw`(?<!\p{L})(?:(?:re)?fill(?:s|ed)?|good|expir(?:es?|ation|y|ed)|exp|valid|use by|discard|due|appointment|appt|visit|follow[- ]?up|see|vence|caduca|resurtir|cita|v[aá]lid[oa])(?!\p{L})[^\d;,\n]{0,25}?(?:${MONTH_DAY})`,
+  "giu",
+);
+
 /**
  * The stop a stopped row prints. `day`: none where the row prints none beside its stop, prints two, or one that reads
  * two ways where days may be written first (`dayFirst`). `still`: the medicine isn't over, only on `hold`, or with a
- * day on it still to come (`later`; `day`: that day, where it is its stop's).
+ * day on it still to come (`later`; `day`: that day, where it is its stop's). A day of something else, as a refill's,
+ * is no stop's, and nor is any other where its own stop's day is past.
  */
 export function stopPrinted(
   source: string,
@@ -34,6 +42,8 @@ export function stopPrinted(
   );
   const [day] = days;
   const stop = days.size === 1 && day ? { day } : {};
-  if (!paperMoments(source, { foreign: dayFirst }).some(({ day }) => day && day > today)) return stop;
+  if (stop.day && stop.day <= today) return stop;
+  const own = source.replace(ANOTHERS_DAY, " ");
+  if (!paperMoments(own, { foreign: dayFirst }).some(({ day }) => day && day > today)) return stop;
   return { ...(stop.day && stop.day > today && stop), still: "later" };
 }
