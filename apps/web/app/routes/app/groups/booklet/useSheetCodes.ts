@@ -118,12 +118,16 @@ export function useSheetCodes(groupId: string) {
       console.error("Print: the sheets have no codes", error);
     }
     const wanted = current.current === print;
-    if (wanted) current.current = null;
-    onPage.current = given;
-    // On the page before this returns.
+    if (wanted) {
+      current.current = null;
+      onPage.current = given;
+    }
+    // On the page before this returns; called off, none are put there.
     flushSync(() => {
-      setCodes(given);
-      setFailed(!saved);
+      if (wanted) {
+        setCodes(given);
+        setFailed(!saved);
+      }
       setPreparing(false);
     });
     return wanted;

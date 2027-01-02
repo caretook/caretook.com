@@ -29,24 +29,31 @@ const lettersOf = (inline: NoteInline) =>
       ? inline.label.length
       : LEAST;
 
-/** A paragraph's or a code block's content in parts of about `most` letters, each ending at a space or a line's break. */
-const contentParts = (content: readonly NoteInline[], most: number): NoteInline[][] => {
+/**
+ * A paragraph's or a code block's content in parts of about `most` letters, each ending at a space or a line's break:
+ * a code block's only where a line ends, but for a line longer than `most`.
+ */
+const contentParts = ({ kind, content }: Words, most: number): NoteInline[][] => {
   const parts: NoteInline[][] = [[]];
   let used = 0;
+  const part = () => {
+    parts.push([]);
+    used = 0;
+  };
   const add = (inline: NoteInline, length: number, ends: boolean) => {
     parts.at(-1)!.push(inline);
     used += length;
-    if (ends && used >= most) {
-      parts.push([]);
-      used = 0;
-    }
+    if (ends && used >= most) part();
   };
+  let lineStarts = true;
   for (const inline of content) {
     if (inline.kind !== "text") {
       add(inline, lettersOf(inline), inline.kind === "break");
       continue;
     }
     for (const line of linesOf(inline.text)) {
+      if (kind === "codeBlock" && lineStarts && used && used + line.length > most) part();
+      lineStarts = endsLine(line);
       let text = line;
       while (used + text.length > most) {
         const end = text.indexOf(" ", Math.max(0, most - used)) + 1;
@@ -70,7 +77,7 @@ const lengthOf = (block: NoteBlock): number => {
 
 const piecesOf = (block: NoteBlock, most: number): Omit<NotePiece, "at">[] => {
   if (isWords(block))
-    return contentParts(block.content, most).map((content) => ({ path: [], block: { ...block, content } }));
+    return contentParts(block, most).map((content) => ({ path: [], block: { ...block, content } }));
   if (!isHolder(block)) return [{ path: [], block }];
   return block.children.flatMap((child, i) => {
     const pieces =

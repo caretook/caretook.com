@@ -89,7 +89,7 @@ export function useSheetChoice({
       asking = true;
       const had = await rpc.booklet
         .sheetChoice({ groupId }, { context: { forUser: userId } })
-        .catch(() => undefined);
+        .catch((e: unknown) => console.error("Timeline sheet: the server didn't say what it has", e));
       // A tick made meanwhile has a save of its own.
       if (over) return;
       setAsked(

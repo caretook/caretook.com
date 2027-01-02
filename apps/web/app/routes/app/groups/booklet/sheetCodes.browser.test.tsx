@@ -104,6 +104,19 @@ describe("the codes of a print", () => {
     expect(said()).not.toContain(NO_CODES);
   });
 
+  test("on a phone whose print draws the sheets before it returns, a touch within a second leaves the codes", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 14; Pixel 8)");
+    await open();
+    await pressPrint(1);
+    window.dispatchEvent(new Event("pointerdown"));
+    draw();
+    expect(printed[1]).toEqual(printed[0]);
+    expect(printed[1]).not.toContain(null);
+    await expect
+      .poll(() => (window.dispatchEvent(new Event("pointerdown")), onPage()))
+      .toEqual([null, null, null]);
+  });
+
   test("on a phone a touch before the sheets are drawn leaves the codes, and so does other paper in its dialog", async () => {
     const { print } = await open();
     // Its print returns at once, and draws the sheets later.
@@ -308,6 +321,27 @@ describe("the codes of a print", () => {
     save();
     await expect.poll(() => document.querySelectorAll("[data-sheet-frame]").length).toBe(0);
     await device.settle();
+    expect(print).not.toHaveBeenCalled();
+  });
+
+  test("all unticked while the codes are saved, then ticked again: the sheets have no codes", async () => {
+    const { device, print, records } = await open();
+    const { drizzle } = device.db;
+    const save = drizzle.transaction.bind(drizzle);
+    let go = () => {};
+    const held = new Promise<void>((resolve) => (go = resolve));
+    const saving = vi
+      .spyOn(drizzle, "transaction")
+      .mockImplementation(async (...args) => (await held, save(...args)));
+    await userEvent.click(printButton());
+    await expect.poll(() => saving.mock.calls.length).toBe(1);
+    await userEvent.click(getByCss("main [data-booklet-pick-all]"));
+    go();
+    await expect.poll(async () => (await records()).length).toBe(2);
+    await device.settle();
+    await userEvent.click(getByCss("main [data-booklet-pick-all]"));
+    await expect.poll(() => onPage().length).toBeGreaterThan(0);
+    expect(onPage().filter(Boolean)).toEqual([]);
     expect(print).not.toHaveBeenCalled();
   });
 });

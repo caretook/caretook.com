@@ -107,8 +107,11 @@ describe("a note in pieces", () => {
     expect(joinNotePieces(pieces)).toEqual(note);
   });
 
-  it("parts a code block between its lines, on its own and in a list's item", () => {
-    const text = Array.from({ length: 60 }, (_, i) => (i % 9 ? `dose ${i}` : "")).join("\n");
+  it.each([
+    ["short", "dose"],
+    ["longer", "one tablet at noon with water and a little food, number"],
+  ])("parts a code block of %s lines between them, on its own and in a list's item", (_, words) => {
+    const text = Array.from({ length: 60 }, (_, i) => (i % 9 ? `${words} ${i}` : "")).join("\n");
     const code: NoteBlock = { kind: "codeBlock", content: [{ kind: "text", text, marks: [] }] };
     const note: NoteBlock[] = [
       code,
