@@ -83,6 +83,10 @@ describe("a medicine the group doesn't have, said with one of theirs", () => {
     "She took her lisinopril, metformin and metoprolol at 8",
     "She took her metformin, metoprolol and lisinopril at 8",
     "Gave metformin, metoprolol, and lisinopril at 8",
+    "Gave metformin, metoprolol, lisinopril at 8",
+    "Gave metformin, lisinopril, metoprolol at 8",
+    "Gave lisinopril, 2 metformin, metoprolol 25 mg at 8",
+    "Skipped metformin, lisinopril, metoprolol at 8",
   ])("shares it across the commas of one list: %s", (line) => {
     expect(times(line)).toEqual([EIGHT, EIGHT, EIGHT]);
   });
@@ -92,6 +96,19 @@ describe("a medicine the group doesn't have, said with one of theirs", () => {
     "Gave metformin, gave metoprolol and lisinopril at 8",
   ])("but not with one told in its own way: %s", (line) => {
     expect(times(line)).toEqual([NOW, EIGHT, EIGHT]);
+  });
+
+  test.each([
+    // Of two the first may be now.
+    ["Gave metformin, metoprolol at 8", [NOW, EIGHT]],
+    ["Gave metformin with lunch, metoprolol, lisinopril at 8", [NOW, NOW, EIGHT]],
+    ["Gave metformin, gave metoprolol, lisinopril at 8", [NOW, NOW, EIGHT]],
+    ["Gave metformin, skipped metoprolol, lisinopril at 8", [NOW, NOW, EIGHT]],
+    ["Gave metformin at 8, metoprolol, lisinopril at 9", [EIGHT, NOW, "2026-11-20T17:00:00.000Z"]],
+    // The same one twice at one time would be one dose.
+    ["Gave metformin, metoprolol, metformin at 8", [NOW, NOW, EIGHT]],
+  ])("nor do commas alone join these: %s", (line, all) => {
+    expect(times(line)).toEqual(all);
   });
 });
 

@@ -8017,6 +8017,7 @@ const isPlainDoseWord = (tokens: readonly Token[], i: number, names?: (word: str
  * The doses told with one before "and", "with" or "plus" and a dose whose time ends the line, given then too:
  * "gave metformin and lisinopril at 8". Not one with a time or a verb of its own, nor "then lisinopril at 8",
  * nor one with more told of it, which may say when: "gave metformin now and lisinopril at 8"; every word of the first must be one known to say no time.
+ * Commas alone join a list of three or more ("gave metformin, metoprolol, lisinopril at 8"); of two the first may be now.
  */
 const shareTime = (chunk: string, reads: readonly ReadCandidate[], context: QuickEntryContext) => {
   const theirs = namesMedicationWord(context);
@@ -8028,21 +8029,57 @@ const shareTime = (chunk: string, reads: readonly ReadCandidate[], context: Quic
     return r.lead && action && "occurredAt" in action ? action.occurredAt : doseTimeOf(r.part);
   };
   const isGiven = (r: ReadCandidate) => !!r.lead || best(r.part).actions[0]?.type === "logDose";
+  // "lisinopril was given and metformin at 8": the first is told whole before the second.
+  const isTold = (r: ReadCandidate) => {
+    const first = tokenize(r.text);
+    const name = first.findIndex((t) => names(t.w));
+    return first.some((t, i) =>
+      i < name
+        ? DOSE_VERBS[t.w] === undefined &&
+          (!DOSE_FILLER.has(t.w) || /^(?:just|at|on|in|for|with)$/.test(t.w)) &&
+          !isPlainDoseWord(first, i, names)
+        : !isPlainDoseWord(first, i, names) || Object.hasOwn(DOSE_VERBS, t.w),
+    );
+  };
+  const wentOtherwise = (one: ReadCandidate, other: ReadCandidate) => {
+    const [a, b] = [one, other].map((r) => best(r.part).actions[0]);
+    return a?.type === "logDose" && b?.type === "logDose" && a.status !== b.status;
+  };
+  const medicationOf = (r: ReadCandidate) => {
+    const action = best(r.part).actions[0];
+    return action?.type === "logDose" ? action.medicationId : null;
+  };
+  const betweenAt = (k: number) => chunk.slice(reads[k - 1]!.end, reads[k]!.start);
+  /** Whether the dose at `k` ends three or more told with commas alone, from the one that opens the list. */
+  const endsList = (k: number) => {
+    let from = k;
+    const told = new Set([medicationOf(reads[k]!)]);
+    while (from > 0 && /^\s*,\s*$/.test(betweenAt(from))) {
+      const one = reads[from - 1]!;
+      // One with a verb of its own opens the list: "gave metformin, gave metoprolol, lisinopril at 8".
+      const next = tokenize(reads[from]!.text);
+      if (from < k && next.some((t) => Object.hasOwn(DOSE_VERBS, t.w))) return false;
+      if (!isGiven(one) || wentOtherwise(one, reads[k]!) || saysTime(one.text) || isTold(one)) return false;
+      // The same one again at one time would be read as one dose.
+      const medication = medicationOf(one);
+      if (medication && told.has(medication)) return false;
+      told.add(medication);
+      from--;
+    }
+    // "currently giving metformin, …": what stands before the first may say when.
+    return k - from >= 2 && (from === 0 || isGiven(reads[from - 1]!));
+  };
   const shared = new Set<ReadCandidate>();
   for (let k = reads.length - 1; k > 0; k--) {
     const piece = reads[k]!;
     const before = reads[k - 1]!;
-    const action = best(piece.part).actions[0];
-    const earlier = best(before.part).actions[0];
-    if (!isGiven(piece) || !isGiven(before)) continue;
-    if (action?.type === "logDose" && earlier?.type === "logDose" && action.status !== earlier.status)
-      continue;
-    const between = chunk.slice(before.end, piece.start);
+    if (!isGiven(piece) || !isGiven(before) || wentOtherwise(before, piece)) continue;
+    const between = betweenAt(k);
     // In "metformin, metoprolol and lisinopril at 8" the comma joins one to a list that shares its time.
     const linked =
       piece.joins ||
       /^\s*,?\s*(?:and|&|\+)\s*$/i.test(between) ||
-      (shared.has(piece) && /^\s*,\s*$/.test(between));
+      (/^\s*,\s*$/.test(between) && (shared.has(piece) || endsList(k)));
     if (!linked || saysTime(before.text) || timeOf(before) !== context.now.toISOString()) continue;
     const tokens = tokenize(piece.text);
     const words = tokens.map((t) => t.w);
@@ -8050,19 +8087,9 @@ const shareTime = (chunk: string, reads: readonly ReadCandidate[], context: Quic
     // Nor "at 8am for swelling since Monday", whose day is the reason's.
     // Only a medication with its amount and the time: "and skippd lisinopril last night" tells its own story.
     const plain = tokens.every((_, i) => !!own?.used.has(i) || isPlainDoseWord(tokens, i, names));
-    // "lisinopril was given and metformin at 8": the first is told whole before the second.
-    const first = tokenize(before.text);
-    const name = first.findIndex((t) => names(t.w));
-    const told = first.some((t, i) =>
-      i < name
-        ? DOSE_VERBS[t.w] === undefined &&
-          (!DOSE_FILLER.has(t.w) || /^(?:just|at|on|in|for|with)$/.test(t.w)) &&
-          !isPlainDoseWord(first, i, names)
-        : !isPlainDoseWord(first, i, names) || Object.hasOwn(DOSE_VERBS, t.w),
-    );
     // "currently giving metformin and lisinopril at 8": what stands before the first may say when, too.
     if (k > 1 && !isGiven(reads[k - 2]!)) continue;
-    if (!plain || told) continue;
+    if (!plain || isTold(before)) continue;
     const at = timeOf(piece);
     // "and at 8 lisinopril" is lisinopril's alone.
     if (own ? Math.min(...own.used) <= words.findIndex(names) : !shared.has(piece)) continue;
