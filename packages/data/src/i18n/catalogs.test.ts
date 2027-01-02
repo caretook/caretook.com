@@ -110,6 +110,9 @@ describe("an instance", () => {
   it("counts two like any other number where a text has no words for both", () => {
     const text = serverText("en", { throwOnMissing: true });
     expect(text.t("labs.count", { ns: "scan", count: 2 })).toBe("2 results");
+    // With a plain word beside its counted forms too.
+    expect(text.t("paper.files", { ns: "scan", count: 2 })).toBe("2 files");
+    expect(text.t("paper.files", { ns: "scan" })).toBe("Files");
   });
 
   it("throws on a missing key where asked to, and shows the key otherwise", () => {

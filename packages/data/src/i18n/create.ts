@@ -1,4 +1,4 @@
-import type { i18n } from "i18next";
+import type { i18n, Module } from "i18next";
 import type { Language } from "../db/schema/app-shell/language";
 import type { Namespace } from "./namespace";
 
@@ -9,15 +9,29 @@ import { SOURCE_LANGUAGE } from "./namespace";
 
 /**
  * Two things are "both", never "all 2": a count of 2 looks for its key's `_two` first, which no rule of
- * English or Spanish asks for. Without one i18next goes on to `_other`, as it does for any missing form.
+ * English or Spanish asks for. Every other lookup is i18next's own: the count's form, the plain key, `_other`.
+ * (No text here has a context or an ordinal.)
  */
-const sayBoth = (text: i18n) => {
-  const plurals = text.services.pluralResolver as {
-    getSuffix: (code: string, count: unknown, options?: { ordinal?: boolean }) => string;
-  };
-  const suffixOf = plurals.getSuffix.bind(plurals);
-  plurals.getSuffix = (code, count, options) =>
-    count === 2 && !options?.ordinal ? "_two" : suffixOf(code, count, options);
+const sayBoth = {
+  type: "i18nFormat",
+  // As without a format: a key may stand for an object.
+  handleAsObject: true,
+  /** The last added is looked for first. */
+  addLookupKeys: (keys: string[], key: string, code: string, _ns: string, { count }: { count?: unknown }) => {
+    if (typeof count !== "number") return keys;
+    const form = pluralForm(code, count);
+    if (form !== "other") keys.unshift(`${key}_other`);
+    keys.push(`${key}_${form}`);
+    if (count === 2) keys.push(`${key}_two`);
+    return keys;
+  },
+} satisfies Module & Record<string, unknown>;
+
+const plurals = new Map<string, Intl.PluralRules>();
+const pluralForm = (code: string, count: number) => {
+  let rules = plurals.get(code);
+  if (!rules) plurals.set(code, (rules = new Intl.PluralRules(code)));
+  return rules.select(count);
 };
 
 /**
@@ -34,7 +48,7 @@ export const createText = ({
   english: readonly Namespace[];
   throwOnMissing?: boolean;
 }): i18n => {
-  const text = createInstance();
+  const text = createInstance().use(sayBoth);
   void text.init({
     lng: language,
     fallbackLng: SOURCE_LANGUAGE,
@@ -52,6 +66,5 @@ export const createText = ({
       if (throwOnMissing) throw new Error(`No text for ${ns}:${key}`);
     },
   });
-  sayBoth(text);
   return text;
 };

@@ -209,7 +209,7 @@ describe("the Devices page", () => {
 
     await userEvent.click(page.getByRole("button", { name: "Sign out everywhere else" }));
     await expect.poll(() => dialog()?.open).toBe(true);
-    await expect.poll(() => dialog()?.textContent).toMatch(/2 other devices/);
+    await expect.poll(() => dialog()?.textContent).toMatch(/Both other devices/);
     expect(dialog()?.textContent).toMatch(/stays signed in/);
     await userEvent.click(dialogButton("Sign out"));
 
