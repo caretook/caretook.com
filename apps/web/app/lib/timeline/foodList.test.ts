@@ -30,3 +30,12 @@ test.each([
 ])("the made-up front %j is %s", (lines, name) => {
   expect(named(...lines)).toBe(name);
 });
+
+test.each([
+  [["PALOMITAS DE MAÍZ", "con mantequilla"], "Palomitas"],
+  [["MELÓN DE AGUA"], "Sandía"],
+  [["MELÓN"], "Melón"],
+])("the made-up Spanish front %j is %s, not a food one of its words names", (lines, name) => {
+  const spanish = foodNamer(foodList(true));
+  expect(spanish(lines.map((text, y) => ({ text, y, height: 5 })))[0]?.name).toBe(name);
+});
