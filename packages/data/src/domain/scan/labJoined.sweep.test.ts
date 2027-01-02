@@ -151,7 +151,7 @@ const corpus: Page[] = [...LAB_PAGES, ...LAB_HELDOUT];
 /**
  * The pages every page is joined with: of each kind and said order, a date that reads two ways and one that
  * can't be U.S.; two sets of heads; every page with an edge. Each differs from the rest in its date's form, its
- * said order or its edge, so the run stays seconds long.
+ * said order or its edge, so the run stays a few minutes long.
  */
 const partners = (to: Page) =>
   made.filter(
@@ -172,6 +172,9 @@ const read = (lines: readonly ScanLine[]) =>
     day: row.reading.values.day,
     asks: row.reading.unsure.includes("day"),
   }));
+
+/** Ends a hang: each law reads thousands of joined files, over a minute's work on a Mac at a load of 10. */
+const HANG_MS = 300_000;
 
 describe("a page's dates are its own", () => {
   const alone = new Map([...made, ...corpus].map((page) => [page.id, read(page.lines)]));
@@ -211,13 +214,21 @@ describe("a page's dates are its own", () => {
     return faults;
   };
 
-  it("holds for every made-up date page beside the others", () => {
-    expect(made.flatMap((a) => partners(a).flatMap((b) => broken(a, b)))).toEqual([]);
-  }, 30_000);
+  it(
+    "holds for every made-up date page beside the others",
+    () => {
+      expect(made.flatMap((a) => partners(a).flatMap((b) => broken(a, b)))).toEqual([]);
+    },
+    HANG_MS,
+  );
 
-  it("holds for every page of both sets beside the made-up date pages", () => {
-    expect(corpus.flatMap((a) => partners(a).flatMap((b) => broken(a, b)))).toEqual([]);
-  }, 30_000);
+  it(
+    "holds for every page of both sets beside the made-up date pages",
+    () => {
+      expect(corpus.flatMap((a) => partners(a).flatMap((b) => broken(a, b)))).toEqual([]);
+    },
+    HANG_MS,
+  );
 
   it("loses no row a page has alone", () => {
     expect(compared).toBeGreaterThan(0);
