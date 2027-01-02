@@ -387,7 +387,7 @@ function Screen<Kind extends string>({
     // It always answers: the still, that this one failed or never came ("again"), or that this phone has none.
     // A device's screen is no print: a second photo for want of words would only keep the person holding still.
     scan.taking(true);
-    const still = await takeStill({ words: scan.kind !== "device", settled: byItself });
+    const still = await takeStill({ words: scan.kind !== "device", itself: byItself });
     scan.taking(false);
     if (inShoot.current === mine) inShoot.current = 0;
     if (mine !== turn.current) return;
@@ -396,8 +396,6 @@ function Screen<Kind extends string>({
     if (!liveNow.current) return;
     // A still that failed or never came: the live view stays and says so. The phone's own camera never opens
     // by itself (a picker opened long after the tap may be refused, and nothing would show: B-4037).
-    if (still === "unsettled") return;
-    if (byItself) scan.snapped();
     if (still === "again") return setAgain(!byItself);
     // No still on this phone at all (an older iOS or app), or one too small for a page: the phone's camera, now
     // and at the next taps, where the tap itself opens it.
@@ -435,7 +433,7 @@ function Screen<Kind extends string>({
           doubt={reading.doubt?.includes(key)}
           plain={lesser.includes(key)}
           settling={settling}
-          unsure={unsureShows && reading.values[unsureShows]}
+          unsure={key === nameKey ? undefined : unsureShows && reading.values[unsureShows]}
         />
       ))}
       {scan.panel && isFood && (

@@ -364,6 +364,8 @@ export function liveReading<Key extends string>(
         photo,
         facts,
         frontUnread,
+        asksFront,
+        frontFrom,
         food,
       } = turnReading(turnOf, turned);
       const { phase, why } = turned;
@@ -380,6 +382,8 @@ export function liveReading<Key extends string>(
         ...(photo && { photo }),
         ...(facts && { facts }),
         ...(frontUnread && { frontUnread }),
+        ...(asksFront && { asksFront }),
+        ...(frontFrom !== undefined && { frontFrom }),
         ...(food && { food }),
         stands: turnOf.vital.filter((key) => turned.past?.stood[key] && !reading.doubt?.includes(key)),
       };

@@ -168,10 +168,6 @@ describe("text capture", () => {
     plugin.photo.mockResolvedValueOnce({ failed: "the lens said MADE-UP WORDS", times: { scanner: 700 } });
     expect(await capture.takeStill()).toBe("again");
     expect(warned.mock.calls).toEqual([["The camera gave no still", "failed"]]);
-    // One nobody tapped for, the camera not at rest yet: nothing failed.
-    plugin.photo.mockResolvedValueOnce({ failed: "unsettled" });
-    expect(await capture.takeStill({ settled: true })).toBe("unsettled");
-    expect(warned).toHaveBeenCalledTimes(1);
     plugin.photo.mockResolvedValueOnce({ data: btoa("abc"), width: 4000, height: 3000, by: "own" });
     const still = await capture.takeStill();
     if (!still || typeof still === "string") throw new Error("no still");

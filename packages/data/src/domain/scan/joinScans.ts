@@ -85,10 +85,10 @@ function joinLine(line: Line, photo: LineRead, had: { line: Line; read: LineRead
 }
 
 /**
- * The scan's line each of the photo's is: of the same name, else the only one whose name is the other's cut short, or,
- * where no list has it (`isUnlisted`), the other's misread.
+ * The line of the reading before (`had`) that each line of the next one (`seen`) is: of the same name, else the only
+ * one whose name is the other's cut short, or, where no list has it (`isUnlisted`), the other's misread.
  */
-function pairs(
+export function pairedLines(
   had: readonly Line[],
   seen: readonly Line[],
   isUnlisted: (line: Line) => boolean,
@@ -189,7 +189,7 @@ export function joinScans(live: ScannedMedication, photo: ScannedMedication): Sc
       : withOther(filledBy(photo, live, hasName(photo) || !hasName(live)), live.strength);
   const isUnlisted = ({ name }: Line) =>
     !!live.lineReads?.[name]?.unlisted || !!photo.lineReads?.[name]?.unlisted;
-  const before = pairs(had, seen, isUnlisted);
+  const before = pairedLines(had, seen, isUnlisted);
   const shown = new Set(before.values());
   const joined = [
     ...seen.map((line) => {
