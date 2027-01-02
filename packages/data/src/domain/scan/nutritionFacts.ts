@@ -42,6 +42,8 @@ export type NutritionRead = {
   servingsPerContainer?: number;
   calories?: NutritionValue;
   nutrients: Partial<Record<Nutrient, NutritionValue>>;
+  /** Those a small panel leaves out, and says so: "Not a significant source of trans fat and iron". */
+  insignificant?: readonly Nutrient[];
 };
 
 /** Each row's name as the panel prints it, letters alone; the shorter ways some print it after. */
@@ -101,6 +103,25 @@ const COLUMNS =
 /** So many rows with two amounts each are two columns; one alone may be a misreading. */
 const DOUBLED = 2;
 
+/** What stands at the panel's left edge where its heading wasn't read. */
+const AT_EDGE = /^\W*(?:serving\s+size|amount\s+per|calories|total\s+fat|sodium)\b/i;
+/**
+ * Whether a line is printed beside the panel, not in it: an ingredients list or a footnote next to it is at the height
+ * of its rows and ends none of them. The heading is as wide as its panel.
+ */
+const isBesidePanel = ({ box }: Placed, edge: Placed | undefined) =>
+  !!edge && (box.x >= edge.box.x + edge.box.width || box.x + box.width <= edge.box.x);
+
+/** "8 servings" and "per container" read as two pieces are one row, and no second column's heading. */
+const SERVINGS = /(?:\d|^)\W*servings?\W*$/i;
+const servingsOf = (row: Placed, rows: readonly Placed[]): Placed | undefined =>
+  rows.find(
+    (one) =>
+      SERVINGS.test(one.text) &&
+      one.box.x < row.box.x &&
+      Math.abs(middle(one) - middle(row)) < 0.6 * Math.max(one.box.height, row.box.height),
+  );
+
 /** What the reader takes for other letters in a panel's small amounts: "Og" is 0 g, "2meg" is 2 mcg. */
 const mended = (text: string) =>
   text
@@ -159,19 +180,47 @@ const servingsIn = (lines: readonly ScanLine[]): number | undefined => {
   return undefined;
 };
 
+const INSIGNIFICANT = /not\s+a\s+significant\s+source\s+of\b/i;
+/** The nutrients a panel says it has next to none of, a sentence of several lines; `rows`: the panel's, from the top. */
+function insignificantIn(rows: readonly Placed[]): Nutrient[] {
+  const from = rows.findIndex(({ text }) => INSIGNIFICANT.test(text));
+  if (from < 0) return [];
+  const said = rows
+    .slice(from)
+    .map(({ text }) => text)
+    .join(" ")
+    .split(INSIGNIFICANT)[1]!;
+  return said
+    .split(/[.%*]/)[0]!
+    .split(/,|\b(?:and|or)\b/i)
+    .flatMap((name) => nutrientOf(name) ?? []);
+}
+
 /** What a Nutrition Facts panel says, from a photo's lines. The same rows with no heading read give the same. */
 export function nutritionIn(lines: readonly ScanLine[]): NutritionRead {
   const heading = headingOf(lines);
   const all = placedOf(lines);
-  const top = heading ? middle(all[lines.indexOf(heading)]!) : -Infinity;
+  const head = heading && all[lines.indexOf(heading)];
+  const top = head ? middle(head) : -Infinity;
   const under = all.filter((line) => middle(line) > top).sort((a, b) => middle(a) - middle(b));
-  const end = under.findIndex(({ text }) => ENDS.test(text));
+  const edge = head ?? under.find(({ text }) => AT_EDGE.test(text));
+  const end = under.findIndex((line) => ENDS.test(line.text) && !isBesidePanel(line, edge));
   const rows = (end < 0 ? under : under.slice(0, end)).map((row) => ({ ...row, text: mended(row.text) }));
 
-  const serving = servingIn(rows);
+  // "About 15 chips (28g)": the serving is what it is about.
+  const serving = servingIn(
+    rows.map((row) => ({ ...row, text: row.text.replace(/^(.*serving\s+size\W*)?about\s+(?=\d)/i, "$1") })),
+  );
   const servingRow = lines.find(({ text }) => /serving\s+size/i.test(text))?.text;
-  const servingsPerContainer = servingsIn(rows);
+  const columns = rows.filter(({ text }) => COLUMNS.test(text));
+  const parted = columns.flatMap((row) => {
+    const servings = servingsOf(row, rows);
+    return servings ? [{ text: `${servings.text} ${row.text}` }] : [];
+  });
+  const servingsPerContainer = servingsIn([...rows, ...parted]);
+  const insignificant = insignificantIn(under.filter((line) => !isBesidePanel(line, edge)));
   const about = {
+    ...(insignificant.length > 0 && { insignificant }),
     ...(serving && { serving: { text: serving, ...(servingRow && { row: servingRow }) } }),
     ...(servingsPerContainer && { servingsPerContainer }),
   };
@@ -208,7 +257,7 @@ export function nutritionIn(lines: readonly ScanLine[]): NutritionRead {
       const doubt = amount === null || isLess || unit !== NUTRIENT_UNITS[name];
       nutrients[name] = { amount, row: printed, ...(doubt && { doubt: true as const }) };
     }
-  if (doubled.size >= DOUBLED || rows.some(({ text }) => COLUMNS.test(text)))
+  if (doubled.size >= DOUBLED || columns.length > parted.length)
     return { unread: "columns", ...about, nutrients: {} };
   const calories = caloriesIn(rows);
   return { ...about, ...(calories && { calories }), nutrients };

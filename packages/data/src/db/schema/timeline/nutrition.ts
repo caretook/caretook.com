@@ -20,6 +20,9 @@ export const NUTRITION_LIMITS = {
   volume: { min: 0, max: 5000 },
   /** The energy of what was eaten or drunk, in kcal. */
   energy: { min: 0, max: 5000 },
+  /** The label's serving, in letters, and how many of them were had. */
+  serving: { max: 60 },
+  servings: { max: 100 },
 } as const;
 
 const amount = (limit: { min: number; max: number }) => z.number().finite().min(limit.min).max(limit.max);
@@ -79,9 +82,9 @@ export const nutritionTotalsShape = {
   energy: amount(NUTRITION_LIMITS.energy).nullish(),
   nutrients: nutrientsZSchema.nullish(),
   /** The serving the label's numbers are for: "1 bottle (237 mL)". */
-  serving: z.string().trim().min(1).max(60).optional(),
+  serving: z.string().trim().min(1).max(NUTRITION_LIMITS.serving.max).optional(),
   /** How many of those servings were had. */
-  servings: z.number().finite().positive("Enter more than 0").max(100).optional(),
+  servings: z.number().finite().positive("Enter more than 0").max(NUTRITION_LIMITS.servings.max).optional(),
 };
 export type NutritionTotals = z.infer<z.ZodObject<typeof nutritionTotalsShape>>;
 

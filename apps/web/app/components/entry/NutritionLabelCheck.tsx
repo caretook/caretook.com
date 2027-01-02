@@ -73,8 +73,13 @@ export function NutritionLabelCheck({
   const inTable = (key: FoodField) => scanned.panel && !scanned.unread && isNutrient(key);
 
   const table = (row: ReviewRow<FoodField>, at: ReviewTable<FoodField>) => {
-    const opened = found[0]!.reading.values;
+    const { values: opened, unsure: asked } = found[0]!.reading;
     const left = NUTRIENT_KEYS.filter((key) => row.unsure.includes(key)).length;
+    /** Rows the photo didn't show, and the panel doesn't say it leaves out: nothing asks about them, so the fold counts them. */
+    const unread = NUTRIENT_KEYS.filter(
+      (key) =>
+        !row.values[key] && !opened[key] && !asked.includes(key) && !scanned.insignificant?.includes(key),
+    ).length;
     const underOf = (key: FoodField) => {
       const value = row.values[key];
       if (row.unsure.includes(key)) return t(value ? "check.table.notSure" : "check.table.notRead");
@@ -94,6 +99,11 @@ export function NutritionLabelCheck({
           <span className="min-w-0 grow">
             {t("food.table", { count: NUTRIENT_KEYS.filter((key) => row.values[key]).length })}
             {left > 0 && <span className="text-muted">{` · ${t("review.toCheck", { count: left })}`}</span>}
+            {unread > 0 && (
+              <span className="text-muted" data-scan-unread={unread}>
+                {` · ${t("food.unread", { count: unread })}`}
+              </span>
+            )}
           </span>
           <Chevron open={at.open} closed="down" />
         </button>

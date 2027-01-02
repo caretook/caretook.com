@@ -16,7 +16,7 @@ import { NUTRIENT_UNITS, servingVolume } from "../scan/nutritionFacts";
 const ENERGY_MAX: (typeof NUTRITION_LIMITS)["energy"]["max"] = 5000;
 const VOLUME_MAX: (typeof NUTRITION_LIMITS)["volume"]["max"] = 5000;
 const MOST: typeof NUTRIENT_MAX = { g: 1_000, mg: 50_000, mcg: 10_000 };
-const SERVINGS_MAX = 100;
+const SERVINGS_MAX: (typeof NUTRITION_LIMITS)["servings"]["max"] = 100;
 
 /** What the person says over what was read. `volume`: one serving's, in mL. */
 export type NutritionSaid = { item?: "food" | "drink"; volume?: number };

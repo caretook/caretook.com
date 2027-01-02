@@ -61,6 +61,8 @@ describe("a food's check", () => {
   test("what was read surely stands as lines; the amount alone holds the save, and no name is needed", async () => {
     const { saved, onSaved } = await open();
     expect(waiting()).toBe("2");
+    // Of its fourteen nutrients one was read: the fold says so before anything is saved.
+    expect(at("[data-scan-unread]")?.dataset.scanUnread).toBe("13");
     expect(line("serving")).toContain("2/3 cup (55g)");
     expect(line("calories")).toContain("230");
     expect(asked()).toBe("name");

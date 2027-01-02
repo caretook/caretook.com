@@ -502,6 +502,9 @@ export const scan = defineNamespace("scan", {
     // The table of what one serving has: its one line while it is folded, and its two headings.
     table_one: "{{count}} nutrient",
     table_other: "{{count}} nutrients",
+    // Of a panel's fourteen, how many the scan didn't see: after the line above.
+    unread_one: "{{count}} not read",
+    unread_other: "{{count}} not read",
     nutrient: "Nutrient",
     perServing: "One serving",
   },

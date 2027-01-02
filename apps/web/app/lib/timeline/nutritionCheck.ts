@@ -27,8 +27,8 @@ type Values = Partial<Record<FoodField, string>>;
 type Row = Pick<ReviewRow<FoodField>, "values" | "unsure">;
 type Scanned = ScannedNutrition;
 
-const SERVING_MAX = 60;
-const SERVINGS_MAX = 100;
+const SERVING_MAX = NUTRITION_LIMITS.serving.max;
+const SERVINGS_MAX = NUTRITION_LIMITS.servings.max;
 /** How many of the group's own foods are offered beside the front's words. */
 const NEAR = 3;
 /** A word this short ("of", "no") says nothing of which food it is. */
