@@ -9,22 +9,13 @@ import { authClient } from "../auth/auth-client";
 import { inTurn } from "../auth/deviceTurn";
 import { forgetUserData } from "../auth/forgetUserData";
 import { clearChangesKept } from "../auth/keptChanges";
-import { writeKept } from "../auth/keptMark";
+import { leaving, OWNER_KEY, writeKept } from "../auth/keptMark";
 import { localCopyFate } from "../auth/localCopyRules";
 import { askAfterRefusal, wiping } from "../auth/session";
 import { onPause, onResume } from "../native/platform";
 import { sessionChanged } from "../auth/sessionEpoch";
 import { holdCopy, releaseCopy, startWipe, takeOverSync } from "./copyHold";
-import {
-  isOthersCopy,
-  isTaken,
-  isTokenOf,
-  leaving,
-  nextOwner,
-  OWNER_KEY,
-  readOwner,
-  uploadFor,
-} from "./ownCopy";
+import { isOthersCopy, isTaken, isTokenOf, nextOwner, readOwner, uploadFor } from "./ownCopy";
 import { watchFileLocked } from "./fileLocked";
 import { releaseSyncLocksWhenCached } from "./pageCache";
 import { setStartupLocked } from "./startup";

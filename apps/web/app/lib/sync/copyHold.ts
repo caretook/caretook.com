@@ -2,7 +2,8 @@ import type { AbstractPowerSyncDatabase } from "@powersync/web";
 
 import { frameUp, leaveFor } from "../auth/session";
 import { sessionChanged } from "../auth/sessionEpoch";
-import { isOthersCopy, nextOwner, OWNER_KEY, readOwner } from "./ownCopy";
+import { OWNER_KEY } from "../auth/keptMark";
+import { isOthersCopy, nextOwner, readOwner } from "./ownCopy";
 
 // A tab's hold on the copy it opened. Every tab of a device shares one file
 // and one sync worker, and PowerSync caches a token in each tab, answering

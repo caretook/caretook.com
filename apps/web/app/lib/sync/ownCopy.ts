@@ -1,7 +1,9 @@
 import type { UploadCall } from "./uploader";
 
 import { ORPCError } from "@orpc/client";
+import { leaving, OWNER_KEY } from "../auth/keptMark";
 import { sessionChanged } from "../auth/sessionEpoch";
+import { readItem } from "../auth/storedItem";
 import { rpc } from "../core/rpc";
 import { refuseLostTurn, startUpload } from "./syncTurn";
 
@@ -12,16 +14,7 @@ import { refuseLostTurn, startUpload } from "./syncTurn";
 // checks only refuse: the server and PowerSync still verify the session and
 // the token.
 
-/** localStorage: whose data the device's file holds (`open` and `clear` in ./client write it). */
-export const OWNER_KEY = "caretook:sync-owner";
-
-export const readOwner = () => {
-  try {
-    return localStorage.getItem(OWNER_KEY);
-  } catch {
-    return null;
-  }
-};
+export const readOwner = () => readItem(OWNER_KEY);
 
 /**
  * Whether the file is known to hold someone else's data. An unknown owner
@@ -31,21 +24,6 @@ export const readOwner = () => {
 export const isOthersCopy = (userId: string) => {
   const owner = readOwner();
   return owner !== null && owner !== userId;
-};
-
-/**
- * The owner while the file is being wiped for someone else: nobody, so a tab
- * of `previous` still open uploads, syncs and writes nothing from here on (a
- * half-wiped file takes no refusal of theirs), and still `previous`'s should
- * the wipe never finish, unsent changes included.
- */
-export const leaving = (previous: string) => `leaving:${previous}`;
-
-/** Whose the file is, one still `leaving` its previous owner's; null for nobody, or nobody known. */
-export const copyOwner = () => {
-  const owner = readOwner();
-  const mark = leaving("");
-  return (owner?.startsWith(mark) ? owner.slice(mark.length) : owner) || null;
 };
 
 /** The next person, once the file is wholly theirs and no longer `userId`'s; null until then. */
