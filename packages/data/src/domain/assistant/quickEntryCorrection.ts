@@ -836,23 +836,56 @@ const isSameTime = (one: ReturnType<typeof pressureTime>, other: ReturnType<type
 
 /** Words that name a vital by themselves ("pulse", "bpm"), not a unit that may be a dose's or a time's ("ml", "hours"). */
 const NAMES_VITAL = new Set([...VITAL_WORDS.flatMap(([words]) => words), ...Object.keys(IMPLYING_UNITS)]);
+/** Words that only point back at a dose, or hedge when it was ("that was at 9", "I think around 9"). */
+const POINTS_BACK = new Set([
+  "this",
+  "these",
+  "those",
+  "them",
+  "they",
+  "one",
+  "think",
+  "maybe",
+  "actually",
+  "were",
+]);
+/** A meal or a rest: it says when only after one of `BEFORE_A_MEAL` ("after lunch"), else it is told itself ("lunch at noon"). */
+const MEAL_OR_REST =
+  /^(?:bed|bedtime|breakfast|brunch|lunch|lunchtime|dinner|dinnertime|supper|snack|meals?|food|nap|sleep|shower|waking)$/;
+const BEFORE_A_MEAL = new Set(["after", "before", "with", "at", "by", "during", "until", "since"]);
+/** Whether a sentence says nothing but when the dose before it was: "At 9.", "That was after lunch", "She took it at 9". */
+const onlySaysWhen = (words: readonly string[]) => {
+  const times = timesIn(words);
+  return words.every((w, k) => {
+    if (MEAL_OR_REST.test(w)) {
+      const before = words[FILLERS.has(words[k - 1] ?? "") ? k - 2 : k - 1];
+      return BEFORE_A_MEAL.has(before ?? "");
+    }
+    return (
+      times.has(k) ||
+      // "around 9": its hour.
+      !!numberAt(words, k) ||
+      SAYS_WHEN.test(w) ||
+      FILLERS.has(w) ||
+      GIVEN.has(w) ||
+      BESIDE_A_TIME.has(w) ||
+      POINTS_BACK.has(w)
+    );
+  });
+};
 /**
- * Where what is said of a dose ends, whose own sentence ends at `from`: past each sentence that has nothing of its own
- * to log ("At 9.", "That was after lunch."), up to one that names a medicine, a vital or a symptom.
+ * Where what is said of a dose ends, whose own sentence ends at `from`: past each sentence that only says when it was
+ * ("At 9."), or that says no time ("She is fine."), up to one with an entry or a time of its own.
  */
 const toldEnd = (text: string, from: number, { isMedication, isSymptom }: Reads) => {
   let end = from;
   while (end < text.length) {
     const next = sentenceEnd(text, end + 1);
     const words = wordsOf(text.slice(end + 1, next)).map(({ w }) => w);
-    // "An hour ago": a time's own words are no vital's.
-    const times = timesIn(words);
     const isEntry = (w: string, k: number) =>
-      !times.has(k) &&
-      ((w.length >= 3 && (isMedication(w) || isSymptom(w))) ||
-        NAMES_VITAL.has(w) ||
-        pressureAt(words, k) > 0);
-    if (words.some(isEntry)) break;
+      (w.length >= 3 && (isMedication(w) || isSymptom(w))) || NAMES_VITAL.has(w) || pressureAt(words, k) > 0;
+    const isOther = words.some(isEntry) || timesIn(words).size > 0 || words.some((w) => SAYS_WHEN.test(w));
+    if (isOther && !onlySaysWhen(words)) break;
     end = next;
   }
   return end;

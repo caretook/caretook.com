@@ -192,6 +192,13 @@ describe("a medicine with its own status after a pause costs no dose said before
         ["2 given 2:00 PM", "2 given 2:00 PM"],
       ],
     ),
+    // … not by the time of something else that is told.
+    ...["She ate lunch at noon", "Lunch was at noon", "The doctor called at 9", "Doctor visit next week"].map(
+      (more): [string, string[]] => [
+        `Gave two Tylenol. Wait, gave one Tylenol. ${more}`,
+        ["2 given 2:00 PM"],
+      ],
+    ),
     // "too" with no other medicine before may be one more.
     ...["Tylenol taken too", "Tylenol, she took it too", "Tylenol, she also took it"].map(
       (again): [string, string[]] => [`Gave Tylenol. Wait, ${again}`, ["2 given 2:00 PM", "2 given 2:00 PM"]],
