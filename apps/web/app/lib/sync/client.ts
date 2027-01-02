@@ -408,8 +408,8 @@ const deleteOpfsFile = () =>
     .then((dir) => dir.removeEntry(DB_FILENAME, { recursive: true }))
     .catch(() => undefined);
 
-/** How long `clear` waits for SQLite: a sign-in may wait behind it, and a slow link needs some 20 s for it. */
-const SQLITE_WAIT_MS = 30_000;
+/** How long `clear` lets SQLite's download stand still: a sign-in may wait behind it. */
+const SQLITE_STALL_MS = 10_000;
 
 /**
  * Stop syncing and delete everything stored locally (sign-out), of `whose`
@@ -429,7 +429,7 @@ export const clear = async (
 ): Promise<boolean | "unloaded"> => {
   if (!db && import.meta.env.BUILD_TARGET !== "native") {
     try {
-      await fetchSqlite(AbortSignal.timeout(SQLITE_WAIT_MS));
+      await fetchSqlite(SQLITE_STALL_MS);
     } catch (e) {
       console.error("Couldn't load SQLite to clear the local database", e);
       return "unloaded";

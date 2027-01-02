@@ -4,6 +4,7 @@ import type * as SyncTurn from "./syncTurn";
 
 import { clear, closeKept, open, TOKEN_ANSWER_MS } from "./client";
 import { closeSync, openSync } from "./index";
+import { fetchSqlite } from "./sqliteFile";
 import { inTurn } from "../auth/deviceTurn";
 import { NETWORK_ANSWER_MS } from "../auth/sessionRules";
 
@@ -376,6 +377,31 @@ describe("a wipe with no database open, whose SQLite can't be fetched", () => {
     expect(await closeSync()).toBe("unloaded");
     expect(disconnectAndClear).not.toHaveBeenCalled();
     expect(localStorage.getItem("caretook:sync-owner")).toBe("u1");
+  });
+
+  it("gives up on a download that stands still, and not on a slow one", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+    let body!: ReadableStreamDefaultController<Uint8Array>;
+    const answer = () =>
+      Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start: (c) => void (body = c) })));
+    vi.stubGlobal("fetch", answer);
+
+    const slow = fetchSqlite(1_000);
+    for (let i = 0; i < 3; i++) {
+      await vi.advanceTimersByTimeAsync(900);
+      body.enqueue(new Uint8Array(1));
+    }
+    await vi.advanceTimersByTimeAsync(900);
+    body.close();
+    await expect(slow).resolves.toBeUndefined();
+
+    const stalled = expect(fetchSqlite(1_000)).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await stalled;
   });
 });
 
