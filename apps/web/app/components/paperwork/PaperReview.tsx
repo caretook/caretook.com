@@ -44,6 +44,7 @@ import { listedAsSaid, printedDirections } from "~/lib/medications/listQuestions
 import { acceptListed, isOtherStrength, sameMedication } from "~/lib/medications/scannedMedications";
 import { dosingUpdate } from "~/lib/medications/listedUpdate";
 import { onDemo } from "~/lib/marketing/noindex";
+import { isWebsite } from "~/lib/native/platform";
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import {
   actAsSaid,
@@ -158,6 +159,12 @@ const rowsRead = (checked: PaperChecked, same: MedicationReaders["sameMedicine"]
   );
 
 type Save = ComponentProps<typeof ScanReview<CheckField>>["save"];
+
+/** The photos nothing was read of: the website sends them to the phone app, which says no such thing of itself. */
+const unreadWords = (kept: boolean) =>
+  isWebsite()
+    ? (`paper.${kept ? "photosKept" : "photosOff"}` as const)
+    : (`paper.${kept ? "photosUnreadKept" : "photosUnread"}` as const);
 
 /**
  * A paper's check, before anything is saved: what is asked first, then the hospital stay, the conditions, the
@@ -841,9 +848,7 @@ export function PaperReview({
         <p role="status" className="text-muted text-sm empty:hidden" data-paper-status="">
           {[
             reading && t("paper.reading"),
-            !reading &&
-              checked.unread > 0 &&
-              t(head.keep ? "paper.photosKept" : "paper.photosOff", { count: checked.unread }),
+            !reading && checked.unread > 0 && t(unreadWords(head.keep), { count: checked.unread }),
             !reading &&
               checked.failed > 0 &&
               t(head.keep ? "paper.notRead" : "paper.notReadOff", { count: checked.failed }),

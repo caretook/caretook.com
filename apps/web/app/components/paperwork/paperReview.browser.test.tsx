@@ -15,6 +15,7 @@ import { open as openSealed } from "~/lib/documents/documentFile";
 import { forgetDeviceFiles, TEXT_AAD, waiting, waitingFileKey } from "~/lib/documents/deviceFiles";
 import { PAPER_KINDS } from "~/lib/paperwork/paperKinds";
 import { GROUP_TEXT_LIMIT } from "@caretook/data/domain";
+import { scan } from "@caretook/data/i18n";
 import { handReading } from "~/lib/documents/readingHandover";
 import { paperSorted } from "~/lib/paperwork/paperSorted";
 import { pagesLeft, readPaper } from "~/lib/paperwork/readPaper";
@@ -1364,7 +1365,9 @@ describe("a paper's check", () => {
     const device = await open();
     await pick("photos", [new File([await drawnJpeg(320, 200)], "page.jpg", { type: "image/jpeg" }), pdf()]);
     await row("Metoprolol", HOME);
-    expect(document.querySelector("[data-paper-status]")?.textContent).toContain("1 photo");
+    expect(document.querySelector("[data-paper-status]")?.textContent).toBe(
+      scan.text.paper.photosUnreadKept_one.replace("{{count}}", "1"),
+    );
     await userEvent.click(page.elementLocator(await found(review)).getByRole("button", { name: "Cancel" }));
     await expect.poll(() => papers(device)).toHaveLength(1);
     await waitUntil(
