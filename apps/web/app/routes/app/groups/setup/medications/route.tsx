@@ -23,7 +23,7 @@ import { AddedList } from "../AddedList";
 // form on the page (only its first screen,
 // with the providers and conditions), posting here, written on the device as the list's add sheet writes it
 // (offline too), then a fresh form; above it, what's added, live, as the
-// list shows each one, past five folded (`AddedList`), one just scanned first, with its schedule to set.
+// list shows each one, past five folded (`AddedList`), those just scanned first, each with its schedule to set.
 
 export async function clientLoader({ context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -62,16 +62,16 @@ export default function SetupMedications({ loaderData }: Route.ComponentProps) {
   const zoneNote = useZoneNote(recipient?.timeZone ?? null);
   // Each save starts a new, empty form.
   const [formKey, setFormKey] = useState(0);
-  // The one just added from a bottle's or box's check: first, with its schedule's strip, until the next add.
-  const [offered, setOffered] = useState<string | null>(null);
+  // Those just added from a check: first, each with its schedule's strip, until the next add.
+  const [offered, setOffered] = useState<readonly string[]>([]);
   const added = useCallback(() => {
     setFormKey((k) => k + 1);
-    setOffered(null);
+    setOffered([]);
   }, []);
   const ids = medications.map((m) => m.id);
   useScheduleOffer(groupId, ids, setOffered);
   const items = useMemo(
-    () => [...medications].sort((a, b) => Number(b.id === offered) - Number(a.id === offered)),
+    () => [...medications].sort((a, b) => Number(offered.includes(b.id)) - Number(offered.includes(a.id))),
     [medications, offered],
   );
   return (
@@ -79,7 +79,7 @@ export default function SetupMedications({ loaderData }: Route.ComponentProps) {
       <AddedList label={t("added.medications")} items={items}>
         {(m) => (
           <MedicationCard key={m.id} medication={m} groupId={groupId} stopped={m.status !== "current"}>
-            {m.id === offered && m.status === "current" && (
+            {offered.includes(m.id) && m.status === "current" && (
               <div className="relative z-10 my-2 empty:hidden">
                 <ScheduleStrip medication={m} passes={passes} />
               </div>

@@ -674,6 +674,14 @@ describe("a paper's check", () => {
     const [paper] = await papers(device);
     await expect.poll(() => device.location()).toBe(appUrls.entry(TEST_GROUP.id, paper!.id));
     const now = await medications(device);
+    // On the paper's page each one it added for home has its schedule to set, and no other has.
+    await expect
+      .poll(() =>
+        [...document.querySelectorAll<HTMLElement>("[data-entry-medication] [data-schedule-strip]")].map(
+          (one) => now.find(({ id }) => id === one.dataset.scheduleStrip)?.name,
+        ),
+      )
+      .toEqual(["Atorvastatin", "Metoprolol"]);
     const of = (name: string) =>
       now.filter((one) => one.name === name).map(({ strength, status }) => [strength, status]);
     expect(of("Lisinopril")).toEqual([["10 mg", "discontinued"]]);

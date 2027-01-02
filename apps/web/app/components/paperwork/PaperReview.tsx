@@ -44,6 +44,7 @@ import { listedAsSaid, printedDirections } from "~/lib/medications/listQuestions
 import { acceptListed, isOtherStrength, sameMedication } from "~/lib/medications/scannedMedications";
 import { dosingUpdate } from "~/lib/medications/listedUpdate";
 import { onDemo } from "~/lib/marketing/noindex";
+import { offerSchedules, unscheduled } from "~/lib/medications/scheduleOffer";
 import { isWebsite } from "~/lib/native/platform";
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import {
@@ -1060,9 +1061,17 @@ export function PaperReview({
         : added
           ? t("paper.savedAdded", { count: added })
           : t("paper.saved");
+    // Those the paper added with no times yet: each one's row offers to set them.
+    const medicationIds = unscheduled(
+      result.medications.map(({ row, id }) => ({
+        id,
+        content: plan.medications.find((one) => one.row === row)?.content,
+      })),
+    );
     const action = recordAction({
       groupId,
       quiet: !!shown,
+      data: { medicationIds },
       label: [label, left && t("labs.notAdded", { count: left }), unsaid].filter(Boolean).join(" · "),
       toastData: { "data-paper-saved": result.entry ?? "" },
       undo: async () => {
@@ -1078,7 +1087,8 @@ export function PaperReview({
         return undone;
       },
     });
-    shown?.(action);
+    if (shown) shown(action);
+    else offerSchedules({ groupId, medicationIds });
     return { ok: true };
   };
 

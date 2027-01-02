@@ -1,25 +1,18 @@
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 
-import { medicationPages, medications } from "@caretook/data/i18n";
-import { Clock } from "lucide-react";
-import { flushSync } from "react-dom";
+import { medicationPages } from "@caretook/data/i18n";
 import { useLocation } from "react-router";
-import { MedicationCard, ScheduleStrip, useMedicationLog } from "~/components/medications";
+import { MedicationCard, RowSchedule, useMedicationLog } from "~/components/medications";
 import { QuickTags } from "~/components/tags";
-import { Button, Message, TEXT_CAP } from "~/components/ui";
+import { Message, TEXT_CAP } from "~/components/ui";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { medicationSheetStateAt } from "~/lib/medications/medicationSheets";
 import type { DueDoses } from "@caretook/data/schema";
-import {
-  medicationSummaryLine,
-  medicationTitle,
-  shortMedicationName,
-  stoppedText,
-} from "@caretook/data/schema";
+import { medicationSummaryLine, medicationTitle, stoppedText } from "@caretook/data/schema";
 
 const NO_TAGS: readonly { id: string; name: string }[] = [];
 
@@ -33,8 +26,8 @@ const NO_TAGS: readonly { id: string; name: string }[] = [];
  * tag it), above the card's stretched link.
  *
  * A current one with no schedule says so to writers with a quiet "Set
- * schedule" in place of "Schedule unknown"; it opens the `ScheduleStrip` in
- * the row (`strip`), which stays once a schedule is set.
+ * schedule" in place of "Schedule unknown", which opens its strip in the row
+ * (`RowSchedule`).
  */
 export function MedicationListItem({
   medication,
@@ -62,9 +55,7 @@ export function MedicationListItem({
   const words = useWords();
   const stopped = stoppedText(medication, undefined, words);
   const { search } = useLocation();
-  const s = useText(medications);
   const schedules = canWrite && medication.status === "current";
-  const stripOpen = schedules && strip;
   // The button says it, then the strip: the words would say it twice.
   const unset = schedules && medication.schedule.type === "unknown";
   const summary = medicationSummaryLine(medication, passes, words, { schedule: !unset });
@@ -85,36 +76,17 @@ export function MedicationListItem({
           {keepUnits(summary)}
         </p>
       )}
-      {unset && !strip && (
-        <Button
-          size="sm"
-          shape="pill"
-          variant="outlined"
-          icon={Clock}
-          className="relative z-10 my-1 border-dashed"
-          aria-label={`${s("pills.set")}: ${shortMedicationName(medication)}`}
-          data-set-schedule=""
-          onClick={({ currentTarget }) => {
-            // The button goes with the press: the focus goes on to what it opened.
-            const row = currentTarget.closest("li");
-            flushSync(() => onStrip(medication.id));
-            row?.querySelector<HTMLElement>("[data-pill]")?.focus();
+      {schedules && (
+        <RowSchedule
+          medication={medication}
+          passes={passes}
+          open={strip}
+          onOpen={onStrip}
+          more={{
+            to: appUrls.editMedication(medication.groupId, medication.id, "list", search),
+            state: medicationSheetStateAt("schedule"),
           }}
-        >
-          {s("pills.set")}
-        </Button>
-      )}
-      {stripOpen && (
-        <div className="relative z-10 my-2 empty:hidden">
-          <ScheduleStrip
-            medication={medication}
-            passes={passes}
-            more={{
-              to: appUrls.editMedication(medication.groupId, medication.id, "list", search),
-              state: medicationSheetStateAt("schedule"),
-            }}
-          />
-        </div>
+        />
       )}
       {medication.reason && (
         <p className={`text-muted text-sm ${TEXT_CAP}`} data-medication-reason>

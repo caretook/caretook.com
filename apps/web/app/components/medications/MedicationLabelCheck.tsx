@@ -39,7 +39,7 @@ import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { holds } from "~/lib/medications/addScannedMedications";
-import { offerSchedule } from "~/lib/medications/scheduleOffer";
+import { offerSchedules } from "~/lib/medications/scheduleOffer";
 import {
   acceptChecked,
   amountsRead,
@@ -163,7 +163,7 @@ export function MedicationLabelCheck({
       });
       if (shown) shown(action);
       // The page under the check opens the new row's schedule strip; Jot's line has its own.
-      else offerSchedule({ groupId, medicationId: id });
+      else offerSchedules({ groupId, medicationIds: [id] });
       return { ok: true };
     },
     update: async (refill, { name, strength }, unanswered) => {

@@ -1,6 +1,6 @@
 import type { ScannedMedication } from "@caretook/data/domain";
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import type { ScanMatch } from "~/lib/scan/scanFound";
 import type { ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 
@@ -11,7 +11,7 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore }
 import { MedicationScheduleStrip } from "~/components/medications/ScheduleStrip";
 import { givenAs, ScanStatus } from "~/components/scan";
 import { FileLead, ScanRow, ScanRowFailed } from "~/components/scan/ScanRow";
-import { Button, IconChip, Message } from "~/components/ui";
+import { Button, IconChip, List, Message } from "~/components/ui";
 import {
   RECENT_UNDO_TOAST_MS,
   recentActions,
@@ -267,6 +267,16 @@ export function QuickEntryLine({
     if (again) markAdded(line.id, again);
   };
 
+  const moreOf = (medicationId: string): ComponentProps<typeof MedicationScheduleStrip>["more"] => ({
+    to: appUrls.editMedication(line.groupId, medicationId, "list"),
+    state: fromJot(medicationSheetStateAt("schedule")),
+    // Jot closes as the page changes, with its lines kept for when the sheet brings it back. Opened in a tab of
+    // its own, Jot stays.
+    onClick: (e) => {
+      if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) leaveForForm();
+    },
+  });
+
   if (state !== "waiting")
     return (
       <li ref={box} data-quick-line={state}>
@@ -311,16 +321,23 @@ export function QuickEntryLine({
             <MedicationScheduleStrip
               groupId={line.groupId}
               medicationId={line.added.medicationId}
-              more={{
-                to: appUrls.editMedication(line.groupId, line.added.medicationId, "list"),
-                state: fromJot(medicationSheetStateAt("schedule")),
-                // Jot closes as the page changes, with its lines kept for when the sheet brings it back. Opened
-                // in a tab of its own, Jot stays.
-                onClick: (e) => {
-                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) leaveForForm();
-                },
-              }}
+              more={moreOf(line.added.medicationId)}
             />
+          </div>
+        )}
+        {line.added?.medicationIds && (
+          <div className="px-3 pt-1 pb-3">
+            <List label={line.added.label}>
+              {line.added.medicationIds.map((medicationId) => (
+                <MedicationScheduleStrip
+                  key={medicationId}
+                  card
+                  groupId={line.groupId}
+                  medicationId={medicationId}
+                  more={moreOf(medicationId)}
+                />
+              ))}
+            </List>
           </div>
         )}
       </li>

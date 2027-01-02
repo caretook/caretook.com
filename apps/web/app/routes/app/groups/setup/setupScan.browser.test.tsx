@@ -71,6 +71,10 @@ test("a scanned list is added above setup's form, and Undo takes it away", async
   await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 2 / }).query()));
   await expect.poll(added).toContain("Lisinopril");
   expect(added()).toContain("Aspirin");
+  // Each has its schedule to set.
+  await expect
+    .poll(() => document.querySelectorAll("[data-setup-added] li [data-schedule-strip]").length)
+    .toBe(2);
   // The step holds something now: its foot button says so, and goes back with the Undo.
   await expect.poll(footState).toBe("next");
   expect(added()).not.toContain("Warfarin");

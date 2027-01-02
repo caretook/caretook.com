@@ -6,35 +6,39 @@ import {
 } from "~/lib/medications/scheduleOffer";
 
 /**
- * Takes the offer of a medication just added from a check once this page
- * shows it (one of `ids`, by `ready`: no sheet of the page's own is over it),
- * and brings its row, which `onTaken` opens the strip in, into view: the new
- * row stands where the list's order puts it, often off a phone's screen.
+ * Takes the offer of the medications just added from a check once this page
+ * shows one (of `ids`, by `ready`: no sheet of the page's own is over it),
+ * and brings the first of their rows, which `onTaken` opens the strips in,
+ * into view: new rows stand where the list's order puts them, often off a
+ * phone's screen.
  */
 export function useScheduleOffer(
   groupId: string,
   ids: readonly string[],
-  onTaken: (medicationId: string) => void,
+  onTaken: (medicationIds: readonly string[]) => void,
   ready = true,
 ) {
   const offer = useSyncExternalStore(subscribeScheduleOffer, scheduleOfferSnapshot, scheduleOfferSnapshot);
-  const shown = !!offer && ready && ids.includes(offer.medicationId);
-  const toShow = useRef<string | null>(null);
+  const shown = !!offer && ready && offer.medicationIds.some((id) => ids.includes(id));
+  const toShow = useRef<readonly string[] | null>(null);
   const take = useEffectEvent(() => {
-    const id = takeScheduleOffer(groupId, ids);
-    if (!id) return;
-    toShow.current = id;
-    onTaken(id);
+    const taken = takeScheduleOffer(groupId, ids);
+    if (!taken) return;
+    toShow.current = taken;
+    onTaken(taken);
   });
   useEffect(() => {
     if (shown) take();
   }, [shown, offer]);
-  // After each render, until the one with its strip.
+  // After each render, until the one with their strips.
   useEffect(() => {
-    if (!toShow.current) return;
-    const strip = document.querySelector(`[data-schedule-strip="${toShow.current}"]`);
-    if (!strip) return;
+    const taken = toShow.current;
+    if (!taken) return;
+    const first = [...document.querySelectorAll<HTMLElement>("[data-schedule-strip]")].find((strip) =>
+      taken.includes(strip.dataset.scheduleStrip ?? ""),
+    );
+    if (!first) return;
     toShow.current = null;
-    strip.scrollIntoView({ block: "center" });
+    first.scrollIntoView({ block: "center" });
   });
 }

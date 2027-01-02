@@ -78,8 +78,8 @@ export type WaitingScan = {
   kept?: Partial<Record<ScanKind, KeptRows>>;
   /** The day each kind's check had picked for a page that names none. */
   keptDay?: Partial<Record<ScanKind, string>>;
-  /** It was saved: that action, with its Undo; and the medication a label's check added, whose schedule its line offers to set. */
-  added?: Pick<RecentAction, "id" | "label"> & { medicationId?: string };
+  /** It was saved: that action, with its Undo; and the medication a label's check added, whose schedule its line offers to set, or those a list's or a paper's did. */
+  added?: Pick<RecentAction, "id" | "label"> & { medicationId?: string; medicationIds?: readonly string[] };
   /** The person took it away: its Undo shows in its place for a while. */
   removed?: boolean;
 };
@@ -331,7 +331,19 @@ export const markAdded = (
       typeof data === "object" && data && "medicationId" in data && typeof data.medicationId === "string"
         ? data.medicationId
         : undefined;
-    return { ...one, added: { id: action.id, label, ...(medicationId && { medicationId }) } };
+    const medicationIds =
+      typeof data === "object" && data && "medicationIds" in data && Array.isArray(data.medicationIds)
+        ? data.medicationIds.filter((id) => typeof id === "string")
+        : [];
+    return {
+      ...one,
+      added: {
+        id: action.id,
+        label,
+        ...(medicationId && { medicationId }),
+        ...(medicationIds.length > 0 && { medicationIds }),
+      },
+    };
   });
 
 /** Taken away by the person, or brought back. */

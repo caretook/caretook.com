@@ -10,6 +10,7 @@ import type { SyncDb } from "../sync";
 import type { AddedMedications, LocalMedication, SyncTx } from "./medications.sync";
 
 import { scan } from "@caretook/data/i18n";
+import { offerSchedules, unscheduled } from "./scheduleOffer";
 import { ingredientsAfter, medicationTitle, sameSchedule } from "@caretook/data/schema";
 import { sameValue } from "../app-shell/editUndo";
 import { recordAction } from "../app-shell/recentActions";
@@ -141,7 +142,9 @@ const takeBackUpdates = async (db: SyncDb, updates: readonly WrittenUpdate[]) =>
  *
  * Records the one action ("2 added, 1 updated"; one alone by its name) with its Undo, which writes each
  * update's old values back, then takes every addition back with its "started" entry. What someone changed or
- * used since stays, and is said. `shown`: the screen shows that Undo itself, so there is no toast.
+ * used since stays, and is said. `shown`: the screen shows that Undo itself, so there is no toast. Each one
+ * added with no schedule is offered its strip: by that screen (the action's `medicationIds`), else by the next
+ * page that shows it. A schedule set there doesn't end this Undo, which is the whole list's (`endAddUndo`).
  */
 export async function addScannedMedications(
   db: SyncDb,
@@ -222,9 +225,11 @@ export async function addScannedMedications(
         ? t("list.updatedOne", { name: firstUpdated?.name ?? "" })
         : t("list.updated", { count: updates.length })
       : t("list.addedUpdated", { added: medications.length, updated: updates.length });
+  const medicationIds = unscheduled(medications.map((id, at) => ({ id, content: inputs[at] })));
   const action = recordAction({
     groupId,
     quiet: !!shown,
+    data: { medicationIds },
     label: [label, left && t("labs.notAdded", { count: left }), unsaid].filter(Boolean).join(" · "),
     toastData: {
       "data-medications-scanned": String(medications.length),
@@ -239,6 +244,7 @@ export async function addScannedMedications(
       return refused ?? (left ? refuse(t("undoKept")) : removed);
     },
   });
-  shown?.(action);
+  if (shown) shown(action);
+  else offerSchedules({ groupId, medicationIds });
   return { ok: true, medications, entries, updated: updates.map((one) => one.id) };
 }
