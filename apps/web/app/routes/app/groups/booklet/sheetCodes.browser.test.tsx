@@ -27,12 +27,18 @@ const onPage = () =>
   [...document.querySelectorAll("main [data-sheet-frame]")].map(
     (frame) => frame.querySelector("[data-sheet-code]")?.getAttribute("data-sheet-code") ?? null,
   );
-/** What was on the page at each call of the print: a code a frame, in order; null for a frame without. */
+/** A drawing of the sheets for a print, by Print or by the browser's own menu. */
+const draw = () => {
+  window.dispatchEvent(new Event("beforeprint"));
+  printed.push(onPage());
+  window.dispatchEvent(new Event("afterprint"));
+};
+/** What was on the page at each drawing: a code a frame, in order; null for a frame without. */
 const printed: (string | null)[][] = [];
 
 type Row = { kind: string; code: string; layout_version: number; shown: string; created_by: string };
 const open = async (pages = "todos,timeline", role: GroupRole = "owner") => {
-  const print = vi.spyOn(window, "print").mockImplementation(() => void printed.push(onPage()));
+  const print = vi.spyOn(window, "print").mockImplementation(draw);
   const device = await renderWithDevice({
     route: { path: "/app/groups/:groupId/booklet", module: booklet },
     url: `/app/groups/${TEST_GROUP.id}/booklet?pages=${pages}`,
@@ -81,15 +87,71 @@ describe("the codes of a print", () => {
     expect(printed[1]).toEqual([codeOf("todos", next), nextTimeline, `${nextTimeline}-B`]);
   });
 
-  test("back on the page after a print, the codes come off: the browser's own print has none", async () => {
+  test("the browser's own print after Print's has no codes, by its menu or once back on the page", async () => {
     const { records } = await open();
     await pressPrint(1);
     expect(printed[0]).not.toContain(null);
+    draw();
+    expect(printed[1]).toEqual([null, null, null]);
+
+    await expect.element(printButton()).toBeEnabled();
+    await pressPrint(3);
+    expect(printed[2]).not.toContain(null);
     await expect
       .poll(async () => (await userEvent.keyboard("{Shift}"), onPage()))
       .toEqual([null, null, null]);
-    expect(await records()).toHaveLength(2);
+    expect(await records()).toHaveLength(4);
     expect(said()).not.toContain(NO_CODES);
+  });
+
+  test("on a phone whose print draws the sheets before it returns, a touch within a second leaves the codes", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 14; Pixel 8)");
+    await open();
+    await pressPrint(1);
+    window.dispatchEvent(new Event("pointerdown"));
+    draw();
+    expect(printed[1]).toEqual(printed[0]);
+    expect(printed[1]).not.toContain(null);
+    await expect
+      .poll(() => (window.dispatchEvent(new Event("pointerdown")), onPage()))
+      .toEqual([null, null, null]);
+  });
+
+  test("on a phone a touch before the sheets are drawn leaves the codes, and so does other paper in its dialog", async () => {
+    const { print } = await open();
+    // Its print returns at once, and draws the sheets later.
+    print.mockImplementation(() => undefined);
+    await userEvent.click(printButton());
+    await expect.poll(() => print.mock.calls.length).toBe(1);
+    const touch = () => window.dispatchEvent(new Event("pointerdown"));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      vi.advanceTimersByTime(5000);
+      touch();
+      draw();
+      touch();
+      vi.advanceTimersByTime(1100);
+      draw();
+      expect(printed).toHaveLength(2);
+      expect(printed[0]).not.toContain(null);
+      expect(printed[1]).toEqual(printed[0]);
+      touch();
+      expect(onPage()).toEqual([null, null, null]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("all unticked right after a print, then ticked again: the sheets come back without its codes", async () => {
+    await open();
+    await pressPrint(1);
+    // By script: no touch that would take them off.
+    const pickAll = () => document.querySelector<HTMLElement>("main [data-booklet-pick-all]")?.click();
+    pickAll();
+    await expect.poll(onPage).toEqual([]);
+    pickAll();
+    await expect.poll(() => onPage().length).toBeGreaterThan(0);
+    expect(onPage().filter(Boolean)).toEqual([]);
   });
 
   test("the record is what the sheets show: symptoms and pain, vitals and the unit, initials, check-ins, each to-do's row", async () => {
@@ -259,6 +321,27 @@ describe("the codes of a print", () => {
     save();
     await expect.poll(() => document.querySelectorAll("[data-sheet-frame]").length).toBe(0);
     await device.settle();
+    expect(print).not.toHaveBeenCalled();
+  });
+
+  test("all unticked while the codes are saved, then ticked again: the sheets have no codes", async () => {
+    const { device, print, records } = await open();
+    const { drizzle } = device.db;
+    const save = drizzle.transaction.bind(drizzle);
+    let go = () => {};
+    const held = new Promise<void>((resolve) => (go = resolve));
+    const saving = vi
+      .spyOn(drizzle, "transaction")
+      .mockImplementation(async (...args) => (await held, save(...args)));
+    await userEvent.click(printButton());
+    await expect.poll(() => saving.mock.calls.length).toBe(1);
+    await userEvent.click(getByCss("main [data-booklet-pick-all]"));
+    go();
+    await expect.poll(async () => (await records()).length).toBe(2);
+    await device.settle();
+    await userEvent.click(getByCss("main [data-booklet-pick-all]"));
+    await expect.poll(() => onPage().length).toBeGreaterThan(0);
+    expect(onPage().filter(Boolean)).toEqual([]);
     expect(print).not.toHaveBeenCalled();
   });
 });

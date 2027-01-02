@@ -798,6 +798,11 @@ export const scan = defineNamespace("scan", {
     photosKept_other: "{{count}} photos are kept without being read: photos are read in the phone app.",
     photosOff_one: "{{count}} photo wasn't read: photos are read in the phone app.",
     photosOff_other: "{{count}} photos weren't read: photos are read in the phone app.",
+    // The same in the phone app itself, on a phone that can't read them.
+    photosUnreadKept_one: "{{count}} photo couldn't be read. It is still kept.",
+    photosUnreadKept_other: "{{count}} photos couldn't be read. They are still kept.",
+    photosUnread_one: "{{count}} photo couldn't be read.",
+    photosUnread_other: "{{count}} photos couldn't be read.",
     notRead_one: "{{count}} file gave no words. It is kept all the same.",
     notRead_other: "{{count}} files gave no words. They are kept all the same.",
     notReadOff_one: "{{count}} file gave no words.",

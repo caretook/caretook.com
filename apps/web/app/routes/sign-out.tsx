@@ -80,7 +80,7 @@ const signOutOf = async (form: FormData, userId: string | null, hadSession: stri
   // (`endNativePush`) are in the list: a lapse pauses them, a sign-out ends them.
   // A passkey sign-in on its way in another tab ends now, and one begun meanwhile once the server has heard.
   tellSignedOut(userId);
-  await Promise.all([wipeDevice(since), endPushOnDevice()]);
+  const [wiped] = await Promise.all([wipeDevice(since), endPushOnDevice()]);
   // Naming nobody, the call (or its marker, later) would end whatever session
   // the cookie holds: by now that of the person who signed in meanwhile.
   if (!userId && since() !== null) {
@@ -90,7 +90,8 @@ const signOutOf = async (form: FormData, userId: string | null, hadSession: stri
   // Offline, or with no answer in time, the server's half is left pending (for this session) and
   // finished the next time the app reaches it, before any session check
   // (lib/auth/pendingSignOut). Named, so a cookie already someone else's stays.
-  await signOutOnServer(sessionId, userId || null);
+  // A wipe that failed stays owed too, and is done again before anyone signs in.
+  await signOutOnServer(sessionId, userId || null, wiped);
   tellSignedOut(userId);
   return next;
 };

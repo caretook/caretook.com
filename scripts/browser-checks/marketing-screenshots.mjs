@@ -55,7 +55,7 @@
 // quick-entry is the iPhone app's own Jot too, with a line typed and papers it
 // has read: app-store-screenshots.mjs's Jot screen, put into the folder
 // JOT_RESULTS names as `quick-entry-<theme>[.es].jpg` (ops/runbook.md, _Marketing
-// pictures_: that script shoots light alone, so dark takes a hand). The phone's
+// pictures_: SHOTS_THEME=dark takes the dark ones). The phone's
 // status bar is cut off here. Without the folder, it is left out as well.
 //
 // For the live pictures it writes one note, a routine checkup (caretaker@
@@ -91,9 +91,9 @@ import { BASE, DEV_FAMILY as GROUP, PASSWORD as PW, psql, randomIp, signIn, wait
 const SEARCH = "pressure";
 // The booklet's sheets in its picture, back to front: the daily log (its Timeline page) on top.
 const BOOKLET_SHEETS = ["todos", "weekly", "as-needed-log", "timeline"];
-// US Letter at 96 px an inch, and the margin a printer leaves (CSS pixels);
-// `zoom` fits the whole daily log on its sheet, as a printer's "fit to page" does.
-const PAPER = { long: 1056, short: 816, margin: 40, zoom: 1.28 };
+// US Letter on its side at 96 px an inch, and the margin app.css's `@page` leaves (CSS pixels): every page of the
+// booklet is laid out for it.
+const PAPER = { width: 1056, height: 816, margin: 48 };
 // A section's screen: its page in All the bells and whistles, and what shows once its data has synced.
 const PAGES = {
   medications: ["medications/schedule", "main li"],
@@ -162,19 +162,22 @@ const TEXT = new URL("../../packages/data/src/i18n/", import.meta.url);
 // The entry page's Title (EntryHeader) and Place (EntryPlaceRow) field labels, per language.
 const { entryPage } = await import(new URL("en/entryPage.ts", TEXT).href);
 const { entrySections } = await import(new URL("en/entrySections.ts", TEXT).href);
+const { booklet } = await import(new URL("en/booklet.ts", TEXT).href);
 const { default: entryPageEs } = await import(new URL("es/entryPage.ts", TEXT).href);
 const { default: entrySectionsEs } = await import(new URL("es/entrySections.ts", TEXT).href);
-// Each language: its browser locale, its staged chat and the entry page's field
-// labels the live pictures type into.
-const language = (code, locale, page, sections) => ({
+const { default: bookletEs } = await import(new URL("es/booklet.ts", TEXT).href);
+// Each language: its browser locale, its staged chat, the entry page's field
+// labels the live pictures type into, and the booklet's Print button.
+const language = (code, locale, page, sections, sheets) => ({
   locale,
   chat: `marketing-chat${languageSuffix(code)}.html`,
   title: page.titleLabel,
   place: sections.place.label,
+  print: sheets.setup.print,
 });
 const LANGUAGES = {
-  en: language("en", "en-US", entryPage.text, entrySections.text),
-  es: language("es", "es-MX", entryPageEs.text, entrySectionsEs.text),
+  en: language("en", "en-US", entryPage.text, entrySections.text, booklet.text),
+  es: language("es", "es-MX", entryPageEs.text, entrySectionsEs.text, bookletEs.text),
 };
 const LANGS = (process.env.LANGS ?? "en,es")
   .split(",")
@@ -676,7 +679,10 @@ function startOfRound(hour) {
 
 // --- The booklet's fan -----------------------------------------------------
 
-/** Each of BOOKLET_SHEETS as it prints, on a sheet of paper its way up: a PNG and its size. */
+/**
+ * Each of BOOKLET_SHEETS as it prints, as a PNG of its paper. Print is pressed (with no dialog): the corner marks and
+ * the codes are on a sheet only from then until the page is touched again.
+ */
 async function bookletSheets(browser) {
   const d = await openDevice(browser, "booklet");
   await signIn(d, "member@example.com", PW, { home: true });
@@ -685,20 +691,28 @@ async function bookletSheets(browser) {
     await d.goto(`/app/groups/${GROUP}/booklet?pages=${id}`);
     const sheet = d.locator(`main [data-booklet-page="${id}"]`);
     await sheet.waitFor({ timeout: 45_000 });
-    await d.emulateMedia({ media: "print", colorScheme: "light" });
-    const landscape = await sheet.evaluate((el) => el.className.includes("[page:weekly]"));
-    const [width, height] = landscape ? [PAPER.long, PAPER.short] : [PAPER.short, PAPER.long];
-    const viewport = { width: Math.round(width * PAPER.zoom), height: Math.round(height * PAPER.zoom) };
+    const viewport = { width: PAPER.width, height: PAPER.height };
     await d.setViewportSize(viewport);
     // A printer's margin (print media alone leaves it to `@page`, which a capture skips).
     await d.addStyleTag({
       content: `@media print { body { padding: ${PAPER.margin}px !important; } }`,
     });
     await waitFor(d, () => window.caretookSync?.powersync.currentStatus.connected, { timeout: 20_000 });
+    if (await sheet.locator("[data-sheet-frame]").count()) {
+      await d.evaluate(() => (window.print = () => {}));
+      await d.getByRole("button", { name: LANGUAGES[lang].print, exact: true }).click();
+      await sheet.locator("[data-sheet-code]").first().waitFor({ state: "attached", timeout: 20_000 });
+    }
+    await d.emulateMedia({ media: "print", colorScheme: "light" });
+    // The first sheet alone, from its top: its back and a list's next sheets would follow it, where a printer breaks.
+    await sheet.evaluate((el) => {
+      for (const next of [...el.querySelectorAll("[data-sheet-frame]")].slice(1)) next.style.display = "none";
+      window.scrollTo(0, 0);
+    });
     await sleep(500);
     const png = await d.screenshot({ clip: { x: 0, y: 0, ...viewport } });
     await d.emulateMedia({ media: "screen" });
-    sheets.push({ id, width, height, src: `data:image/png;base64,${png.toString("base64")}` });
+    sheets.push({ id, src: `data:image/png;base64,${png.toString("base64")}` });
   }
   await d.context().close();
   return sheets;
@@ -711,9 +725,9 @@ function fan(sheets) {
   const last = sheets.length - 1;
   const drawn = sheets.map((sheet, i) => {
     const behind = last - i;
-    const left = width - 36 - PAPER.long * scale - behind * 118;
-    const bottom = sheet.height > sheet.width ? 22 : 30 + behind * 22;
-    return `<img alt="" src="${sheet.src}" style="width:${sheet.width * scale}px;height:${sheet.height * scale}px;left:${left}px;bottom:${bottom}px;transform:rotate(${-behind * 2.5}deg)">`;
+    const left = width - 36 - PAPER.width * scale - behind * 118;
+    const bottom = 30 + behind * 22;
+    return `<img alt="" src="${sheet.src}" style="width:${PAPER.width * scale}px;height:${PAPER.height * scale}px;left:${left}px;bottom:${bottom}px;transform:rotate(${-behind * 2.5}deg)">`;
   });
   return `<!doctype html><html><head><style>
     :root { color-scheme: light dark; }

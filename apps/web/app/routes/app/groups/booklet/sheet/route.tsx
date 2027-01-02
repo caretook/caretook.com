@@ -4,7 +4,7 @@ import type { Tick } from "~/lib/booklet/sheetChoice";
 import type { ReactNode } from "react";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
-import { booklet, labelWords, members as membersWords } from "@caretook/data/i18n";
+import { booklet, frame, labelWords, members as membersWords } from "@caretook/data/i18n";
 import { vital } from "@caretook/data/labels/vitals";
 import { isManagerRole } from "@caretook/data/permissions";
 import { VITAL_TYPES } from "@caretook/data/schema";
@@ -75,6 +75,7 @@ function Choosing({
 }: Route.ComponentProps["loaderData"] & { groupId: string }) {
   const t = useText(booklet);
   const offline = useText(membersWords)("offline");
+  const frameText = useText(frame);
   const words = useWords();
   const { locale } = useFormat();
   useRevalidateWhenOnline(!online);
@@ -83,7 +84,7 @@ function Choosing({
   const mq = membersQuery(groupId);
   const members = useLiveQuery<MemberRow>(mq.sql, mq.params, memberRows);
   const people = useMemo(() => sheetPeople(members, locale), [members, locale]);
-  const { choice, ask, putBack, error } = useSheetChoice({ groupId, userId, saved });
+  const { choice, ask, putBack, error, behind } = useSheetChoice({ groupId, userId, saved });
 
   const set = useMemo(() => chosenSet({ choice, catalog, standard }), [choice, catalog, standard]);
   const ticked = choiceOf(set, catalog);
@@ -154,6 +155,7 @@ function Choosing({
           {set.standard ? t("timelineSheet.standard") : t("timelineSheet.checkIns", { front, back })}
         </p>
         <Message tone="error">{error}</Message>
+        <Message tone="warning">{behind ? frameText("sync.stalledHint") : null}</Message>
       </div>
       <h1 data-page-title="" className={TITLE_PAGE}>
         {t("timelineSheet.title")}

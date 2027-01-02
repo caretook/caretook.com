@@ -51,7 +51,7 @@ import { forgetAdded } from "./onForget";
  * spares the same people's files waiting to upload; kept files always go.
  *
  * Everything but the files is done before it returns; it returns the files'
- * wipe, which always resolves (a failure is logged), for a caller to wait on.
+ * wipe, for a caller to wait on, which always resolves: whether they're gone (a failure is logged).
  */
 export const forgetUserData = ({
   keepPending,
@@ -75,24 +75,31 @@ export const forgetUserData = ({
   forgetGroupKeys();
   forgetTakenPlans();
   forgetDeletedHere();
-  let files = forgetDeviceFiles({ keepWaiting: keepPending }).catch((e: unknown) =>
-    console.error("forgetDeviceFiles failed", e),
-  );
+  const done = (wipe: Promise<unknown>, name: string) =>
+    wipe.then(
+      () => true,
+      (e: unknown) => {
+        console.error(`${name} failed`, e);
+        return false;
+      },
+    );
+  let files = done(forgetDeviceFiles({ keepWaiting: keepPending }), "forgetDeviceFiles");
   // The app's shared exports and documents, and its pushes (lib/native); the web build drops this.
   if (import.meta.env.BUILD_TARGET === "native")
     files = Promise.all([
       files,
+      done(
+        import("../native/platform").then(({ forgetSharedFiles }) => forgetSharedFiles()),
+        "forgetSharedFiles",
+      ),
       // A passkey sign-in still out in the phone's browser, or on its way back: it signs nobody in.
       import("../native/passkeySignIn")
         .then(({ dropPasskeySignIn }) => dropPasskeySignIn())
         .catch((e: unknown) => console.error("Forgetting a passkey sign-in failed", e)),
-      import("../native/platform")
-        .then(({ forgetSharedFiles }) => forgetSharedFiles())
-        .catch((e: unknown) => console.error("forgetSharedFiles failed", e)),
       import("../native/push")
         .then(({ endNativePush }) => endNativePush(push))
         .catch((e: unknown) => console.error("endNativePush failed", e)),
-    ]).then(() => undefined);
+    ]).then(([kept, shared]) => kept && shared);
   else endPushMark(push);
   if (!keepPending) clearChangesKept();
   try {
