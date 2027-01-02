@@ -1,6 +1,6 @@
 # Jot's microphone
 
-Jot's own microphone in the phone apps: speak a line, the phone's dictation writes it with the group's names as hints, Jot reads it as typed; in Spanish the words are saved as one plain note. Flags `jotMic` (iPhone) and `jotMicAndroid` (off in production until a phone try passes). The box and parser are [assistant](assistant.md); the app is [native](native.md).
+Jot's own microphone in the phone apps: speak a line, the phone's dictation writes it with the group's names as hints, Jot reads it as typed; Spanish words are saved as one plain note. Flags `jotMic` (iPhone) and `jotMicAndroid` (off in production until a phone try passes). The box and parser are [assistant](assistant.md); the app is [native](native.md).
 
 ## The listener (`lib/native/dictation.ts`; the iPhone's `ios/App/App/Dictation.swift`)
 
@@ -22,9 +22,9 @@ Jot's own microphone in the phone apps: speak a line, the phone's dictation writ
 The iPhone's calls, events, failure kinds, tail, limits and one rule, but:
 
 - **Where:** Android 13 or later, where the on-phone listener says it has the app's language or can fetch it (`Speech`: the phone's own region, else the iPhone's list, one already there first). Else no button.
-- **Only `createOnDeviceSpeechRecognizer`:** the plain one may send sound to Google, and `EXTRA_PREFER_OFFLINE` promises nothing. **Google means to retire it** after Android 17 for a way that may leave the phone: then the user decides (B-5112).
-- **The app opens the microphone** and pipes the sound in memory: a pause doesn't end a take (`EXTRA_SEGMENTED_SESSION`), `floor` is measured. One hearing gives preview and answer.
-- **A language to be fetched:** the phone asks, over the app (English 62 MB, Spanish 46 MB). After 15 s the take is `unready`; a later tap finds it. Android 13 never says when: asked every 1.5 s (unproven).
+- **Only `createOnDeviceSpeechRecognizer`:** the plain one may send sound to Google, and `EXTRA_PREFER_OFFLINE` promises nothing. **Google means to retire it** after Android 17; its heir may send sound: the user decides (B-5112).
+- **The app opens the microphone** and pipes the sound in memory: a pause doesn't end a take (`EXTRA_SEGMENTED_SESSION`); `floor` is measured. One hearing gives preview and answer.
+- **A language to be fetched:** the phone asks, over the app (about 50 MB). After 15 s, or a no, the take listens in a region already there, asking no more until the app restarts; with none, `unready`. A later tap finds it. Android 13 never says: asked each 1.5 s (unproven).
 - **The phone's own questions pause the app** as leaving does: a take not yet listening waits, else it ends.
 - **A call** answered, or ringing as the app is left, ends a take with its words; ringing alone doesn't. It stays awake.
 - **A listener made just as the last is let go fails:** the next waits 0.3 s (`Listeners`), the sound kept.
@@ -39,7 +39,7 @@ The iPhone's calls, events, failure kinds, tail, limits and one rule, but:
 4. **Who holds the microphone? Only the app,** closed at every end of a take.
 5. **What may be said of it?** It hears with the network off: seen.
 
-**Chosen: the app opens the microphone.** Steps 1 to 4 and 6 below are right with a clip; 5 untried.
+Steps 1 to 4 and 6 below are right with a clip; 5 untried.
 
 **Spanish** (1 Jan 2027, 15 made-up lines, two Mac voices, es-US, names as hints): 26 of 30 medicine names right; 3 lines lost their first words, 2 of them not with a second more silence first. Fetched in 26 s: the first tap was `unready`.
 
