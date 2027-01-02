@@ -333,6 +333,10 @@ export function foodAsk(scanned: Scanned, row: Row, key: FoodField, around: Arou
       };
 }
 
+/** Whether a value is one of those its question offers, not one of the person's own. */
+export const isOffered = (scanned: Scanned, row: Row, key: FoodField, around: Around): boolean =>
+  foodAsk(scanned, row, key, around).answers.some(({ value }) => !!value && value === row.values[key]);
+
 /** What is asked, in order: what the food is, what the answers' calories hang on, how much of it, then the rest. */
 export function foodQuestions(
   scanned: Scanned,

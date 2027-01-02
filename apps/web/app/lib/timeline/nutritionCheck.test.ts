@@ -10,6 +10,7 @@ import {
   foodQuestions,
   foodRow,
   foodRules,
+  isOffered,
   nearTitles,
   retakenFood,
 } from "./nutritionCheck";
@@ -259,6 +260,18 @@ describe("a number in doubt", () => {
     const one = check(scanned);
     one.say("had", "1");
     expect(one.saved()!.details.nutrients?.sodium).toBeUndefined();
+  });
+
+  it("tells an amount picked among its readings from one typed", () => {
+    const scanned = {
+      ...CEREAL,
+      nutrients: { sodium: { amount: 160, doubt: true as const, rivals: [180] } },
+    };
+    const one = check(scanned);
+    one.say("sodium", "180 mg");
+    expect(isOffered(scanned, one.row(), "sodium", AROUND)).toBe(true);
+    one.say("sodium", "170");
+    expect(isOffered(scanned, one.row(), "sodium", AROUND)).toBe(false);
   });
 
   it("offers what a row with no sure amount may say, and is typed only where there is nothing", () => {
