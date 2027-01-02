@@ -19,6 +19,7 @@ import { medicationSheetStateAt } from "~/lib/medications/medicationSheets";
 import { pillChoice, pillSchedule } from "~/lib/medications/pillTimes";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
+import { MedicationCard } from "./MedicationCard";
 import { PillButtons, usePillLabels } from "./SchedulePills";
 
 /** Where "More options" goes, when not the edit sheet over the list; `onClick` runs as it is left for. */
@@ -171,15 +172,19 @@ const NO_ROWS: MedicationRow[] = [];
 /**
  * `ScheduleStrip` for a screen that holds only the medication's id (Jot's
  * line): both read live. Nothing once it is gone or stopped, or for a reader.
+ * `card`: in the medication's own card, a row of a `List`, where several stand
+ * together; its name opens nothing, for the screen is over the page.
  */
 export function MedicationScheduleStrip({
   groupId,
   medicationId,
   more,
+  card = false,
 }: {
   groupId: string;
   medicationId: string;
   more?: More;
+  card?: boolean;
 }) {
   const { canWrite } = useGroup();
   const passes = useSchedulePasses(groupId);
@@ -187,5 +192,11 @@ export function MedicationScheduleStrip({
   const [row] = useLiveQuery<MedicationRow>(query.sql, query.params, NO_ROWS);
   const medication = row ? toMedication(row) : null;
   if (!canWrite || !medication || medication.deletedAt || medication.status !== "current") return null;
-  return <ScheduleStrip medication={medication} passes={passes} more={more} />;
+  const strip = <ScheduleStrip medication={medication} passes={passes} more={more} />;
+  if (!card) return strip;
+  return (
+    <MedicationCard medication={medication} groupId={groupId} open={null}>
+      <div className="my-2 empty:hidden">{strip}</div>
+    </MedicationCard>
+  );
 }

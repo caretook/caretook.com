@@ -71,6 +71,10 @@ test("a scanned list is added above setup's form, and Undo takes it away", async
   await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 2 / }).query()));
   await expect.poll(added).toContain("Lisinopril");
   expect(added()).toContain("Aspirin");
+  // Each has its schedule to set.
+  await expect
+    .poll(() => document.querySelectorAll("[data-setup-added] li [data-schedule-strip]").length)
+    .toBe(2);
   // The step holds something now: its foot button says so, and goes back with the Undo.
   await expect.poll(footState).toBe("next");
   expect(added()).not.toContain("Warfarin");
@@ -175,6 +179,9 @@ test("a bottle added from its check is first under Added, with its schedule to s
   expect(names()[0]).toContain("Lisinopril");
   await add("Samplozole");
   expect(document.querySelector("[data-setup-added] [data-schedule-strip]")).toBeNull();
+  // Skipped, it can still be set from its row.
+  await userEvent.click(await found(() => document.querySelector("[data-setup-added] [data-set-schedule]")));
+  await found(() => document.querySelector("[data-setup-added] [data-schedule-strip]"));
 });
 
 test("a scanned schedule the times of day can't say is shown as its words, then as what the person makes of it", async () => {
