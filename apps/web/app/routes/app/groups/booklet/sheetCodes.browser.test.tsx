@@ -27,12 +27,18 @@ const onPage = () =>
   [...document.querySelectorAll("main [data-sheet-frame]")].map(
     (frame) => frame.querySelector("[data-sheet-code]")?.getAttribute("data-sheet-code") ?? null,
   );
-/** What was on the page at each call of the print: a code a frame, in order; null for a frame without. */
+/** A drawing of the sheets for a print, by Print or by the browser's own menu. */
+const draw = () => {
+  window.dispatchEvent(new Event("beforeprint"));
+  printed.push(onPage());
+  window.dispatchEvent(new Event("afterprint"));
+};
+/** What was on the page at each drawing: a code a frame, in order; null for a frame without. */
 const printed: (string | null)[][] = [];
 
 type Row = { kind: string; code: string; layout_version: number; shown: string; created_by: string };
 const open = async (pages = "todos,timeline", role: GroupRole = "owner") => {
-  const print = vi.spyOn(window, "print").mockImplementation(() => void printed.push(onPage()));
+  const print = vi.spyOn(window, "print").mockImplementation(draw);
   const device = await renderWithDevice({
     route: { path: "/app/groups/:groupId/booklet", module: booklet },
     url: `/app/groups/${TEST_GROUP.id}/booklet?pages=${pages}`,
@@ -81,15 +87,46 @@ describe("the codes of a print", () => {
     expect(printed[1]).toEqual([codeOf("todos", next), nextTimeline, `${nextTimeline}-B`]);
   });
 
-  test("back on the page after a print, the codes come off: the browser's own print has none", async () => {
+  test("the browser's own print after Print's has no codes, by its menu or once back on the page", async () => {
     const { records } = await open();
     await pressPrint(1);
     expect(printed[0]).not.toContain(null);
+    draw();
+    expect(printed[1]).toEqual([null, null, null]);
+
+    await expect.element(printButton()).toBeEnabled();
+    await pressPrint(3);
+    expect(printed[2]).not.toContain(null);
     await expect
       .poll(async () => (await userEvent.keyboard("{Shift}"), onPage()))
       .toEqual([null, null, null]);
-    expect(await records()).toHaveLength(2);
+    expect(await records()).toHaveLength(4);
     expect(said()).not.toContain(NO_CODES);
+  });
+
+  test("on a phone a touch before the sheets are drawn leaves the codes, and so does other paper in its dialog", async () => {
+    const { print } = await open();
+    // Its print returns at once, and draws the sheets later.
+    print.mockImplementation(() => undefined);
+    await userEvent.click(printButton());
+    await expect.poll(() => print.mock.calls.length).toBe(1);
+    const touch = () => window.dispatchEvent(new Event("pointerdown"));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      vi.advanceTimersByTime(5000);
+      touch();
+      draw();
+      touch();
+      vi.advanceTimersByTime(1100);
+      draw();
+      expect(printed).toHaveLength(2);
+      expect(printed[0]).not.toContain(null);
+      expect(printed[1]).toEqual(printed[0]);
+      touch();
+      expect(onPage()).toEqual([null, null, null]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("all unticked right after a print, then ticked again: the sheets come back without its codes", async () => {
