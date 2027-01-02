@@ -5,6 +5,9 @@
 // is none: the session is the cookie. A copy stays in memory, so the requests
 // after the first don't wait on the plugin.
 
+import { USER_KEY } from "../auth/keptMark";
+import { signOutPending } from "../auth/signOutMarks";
+import { readItem, writeItem } from "../auth/storedItem";
 import { isNativeApp, nativePlatform } from "./platform";
 
 /** The token's key in secure storage. */
@@ -14,6 +17,24 @@ const KEY = "caretook.session-token";
 const NOT_STORED = "Item with given key does not exist";
 
 const notStored = (error: unknown) => (error as Error | undefined)?.message === NOT_STORED;
+
+/**
+ * localStorage, which goes with a deleted app: this install has looked at the token once. An iPhone's Keychain
+ * outlives the app, so a token found with no such mark is an earlier install's.
+ */
+const LOOKED_KEY = "caretook:token-looked";
+const LOOKED = "1";
+const markLooked = () => writeItem(LOOKED_KEY, LOOKED);
+
+/** Whether a token just read was left by an earlier install. Storage that keeps nothing can't say, so never then. */
+const isEarlierInstalls = () => {
+  if (nativePlatform() !== "ios" || readItem(LOOKED_KEY) === LOOKED) return false;
+  // An app from before the mark: these go with a deleted app too, so the token is this install's.
+  if (readItem(USER_KEY) !== null || signOutPending()) return false;
+  // Not the mark yet: quit before the token is gone, the next start looks again.
+  writeItem(LOOKED_KEY, "0");
+  return readItem(LOOKED_KEY) !== null;
+};
 
 /** undefined: not read yet. */
 let cached: string | null | undefined;
@@ -34,8 +55,9 @@ async function read(): Promise<{ token: string | null; refused?: true }> {
     console.error("Token store: couldn't read the session token", error);
     return { token: null, refused: true } as const;
   };
+  let found: string | null;
   try {
-    cached = (await (await loadPlugin()).SecureStoragePlugin.get({ key: KEY })).value || null;
+    found = (await (await loadPlugin()).SecureStoragePlugin.get({ key: KEY })).value || null;
   } catch (error) {
     if (!notStored(error)) return refused(error);
     try {
@@ -43,8 +65,17 @@ async function read(): Promise<{ token: string | null; refused?: true }> {
     } catch (listError) {
       return refused(listError);
     }
-    cached = null;
+    found = null;
   }
+  // Someone signed in meanwhile: theirs is the one.
+  if (cached !== undefined) return { token: cached };
+  // Whoever it was may have signed out offline just before they deleted the app, and the mark of that went with it.
+  if (found !== null && isEarlierInstalls()) {
+    if (!(await remove())) return refused(new Error("an earlier install's, and it can't be removed"));
+    found = null;
+  }
+  markLooked();
+  cached ??= found;
   return { token: cached };
 }
 
@@ -75,6 +106,7 @@ async function set(token: string): Promise<void> {
   if (!isNativeApp()) return;
   cached = token;
   await (await loadPlugin()).SecureStoragePlugin.set({ key: KEY, value: token });
+  markLooked();
 }
 
 /** Take the token out of the phone's storage; false (logged) if that failed and it is still there. */

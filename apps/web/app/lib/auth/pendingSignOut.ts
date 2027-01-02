@@ -130,14 +130,22 @@ export const cookieSession = async (): Promise<
  */
 export type PendingSignOut = "none" | "pending" | "signedOut" | "kept";
 
-/** The device's wipe, where it's still owed. Its code is loaded only then, and can't be had is not done. */
-const wipeOwed = async () => {
-  if (!owedSignOut()?.wipe) return true;
+/**
+ * The device's wipe, where it's still owed. Its code is loaded only then: `unloaded` when it can't be had (offline, or
+ * an old page after a deploy), which a connection or a reload mends, and a wipe that `failed` may not be mended by.
+ */
+const wipeOwed = async (): Promise<"done" | "failed" | "unloaded"> => {
+  if (!owedSignOut()?.wipe) return "done";
+  const code = await import("./session").catch((e: unknown) => {
+    console.error("Couldn't load what finishes a sign-out's wipe", e);
+    return null;
+  });
+  if (!code) return "unloaded";
   try {
-    return await (await import("./session")).finishOwedWipe();
+    return (await code.finishOwedWipe()) ? "done" : "failed";
   } catch (e) {
     console.error("Couldn't finish a sign-out's wipe", e);
-    return false;
+    return "failed";
   }
 };
 
@@ -155,13 +163,16 @@ const settled = () => {
  * signs out whatever the cookie holds, bar anyone else's when it names the user. The marker is cleared once that's
  * settled, never offline.
  */
-export const finishPendingSignOut = async (): Promise<PendingSignOut> => {
-  const wiped = await wipeOwed();
+export const finishPendingSignOut = async (): Promise<PendingSignOut> => (await finishBoth()).finished;
+
+/** `finishPendingSignOut`, and what came of the device's wipe. */
+const finishBoth = async () => {
+  const wipe = await wipeOwed();
   // Read after the wipe: another tab may have finished it all meanwhile.
   const owed = owedSignOut();
-  if (!owed) return "none";
+  if (!owed) return { wipe, finished: "none" as const };
   const told = owed.told ? "signedOut" : await finishOnServer(owed);
-  return wiped ? told : "pending";
+  return { wipe, finished: wipe === "done" ? told : ("pending" as const) };
 };
 
 /** The server's half of `finishPendingSignOut`. */
@@ -187,16 +198,18 @@ const finishOnServer = async ({ sessionId, userId }: OwedSignOut): Promise<Pendi
  * instead, and nothing is owed. Its session is left to run out on the server,
  * with no one holding its token. One that can't be removed either stays owed:
  * read again later, it would open the app as the person who signed out.
- * `unwiped`: all that's still owed is the device's wipe, which failed again.
+ * `unwiped`: all that's still owed is the device's wipe, which failed again. One whose code couldn't be loaded is
+ * `pending`: nobody need clear or reinstall anything for it.
  */
 export const finishForSignIn = async (): Promise<PendingSignOut | "unwiped"> => {
-  const finished = await finishPendingSignOut();
+  const { wipe, finished } = await finishBoth();
   if (finished !== "pending") return finished;
   if (!owedSignOut()?.told) {
     if ((await tokenStore.readable()) || !(await tokenStore.discard())) return finished;
     settled();
   }
-  return owedSignOut() ? "unwiped" : "signedOut";
+  if (!owedSignOut()) return "signedOut";
+  return wipe === "unloaded" ? "pending" : "unwiped";
 };
 
 /** What a sign-in says while an earlier sign-out is owed, or null to go on. `inApp`: whether it's the phone app asking. */
