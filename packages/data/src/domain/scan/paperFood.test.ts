@@ -64,6 +64,9 @@ it.each([
   "Virgin coconut oil, apply to dry skin twice a day",
   "Olive oil 1 tablespoon daily with meals",
   "Olive oil for high cholesterol",
+  "Olive oil 1 tablespoon between meals",
+  "Olive oil daily at meals",
+  "Olive oil in the morning instead of laxative",
   "Start olive oil instead of mineral oil",
   "Olive oil 1 tablespoon daily, limit 2 a day",
 ])("a list's line keeps its medicine: %s", (line) => {
