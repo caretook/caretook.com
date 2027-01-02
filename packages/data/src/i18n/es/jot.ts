@@ -6,6 +6,7 @@ export default {
   reviewed: false,
   text: {
     alreadyLogged: "Ya estaba registrado.",
+    notSaved: "No se pudo guardar. Inténtalo de nuevo.",
     plainBox: {
       placeholder: "Escribe una nota",
       help: "Lo que escribas se guarda como una nota, tal como lo escribiste.",

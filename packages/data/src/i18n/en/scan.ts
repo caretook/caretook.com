@@ -601,6 +601,7 @@ export const scan = defineNamespace("scan", {
     // The one date printed that doesn't say it is the day of taking ("Visit date: 04/11/2026"), quoted and
     // offered for the results.
     askSaidDay: "It says “{{value}}”. Taken that day?",
+    reading: "Reading…",
     checking: "Checking which results are already here…",
     unchecked: "Couldn't check which results are already here: look for ones you have before you add them.",
     // Asked of one value of a result not read surely, over its printed line; under a box that may stay empty.
@@ -794,6 +795,9 @@ export const scan = defineNamespace("scan", {
     notRead_other: "{{count}} files gave no words. They are kept all the same.",
     notReadOff_one: "{{count}} file gave no words.",
     notReadOff_other: "{{count}} files gave no words.",
+    // A file added or taken out, and the reading after it failed: the rows are the last reading's.
+    notReadAgain: "Couldn't read the files again. What's below is from before your change.",
+    readAgain: "Try again",
     name: "Title",
     day: "Date",
     dayToday: "No date was read: today is set.",

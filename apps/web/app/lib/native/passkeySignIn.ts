@@ -9,6 +9,8 @@ import { authClient } from "../auth/auth-client";
 import { unreached } from "../auth/authMessages";
 import { forUser } from "../auth/forUser";
 import { sessionChanged } from "../auth/sessionEpoch";
+import { withTimeout } from "../auth/sessionRules";
+import { SIGN_IN_ANSWER_MS } from "../auth/signInLimit";
 import {
   dropStarted,
   handbackCodeOf,
@@ -105,7 +107,8 @@ export async function finishPasskeySignIn(url: URL, apiOrigin: string): Promise<
   // One at a time: a second try's way back ends the first's, or Not now and a sign-out would miss that one.
   redeeming?.abort();
   const mine = (redeeming = new AbortController());
-  const { error } = await authClient
+  let late = false;
+  const asked = authClient
     .$fetch("/native-handback/redeem", {
       method: "POST",
       // Ended before its answer is read, it leaves the app's token as it is.
@@ -115,8 +118,14 @@ export async function finishPasskeySignIn(url: URL, apiOrigin: string): Promise<
       ...(started.userId && forUser(started.userId)),
     })
     .catch((thrown: unknown) => (mine.signal.aborted ? { error: null } : unreached(thrown)));
+  const { error } = await withTimeout(asked, SIGN_IN_ANSWER_MS, () => {
+    // Called off: an answer coming later signs nobody in on a page that has gone on.
+    late = !mine.signal.aborted;
+    mine.abort();
+    return unreached(new TypeError("No answer in time"));
+  });
   // Dropped: the person went on, so there's nothing to say either.
-  if (mine.signal.aborted) return { ok: false, refused: false };
+  if (mine.signal.aborted && !late) return { ok: false, refused: false };
   if (error) return { ok: false, refused: true };
   sessionChanged();
   return { ok: true, redirectTo: started.redirectTo };
