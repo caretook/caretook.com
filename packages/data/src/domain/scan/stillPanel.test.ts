@@ -131,6 +131,59 @@ describe("one photo of a facts panel", () => {
   });
 });
 
+describe("a panel whose heading is never read", () => {
+  type Piece = [text: string, x: number, y: number, height?: number];
+  /** What a live scan says after each of these views stood before the camera for 2 seconds, moving a little. */
+  const seen = (...views: Piece[][]) => {
+    const spec = target.turn!;
+    let state: Parameters<typeof turnReading<ScannedField>>[1] = NOT_TURNED;
+    let at = 0;
+    for (const pieces of views)
+      for (let i = 0; i < 10; i++) {
+        const lines = pieces.map(([text, x, y, height = 4]) => ({
+          text,
+          box: { x: x + (i % 2), y, width: text.length * 2, height: height + (i % 3) * 0.1 },
+        }));
+        const text = { lines, barcodes: [] };
+        const look = spec.look(text, target.read(text));
+        state = turnStep(spec, state, { at: (at += 200), words: 20, look });
+      }
+    return turnReading(spec, state);
+  };
+  const NAMES = ["Vitamin C", "Zinc", "Magnesium", "Iodine", "Copper", "Selenium"];
+  const FOOT: Piece = ["*Daily Value not established", 10, 90, 2];
+  const whole: Record<string, (name: string, i: number) => Piece[]> = {
+    "one row": (name, i) => [[`${name} 11 mg 100%`, 10, i * 10]],
+    "percents apart": (name, i) => [
+      [`${name} 11 mg`, 10, i * 10],
+      ["100%", 90, i * 10],
+    ],
+    "three columns": (name, i) => [
+      [name, 10, i * 10],
+      ["11 mg", 60, i * 10],
+      ["100%", 90, i * 10],
+    ],
+  };
+
+  it.each(
+    Object.entries(whole).flatMap(([how, row]) => [
+      [how, row, []] as const,
+      [`${how}, a foot`, row, [FOOT]] as const,
+    ]),
+  )("has no row for the box's name, and asks for its front: %s", (_, row, foot) => {
+    const table = [...NAMES.flatMap(row), ...foot];
+    const closer = NAMES.slice(0, 3)
+      .flatMap(row)
+      .map(([text, x, y]): Piece => [text, x, y * 1.5, 6]);
+    const front: Piece[] = [["Example Daily", 10, 10, 12]];
+    expect(seen(table, table)).toMatchObject({ photo: true, frontUnread: true });
+    expect(seen(table, table, [...closer, ...foot])).toMatchObject({ photo: true, frontUnread: true });
+    const turned = seen(table, table, front);
+    expect(turned.frontUnread).toBeUndefined();
+    expect(turned.reading.values.name).toBe("Example Daily");
+  });
+});
+
 /** What a live scan of a box's sides, each seen a few times, has when its time is up. */
 const scanned = (...sides: Rows[]) => {
   const spec = target.turn!;

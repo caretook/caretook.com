@@ -52,6 +52,8 @@ vi.mock("./syncTurn", async (original) => ({
 }));
 // The native SDK's class, faked like the web's: each instance says which it is.
 const opened = vi.hoisted(() => ({ classes: [] as string[] }));
+/** What the phone's database was asked as it was wiped, in order, and its checkpoint's answers. */
+const phone = vi.hoisted(() => ({ asked: [] as string[], checkpoint: vi.fn() }));
 vi.mock("@powersync/capacitor", () => ({
   PowerSyncDatabase: class {
     constructor() {
@@ -61,8 +63,16 @@ vi.mock("@powersync/capacitor", () => ({
     disconnectAndClear = () => Promise.resolve();
     connect = () => Promise.resolve();
     disconnect = () => Promise.resolve();
-    close = () => Promise.resolve();
-    execute = () => Promise.resolve();
+    close = () => Promise.resolve(void phone.asked.push("close"));
+    execute = (sql: string) => Promise.resolve(void phone.asked.push(sql));
+    readLock = (run: () => unknown) => run();
+    writeLock = (run: (tx: unknown) => unknown) =>
+      run({
+        get: (sql: string) => {
+          phone.asked.push(sql);
+          return phone.checkpoint() as unknown;
+        },
+      });
   },
 }));
 // The app's lifecycle: the listeners, called by the test.
@@ -344,6 +354,45 @@ describe("a wipe that leaves deleted rows in the file", () => {
     await expect(closeSync()).rejects.toThrow();
     expect(localStorage.getItem("caretook:sync-owner")).toBeNull();
     expect(await closeSync()).toBe(true);
+  });
+});
+
+describe("a phone's wipe empties the database's log too, where the deleted rows' last copy waits", () => {
+  const LOG = "PRAGMA wal_checkpoint(TRUNCATE)";
+  const wipedOnPhone = async () => {
+    vi.stubEnv("BUILD_TARGET", "native");
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+    // A module of its own: the class is picked once.
+    vi.resetModules();
+    phone.asked = [];
+    localStorage.setItem("caretook:sync-owner", "u1");
+    const wiping = (await import("./client")).clear(null);
+    await vi.runAllTimersAsync();
+    return wiping;
+  };
+
+  it("after the vacuum and before the close, again while it's in use", async () => {
+    phone.checkpoint.mockReset().mockResolvedValueOnce({ busy: 1 }).mockResolvedValue({ busy: 0 });
+    expect(await wipedOnPhone()).toBe(true);
+    expect(phone.asked).toEqual(["VACUUM", LOG, LOG, "close"]);
+  });
+
+  it.each([
+    ["stays in use", () => Promise.resolve({ busy: 1 })],
+    ["fails", () => Promise.reject(new Error("disk I/O error"))],
+  ])("and is done, so that people can sign in, when it %s", async (_, answer) => {
+    phone.checkpoint.mockReset().mockImplementation(answer);
+    expect(await wipedOnPhone()).toBe(true);
+    expect(localStorage.getItem("caretook:sync-owner")).toBeNull();
   });
 });
 

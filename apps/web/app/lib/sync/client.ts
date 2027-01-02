@@ -9,22 +9,13 @@ import { authClient } from "../auth/auth-client";
 import { inTurn } from "../auth/deviceTurn";
 import { forgetUserData } from "../auth/forgetUserData";
 import { clearChangesKept } from "../auth/keptChanges";
-import { writeKept } from "../auth/keptMark";
+import { leaving, OWNER_KEY, writeKept } from "../auth/keptMark";
 import { localCopyFate } from "../auth/localCopyRules";
 import { askAfterRefusal, wiping } from "../auth/session";
 import { onPause, onResume } from "../native/platform";
 import { sessionChanged } from "../auth/sessionEpoch";
 import { holdCopy, releaseCopy, startWipe, takeOverSync } from "./copyHold";
-import {
-  isOthersCopy,
-  isTaken,
-  isTokenOf,
-  leaving,
-  nextOwner,
-  OWNER_KEY,
-  readOwner,
-  uploadFor,
-} from "./ownCopy";
+import { isOthersCopy, isTaken, isTokenOf, nextOwner, readOwner, uploadFor } from "./ownCopy";
 import { watchFileLocked } from "./fileLocked";
 import { releaseSyncLocksWhenCached } from "./pageCache";
 import { setStartupLocked } from "./startup";
@@ -257,6 +248,36 @@ const purgeFreedPages = (powersync: AbstractPowerSyncDatabase) =>
     },
   );
 
+const LOG_TRIES = 3;
+const LOG_RETRY_MS = 200;
+
+/**
+ * The phone's database keeps a write-ahead log (the browser's has none), and
+ * VACUUM writes the small new file there: the old pages stay readable in the
+ * database's file until the log is copied over it. Closing doesn't do that
+ * (PowerSync's read-only connection closes last), so it's done here, with both
+ * connections held idle. One that can't be is only warned about, never a wipe
+ * that failed: the sign-out would stay owed, and keep everyone from signing in.
+ */
+const emptyLog = async (powersync: AbstractPowerSyncDatabase) => {
+  try {
+    const emptied = await powersync.writeLock((write) =>
+      powersync.readLock(async () => {
+        for (let tries = 1; ; tries++) {
+          // Kept from finishing, it says so in its row and throws nothing. `execute` gives no rows on Android.
+          const row = await write.get<Computed<{ busy: number }>>("PRAGMA wal_checkpoint(TRUNCATE)");
+          if (Number(row.busy) === 0) return true;
+          if (tries === LOG_TRIES) return false;
+          await new Promise((resolve) => setTimeout(resolve, LOG_RETRY_MS));
+        }
+      }),
+    );
+    if (!emptied) console.warn("The local database's log is in use: deleted rows may be left in its file");
+  } catch (e) {
+    console.warn("Couldn't empty the local database's log", e);
+  }
+};
+
 /**
  * The one wipe of the previous person's rows, whenever the file changes hands
  * (sign-out's `clear`, another person's `open`): the tables, the upload's
@@ -265,7 +286,9 @@ const purgeFreedPages = (powersync: AbstractPowerSyncDatabase) =>
 const wipeTables = async (powersync: AbstractPowerSyncDatabase) => {
   await powersync.disconnectAndClear();
   forgetUploadBookkeeping();
-  return purgeFreedPages(powersync);
+  const purged = await purgeFreedPages(powersync);
+  if (import.meta.env.BUILD_TARGET === "native") await emptyLog(powersync);
+  return purged;
 };
 
 /** Make the file `userId`'s, wiped first if it's someone else's. In the file's turn. */

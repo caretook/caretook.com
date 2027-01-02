@@ -871,7 +871,7 @@ describe("Scan label", () => {
   );
 
   /** A box whose panel is too long for the moving camera, shown by its panel first (B-5419). */
-  const longPanel = async () => {
+  const longPanel = async (shown?: readonly string[]) => {
     const device = await open();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
@@ -879,7 +879,9 @@ describe("Scan label", () => {
       lines: ["Example", "Daily", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
     };
     const sure = ["Zinc 11 mg", "Iron 18 mg", "Biotin 30 mcg", "Iodine 150 mcg", "Selenium 55 mcg"];
-    const panel = { lines: ["Supplement Facts", ...sure, "Manganese ,3 mg"].map((text) => ({ text })) };
+    const panel = {
+      lines: (shown ?? ["Supplement Facts", ...sure, "Manganese ,3 mg"]).map((text) => ({ text })),
+    };
     let side = panel;
     clock.eachRead((read) => void capture.turn(side, read));
     await expect.poll(scanCue).toBe("frontFirst");
@@ -921,6 +923,22 @@ describe("Scan label", () => {
     await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toBeTruthy();
     expect([scanCue(), inReview()]).toEqual(["photoNow", false]);
 
+    await shoot(...whole);
+    await expect.poll(inReview).toBe(true);
+    expect(value("name")?.textContent).toBe("Example Daily");
+    expect(await tableLines()).toContain("Manganese 2.3 mg");
+  });
+
+  test.each([
+    ["no row of", ["Supplement Facts", "Zlnk l1 rng", "lr0n l8 rng"]],
+    // Its rows are no name of the box: the front is asked for all the same.
+    ["no heading of", ["Zlnk 11 mg 100%", "lr0n 18 mg 100%", "B1otln 30 mcg 100%", "lod1ne 150 mcg 100%"]],
+  ])("a panel the camera reads %s gets the same steps, and its photo gives the rows", async (_, rows) => {
+    const { shoot, whole, turnToFront } = await longPanel(rows);
+    await clock.passes(10_000);
+    expect([scanCue(), isResting()]).toEqual(["frontFirst", false]);
+    turnToFront();
+    await expect.poll(scanCue).toBe("photoNow");
     await shoot(...whole);
     await expect.poll(inReview).toBe(true);
     expect(value("name")?.textContent).toBe("Example Daily");

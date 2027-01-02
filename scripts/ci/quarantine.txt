@@ -47,3 +47,4 @@ apps/web/app/routes/app/groups/entry/eventLinkedEntries.browser.test.tsx	an even
 apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check a hospital dose of a medicine for home whose card nobody answered says what Save does with it now	B-5581
 apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check the contacts it names stand with the rest, the group's own marked; one Save adds and links them	B-5614
 apps/web/app/routes/app/groups/entry/entryRepeatLost.browser.test.tsx	made an Easy helper with a repeat picked focus on the Repeat button goes to the notice; put away before the save, it stays away	B-5618
+apps/web/app/routes/app/groups/timeline/edit/symptomFiles.browser.test.tsx	a symptom's edit sheet a vital's sheet takes a photo, which opens over the timeline and closes back	B-5647

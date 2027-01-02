@@ -84,6 +84,13 @@ describe("a box's name", () => {
     expect(many.read().nameless).toBeUndefined();
   });
 
+  it("keeps a front's line that says an amount and a percent in its words", () => {
+    const box = scan();
+    box.see(8, view(["Protein 25 g 100% Whey", 10]));
+    box.see(3, PANEL, [ZINC, IRON]);
+    expect(box.read().reading.values.name).toContain("100% Whey");
+  });
+
   it("is the big words of its front in place of its ingredients, which stay its lines", () => {
     const box = scan();
     box.see(8, FRONT);

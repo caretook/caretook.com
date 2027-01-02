@@ -245,13 +245,14 @@ export function liveReading<Key extends string>(
     const waited =
       wordsSince !== null && at - wordsSince >= CLOCK_BY_MS && Object.keys(beneath.values).length > 0;
     const words = known || waited ? inView : 0;
+    const blank = !inView;
     for (const text of looks) {
       const reading = readAlone(target, text.lines);
       for (const [key, value] of Object.entries<string | undefined>(reading.values) as [Key, string][])
         if (value.length > (aloneSaid[key]?.length ?? 0)) aloneSaid[key] = value;
-      turned = turnStep(spec, turned, { at, words, look: spec.look(text, reading) });
+      turned = turnStep(spec, turned, { at, words, blank, look: spec.look(text, reading) });
     }
-    if (!looks.length) turned = turnStep(spec, turned, { at, words });
+    if (!looks.length) turned = turnStep(spec, turned, { at, words, blank });
     looks = [];
   };
   /** The turn's reading, with what it doesn't count laid in from the rows gathered. */
@@ -347,6 +348,7 @@ export function liveReading<Key extends string>(
         panel,
         nameless,
         photo,
+        facts,
         frontUnread,
       } = turnReading(turnOf, turned);
       const { phase, why } = turned;
@@ -361,6 +363,7 @@ export function liveReading<Key extends string>(
         ...(panel && { panel }),
         ...(nameless && { nameless }),
         ...(photo && { photo }),
+        ...(facts && { facts }),
         ...(frontUnread && { frontUnread }),
         stands: turnOf.vital.filter((key) => turned.past?.stood[key] && !reading.doubt?.includes(key)),
       };
