@@ -72,6 +72,12 @@ export const NUMBER_TAP =
 /** A question's own buttons, never the one on its strip that opens the photo. */
 export const ANSWERS = "button:not(:disabled):not([data-scan-enlarge])";
 
+/**
+ * What was printed, in words or as its piece of the photo: a quote on its card's own ground, with a soft rule at its
+ * start like a note's quote. It has no box, so it never looks like one more answer to tap.
+ */
+const QUOTE = "border-base-300 border-s-[3px] ps-3";
+
 /** Room round the box in use, for its ring, in pixels. */
 const RING = 8;
 
@@ -152,13 +158,18 @@ export function PieceImage({
           data-scan-enlarge=""
           onClick={() => setFull(true)}
         >
-          <img
-            src={address}
-            alt=""
-            className={size ? "max-w-none" : "max-w-full"}
-            style={size ?? { width: piece.wide }}
-            data-scan-piece=""
-          />
+          {/* A dark label would melt into a dark card: there, a hairline shows where the photo ends. */}
+          <span
+            className={`after:rounded-sm relative block after:pointer-events-none after:absolute after:inset-0 after:border after:border-[light-dark(transparent,var(--color-base-300))] ${size ? "" : "w-fit max-w-full"}`}
+          >
+            <img
+              src={address}
+              alt=""
+              className={size ? "max-w-none" : "max-w-full rounded-sm"}
+              style={size ?? { width: piece.wide }}
+              data-scan-piece=""
+            />
+          </span>
         </button>
       )}
       {full && photo && (
@@ -191,7 +202,7 @@ export function PrintedPiece({
   const cut = !!piece?.picture;
   return (
     <div ref={ref} data-scan-strip={cut ? "picture" : "words"}>
-      <div className="rounded-field border-base-300 bg-base-100 overflow-hidden border px-2 py-1">
+      <div className={QUOTE}>
         <div className="grid min-h-11 grid-cols-[minmax(0,1fr)] items-center *:[grid-area:1/1]">
           {piece && (
             <div
@@ -203,14 +214,12 @@ export function PrintedPiece({
           {cut ? (
             <PieceImage piece={piece} printed={printed} />
           ) : (
-            <blockquote className="px-1 text-sm font-medium wrap-anywhere whitespace-pre-line">
+            <blockquote className="text-sm font-medium wrap-anywhere whitespace-pre-line">
               {t("review.quoted", { text: printed })}
             </blockquote>
           )}
         </div>
-        {piece && (
-          <p className={`text-muted text-end text-xs ${cut ? "" : "invisible"}`}>{t("review.cutTap")}</p>
-        )}
+        {piece && <p className={`text-muted pt-1 text-xs ${cut ? "" : "invisible"}`}>{t("review.cutTap")}</p>}
       </div>
     </div>
   );
@@ -233,20 +242,22 @@ function RowInTable({
   const size = { width: `max(100%, ${wide}px)`, marginLeft: `min(0px, 100% - ${Math.round(end * wide)}px)` };
   return (
     <div ref={ref} className="scroll-mt-2" data-scan-strip={cut ? "picture" : "words"}>
-      <div
-        className="rounded-field border-base-300 bg-base-100 grid max-w-full grid-cols-[minmax(0,1fr)] items-center overflow-hidden border *:[grid-area:1/1]"
-        style={{ width: piece.wide }}
-      >
-        <div aria-hidden="true" style={{ ...size, aspectRatio: piece.ratio }} />
-        {cut ? (
-          <PieceImage piece={piece} printed={printed} size={size} />
-        ) : (
-          <blockquote className="px-3 text-sm font-medium wrap-anywhere whitespace-pre-line">
-            {t("review.quoted", { text: printed })}
-          </blockquote>
-        )}
+      <div className={QUOTE}>
+        <div
+          className="grid max-w-full grid-cols-[minmax(0,1fr)] items-center overflow-hidden rounded-sm *:[grid-area:1/1]"
+          style={{ width: piece.wide }}
+        >
+          <div aria-hidden="true" style={{ ...size, aspectRatio: piece.ratio }} />
+          {cut ? (
+            <PieceImage piece={piece} printed={printed} size={size} />
+          ) : (
+            <blockquote className="text-sm font-medium wrap-anywhere whitespace-pre-line">
+              {t("review.quoted", { text: printed })}
+            </blockquote>
+          )}
+        </div>
+        <p className={`text-muted max-w-full pt-1 text-xs ${cut ? "" : "invisible"}`}>{t("review.cutTap")}</p>
       </div>
-      <p className={`text-muted max-w-full pt-1 text-xs ${cut ? "" : "invisible"}`}>{t("review.cutTap")}</p>
     </div>
   );
 }
@@ -517,7 +528,7 @@ export function StripQuestion({
       {view && asked.printed && <RowInTable ref={row} printed={asked.printed} piece={view} />}
       {!asked.quoted && !asked.inTable && asked.printed && (
         <div ref={row} className="scroll-mt-2" data-scan-strip="words">
-          <div className="rounded-field border-base-300 bg-base-100 border px-3 py-2">
+          <div className={QUOTE}>
             <p className="text-muted text-sm">{asked.from ?? t("review.source")}</p>
             <p className="font-medium wrap-anywhere whitespace-pre-line">{asked.printed}</p>
             {asked.printedToo?.map((words) => (
