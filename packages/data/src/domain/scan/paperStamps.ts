@@ -65,15 +65,18 @@ const ILLNESS =
   /(?:itis|osis|[ae]mia|pathy|algia|ension|tion|sion|plegia|trophy|rrhea|phagia|pnea|uria|ism|oma|sclerosis)$|^(?:diseases?|disorders?|syndrome|failure|injur(?:y|ies)|pain|fractures?|diabetes|cancer|gout|asthma|deficiency|allerg(?:y|ies)|stroke|an?gina|epilepsy|dementia|insomnia|obesity|reflux|edema|ulcers?|palsy|attack|insufficiency|pneumonia|anxiety|hernia|migraines?|psoriasis|eczema|seizures?|fever|cough|dyslipidemia|enfermedad|asma|gota|dolor|c[aá]ncer|pressure|mellitus|lupus|cholesterol|hepatitis)$/iu;
 /** A part of the body or a side, behind an illness: nobody's name ("Arthritis Knee"). */
 const BODY =
-  /^(?:left|right|bilateral|upper|lower|knees?|hips?|wrists?|foot|feet|ankles?|shoulders?|elbows?|hands?|fingers?|thumb|toes?|legs?|arms?|back|neck|spine|chest|lungs?|heart|kidneys?|liver|eyes?|ears?|skin|stomach|bladder|breasts?|prostate|colon|throat|sinus|jaw|heel|thigh|calf|groin|pelvis|abdomen|head|brain|femur|tibia|humerus|ribs?|lumbar|cervical)$/iu;
+  /^(?:left|right|bilateral|upper|lower|knees?|hips?|wrists?|foot|feet|ankles?|shoulders?|elbows?|hands?|fingers?|thumb|toes?|legs?|arms?|back|neck|spine|chest|lungs?|heart|kidneys?|liver|eyes?|ears?|skin|stomach|bladder|breasts?|prostate|colon|throat|sinus|jaw|heel|thigh|calf|groin|pelvis|abdomen|head|brain|femur|tibia|humerus|radius|ulna|fibula|patella|scapula|clavicle|sternum|sacrum|vertebrae?|dorsum|lobe|base|cecum|sigmoid|ileum|duodenum|rectum|uterus|cervix|thyroid|pancreas|spleen|esophagus|larynx|pharynx|tongue|lips?|mouth|cornea|retina|meniscus|tendon|ligament|forearm|forefoot|tonsils?|testicles?|ribs?|lumbar|cervical)$/iu;
 
-/** An illness by its letters alone; those of two are a name's first letters too, so only alone before it. */
+/**
+ * An illness by its letters alone. Those of two are a name's first letters too, so only alone before it, or behind
+ * another illness's letters; of the rest only DM is told by what is before it ("Type 2 DM").
+ */
 const BY_LETTERS =
-  /^(?:COPD|GERD|CHF|CKD|CAD|AFIB|HTN|HLD|UTI|DVT|VTE|TIA|CVA|ESRD|AKI|PVD|PAD|IBS|IBD|BPH|OSA|ADHD|PTSD|OCD|GAD|MDD|HIV|COVID|NASH|NAFLD|ALS|TBI|SLE|STEMI|NSTEMI|HFPEF|HFREF|DDD|DJD|PCOS|ARDS|MRSA|SVT|URI|BPPV|PMR|TMJ|POTS|EPOC|ERGE|HTA|IRC|IVU)$/u;
+  /^(?:COPD|GERD|CHF|CKD|CAD|AFIB|HTN|HLD|UTI|DVT|VTE|TIA|CVA|ESRD|AKI|PVD|PAD|IBS|IBD|BPH|OSA|ADHD|PTSD|OCD|GAD|MDD|HIV|COVID|NASH|NAFLD|ALS|TBI|SLE|STEMI|NSTEMI|HFPEF|HFREF|DDD|DJD|PCOS|ARDS|MRSA|SVT|URI|BPPV|PMR|TMJ|POTS|EPOC|ERGE|HTA|IRC|IVU|CABG|ACL|MCL|PCL|MVP|ACS|AAA|BPD|CRPS|DKA|ITP|LBBB|RBBB|MGUS|PFO|PMDD|RLS|RSV|SBO|CLL|CML|T[12]DM|N?IDDM)$/u;
 const BY_TWO_LETTERS = /^(?:DM|RA|OA|MS|MI|PE|HF)$/u;
 /** A word that says how or which of an illness or a part, and is no first name: "Rheumatoid", "Severe", "Distal". */
 const HOW_IT_IS =
-  /(?:al|ic|oid|ive|ed|ior|ous|ary|ar)$|^(?:severe|mild|moderate|acute|open|stage|type|grade|trigger|frozen|tennis|inner|outer|middle|nail|boxer|flank|sole|palm|arch|stress|joint|disc|nose|scalp|gum|side|both|great|big|little|ring|index)$/iu;
+  /^(?!(?:eric|dominic|cedric|frederic|omar|oscar|edgar|lamar|cesar|jamal|kamal|faisal|bilal|crystal|chantal|randal|neal|ahmed|mohamm?ed|muhammed|hamed|syed|waleed|jared|fred|alfred|wilfred|mary|rosemary|gary|cary|hilary|zachary|clive|olive|junior)$).*(?:al|ic|oid|ive|ed|ior|ous|ary|ar)$|^(?:severe|mild|moderate|acute|open|stage|type|grade|trigger|frozen|tennis|inner|outer|middle|nail|boxer|flank|sole|palm|arch|stress|joint|disc|nose|scalp|gum|side|both|great|big|little|ring|index)$/iu;
 
 /**
  * A line without the provider printed after it, and that provider's first name where it is printed. `unsure`: letters
@@ -95,7 +98,8 @@ export function withoutSigner(line: string): { text: string; first?: string; uns
     (ILLNESS.test(word) ||
       !/^\p{Lu}[\p{L}.'’-]*$/u.test(word) ||
       BY_LETTERS.test(word) ||
-      (!before && BY_TWO_LETTERS.test(word)) ||
+      (BY_TWO_LETTERS.test(word) && (!before || BY_LETTERS.test(before))) ||
+      (word === "DM" && (/^(?:[12]|I{1,2})$/u.test(before) || ILLNESS.test(before))) ||
       (/^\p{Lu}$/u.test(word) && /^(?:hepatitis|vitamin)$/iu.test(before)));
   const isName = (word: string) => !ILLNESS.test(word) && !BODY.test(word);
   const [first = "", ahead] = [words.at(-1), words.at(-2)];

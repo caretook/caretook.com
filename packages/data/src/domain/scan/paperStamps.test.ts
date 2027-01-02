@@ -43,6 +43,12 @@ test.each([
   ["Hypertension JO Okafor, MD", "Hypertension"],
   // A surname that is a part of the body too, behind a first name.
   ["Hypertension Lena Hand, MD", "Hypertension"],
+  ["Hypertension Eric Hand, MD", "Hypertension"],
+  ["Hypertension Mary Head, MD", "Hypertension"],
+  // An illness's letters behind what tells them from a name's.
+  ["Type 2 DM Lena Okafor, MD", "Type 2 DM"],
+  ["HTN DM Okafor, MD", "HTN DM"],
+  ["CABG Lena Okafor, MD", "CABG"],
 ])("%s is %s alone", (line, text) => {
   const signed = withoutSigner(line);
   expect(signed.text).toBe(text);
@@ -58,4 +64,7 @@ test.each([
   "Fracture Left Wrist, PA",
   "Hypertension Head, MD",
   "Arthritis Rheumatoid Knee, PA",
+  "Fracture Radius Hand, MD",
+  "Cellulitis Dorsum Hand, MD",
+  "Cancer Cecum Colon, MD",
 ])("%s is left whole, in doubt", (line) => expect(withoutSigner(line)).toEqual({ text: line, unsure: true }));
