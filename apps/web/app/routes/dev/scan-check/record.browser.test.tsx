@@ -257,12 +257,14 @@ test("records a food as Jot scans it: its panel's photo, its front, its check, a
   expect(photo?.picture.type).toBe("image/jpeg");
   expect(photo?.seen).toMatchObject({ live: true, taken: true, told: { width: 4032 } });
   expect(photo?.seen.lit).not.toBeNull();
+  const used = first?.events?.filter(({ what }) => what === "use") ?? [];
+  expect(used.at(-1)).toMatchObject({ n: 1, as: "joined" });
   expect(photo?.seen.text?.lines.map(({ text }) => text)).toContain("Potassium 235mg 6%");
   // Played again to its check, photo and all: what was typed or marked there is wrong, and the rest found.
   const kept = { file: "", bytes: 1, sha256: "" };
   const { facts } = playedFacts(
     { ...first!, photos: photos[0]!.map(({ seen }) => ({ ...seen, ...kept })) },
-    checkTarget(first!.day),
+    { live: checkTarget(first!.day) },
   );
   const not = Object.entries(facts).filter(([, { verdict }]) => verdict !== "found");
   expect(Object.fromEntries(not.map(([key, { verdict }]) => [key, verdict]))).toEqual({

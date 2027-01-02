@@ -12,7 +12,7 @@ import type { CaptureFailure, CaptureLight, StillText } from "~/lib/native/textC
 import type { Still, StillRefusal } from "./readStill";
 import type { LiveTurn } from "./liveReading";
 import type { OneReader, PagesRead, ScanFound, ScanPicture, ScreenReader } from "./scanFound";
-import type { OnSaw, PhotoHow } from "./scanSaw";
+import type { OnSaw, PhotoHow, PhotoUse } from "./scanSaw";
 
 import {
   cueStep,
@@ -946,6 +946,8 @@ export function useScan<Kind extends string>({
     setPhase(followed ? "live" : "file");
   };
 
+  const tellUse = (as: PhotoUse) => onSaw?.({ saw: "use", as });
+
   /** Hands on the record a photo or file gave, with what the live scan had of it. */
   const handStill = async ({ text, matches, photo }: NonNullable<typeof file.current>, again = false) => {
     const mine = turn.current;
@@ -996,6 +998,7 @@ export function useScan<Kind extends string>({
       // With nothing read of a label there is none to hold: the camera runs on, as after any device's photo.
       if (!before.current?.known) return toDevice();
       shot.current = null;
+      tellUse("refused");
       setReading(before.current.reading);
       setPanel(before.current.panel);
       setBoxed(before.current.boxed);
@@ -1015,7 +1018,11 @@ export function useScan<Kind extends string>({
     if (mayBeDevice && ofDevice({ text, photo }, readers, matches)) return toDevice();
     // A barcode nothing here knows, and no words beside it: there is nothing to hand over.
     if (!most && !text.lines.length) return setFileNote({ kind: "noWords" });
-    if (!most && (!takesWords || ofLabel)) return setFileNote({ kind: "nothing", ...(pages && { pages }) });
+    if (!most && (!takesWords || ofLabel)) {
+      if (photo) tellUse("refused");
+      return setFileNote({ kind: "nothing", ...(pages && { pages }) });
+    }
+    if (photo) tellUse(ofLabel && !!followed && matches.includes(followed) ? "joined" : "alone");
     // Where one scan follows another, a still that only may be a label (a note that names a medicine) is kept
     // as a page is: shown read as a label, field by field, it would look sure.
     const text1 = most && isOne(most) && onAnother ? forOne(most, { text, photo }) : null;
@@ -1199,6 +1206,7 @@ export function useScan<Kind extends string>({
     if (mine !== turn.current) return;
     setReadingStill(false);
     const failed = (why: FileNote) => {
+      tellUse("refused");
       // Nobody tapped for it: no message of what went wrong, only the button.
       if (how.byItself) return setMissedRows(true);
       // A scan that had said to stop goes on: the camera is what the next photo needs. Any other gets its time anew,
@@ -1262,6 +1270,7 @@ export function useScan<Kind extends string>({
     // stands whatever it shows: a panel round a bottle is never whole in one photo.
     if (panel && !long.photos.some((was) => was.panel) && panel.count < liveRows.current && !long.refused) {
       long.refused = true;
+      tellUse("refused");
       return setMissedRows(true);
     }
     // The last that was asked for, or a photo of something else: as any photo.
@@ -1285,6 +1294,7 @@ export function useScan<Kind extends string>({
         ...(picture && { picture }),
       },
     ];
+    tellUse("joined");
   };
 
   /** The photo the scan asked for gave nothing, and what was read before it waits for Done. */
