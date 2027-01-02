@@ -4,7 +4,7 @@
 
 ## The question
 
-`StripQuestion` (`components/scan/`): the question, its printed line as a picture or words, the answers as read first (3; [food](scan-food.md) 4), "Other" with its box. They come from what exists (two readings, near names), never new ones. One may set several values (`values`: a number and its range).
+`StripQuestion` (`components/scan/`): the question, its printed line as a picture or words, answers as read first (3; [food](scan-food.md) 4), "Other" with its box. They come from what exists (two readings, near names), never new. One may set several values (`values`: a number and its range).
 
 ## The sections
 
