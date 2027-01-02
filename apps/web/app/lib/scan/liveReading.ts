@@ -256,16 +256,15 @@ export function liveReading<Key extends string>(
     const waited =
       wordsSince !== null && at - wordsSince >= CLOCK_BY_MS && Object.keys(beneath.values).length > 0;
     const words = known || waited ? inView : 0;
-    const blank = !inView;
     const all = [...before, ...looks];
     before = [];
     for (const text of all) {
       const reading = readAlone(target, text.lines);
       for (const [key, value] of Object.entries<string | undefined>(reading.values) as [Key, string][])
         if (value.length > (aloneSaid[key]?.length ?? 0)) aloneSaid[key] = value;
-      turned = turnStep(spec, turned, { at, words, blank, look: spec.look(text, reading) });
+      turned = turnStep(spec, turned, { at, words, inView, look: spec.look(text, reading) });
     }
-    if (!all.length) turned = turnStep(spec, turned, { at, words, blank });
+    if (!all.length) turned = turnStep(spec, turned, { at, words, inView });
     looks = [];
   };
   /** The turn's reading, with what it doesn't count laid in from the rows gathered. */

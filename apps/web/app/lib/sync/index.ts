@@ -5,13 +5,13 @@ import type { Computed } from "./deviceRow";
 import type { FirstSyncActions } from "./firstSyncRecovery";
 import type * as SearchModuleNs from "../search/search.sync";
 
-import sqliteWasm from "@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm?url";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { claimReload, reloadAllowedIn, type ReloadEnv } from "../app-shell/staleChunk";
 import { CARE_PRIORITY, careSynced } from "./careSynced";
 import { FIRST_SYNC_RELOAD_GUARD_MS, FIRST_SYNC_RELOAD_KEY, followReconnects } from "./firstSyncRecovery";
 import { followPresses, isPressing } from "./pressHold";
 import { clearRemembered } from "./remembered";
+import { fetchSqlite } from "./sqliteFile";
 import { advanceStartup, resetStartup } from "./startup";
 import { isTurnLost, syncStall } from "./syncStall";
 
@@ -45,12 +45,7 @@ let testFirstSyncDone: boolean | null = null;
  * opened ~0.4 s sooner. Earlier, at the sign-in click, it queued ahead of the
  * session check and pushed it past its timeout.
  */
-const prefetchSqlite = () => {
-  if (typeof fetch !== "function") return;
-  void fetch(sqliteWasm, { priority: "high" })
-    .then((response) => response.body?.pipeTo(new WritableStream()))
-    .catch(() => undefined);
-};
+const prefetchSqlite = () => void fetchSqlite().catch(() => undefined);
 
 /** Open (or reuse) the local database for this user. */
 export const openSync = async (userId: string): Promise<SyncDb> => {
@@ -203,7 +198,7 @@ export const syncUserId = (): string | null => ready?.userId ?? null;
  * database is closed but not cleared, kept for its owner's next sign-in;
  * `userId`, whose session it is, says with none open whether it's theirs.
  * Resolves whether it wiped: not a copy that's someone else's by then. `unloaded` (logged) when the database's code
- * can't be had (offline, or an old page after a deploy): the file is as it was.
+ * (SQLite's too, `clear`) can't be had (offline, or an old page after a deploy): the file is as it was.
  */
 export const closeSync = async ({
   keep = false,

@@ -25,6 +25,7 @@ import {
   seenFront,
 } from "./frontName";
 import type { FoodNamer } from "./foodNamed";
+import { FEW_WORDS } from "./enough";
 import { lettersApart } from "./gatherLines";
 import { foodAfter, type FoodLook, foodSaid, type FoodSaid, type FoodSeen, NO_FOOD } from "./nutritionSeen";
 import { scanTokens } from "./scanText";
@@ -425,9 +426,14 @@ const countedParts = (was: TurnState["parts"], seen: readonly TurnPart[]): TurnS
   return parts;
 };
 
+/** The moments come several times a second: a longer gap is the reading stopped, and no more of it is time in view. */
+const MOMENT_MOST_MS = 1000;
+const withMoment = (was: { ms: number; since: number | null } | null, at: number) =>
+  (was?.ms ?? 0) + (was && was.since !== null ? Math.min(MOMENT_MOST_MS, Math.max(0, at - was.since)) : 0);
+
 /** The panel's time in view with one moment more. */
 const factsAfter = (was: FactsSeen | null, at: number, look: TurnLook | undefined, blank: boolean) => {
-  const ms = (was?.ms ?? 0) + (was && was.since !== null ? Math.max(0, at - was.since) : 0);
+  const ms = withMoment(was, at);
   if (!look) return was && { ...was, ms, since: blank || was.since === null ? null : at };
   const { facts } = look;
   if (!facts) return was && { ...was, ms, since: null };
@@ -441,19 +447,19 @@ const factsAfter = (was: FactsSeen | null, at: number, look: TurnLook | undefine
 };
 
 /**
- * A front's time in view with one moment more: a panel's view ends it, and a blank one or one with no words of its
- * own only stops its clock, so a box turned slowly uses none of it up.
+ * A front's time in view with one moment more: a panel's view ends it, and one with no words of its own, or `few` in
+ * all (blurred or moving), only stops its clock, so a box turned slowly uses none of it up.
  */
 const frontAfter = (
   was: TurnState["frontSeen"],
   at: number,
   look: TurnLook | undefined,
-  blank: boolean,
+  few: boolean,
 ): TurnState["frontSeen"] => {
   if (look?.facts || look?.panel || look?.big?.beside) return null;
-  const ms = (was?.ms ?? 0) + (was && was.since !== null ? Math.max(0, at - was.since) : 0);
-  if (look?.big?.lines.length) return { ms, since: at };
-  return was && { ms, since: look || blank || was.since === null ? null : at };
+  const ms = withMoment(was, at);
+  if (look?.big?.lines.length && !few) return { ms, since: at };
+  return was && { ms, since: look || few || was.since === null ? null : at };
 };
 
 /** Whether a panel stood in view long enough for the moving camera to have read it. */
@@ -462,7 +468,8 @@ const hadItsChance = (facts: FactsSeen | null) =>
 
 /**
  * The turn after one moment: `look` when the view changed, else the moment alone (a bottle held still is one look,
- * however long). `words`: how many are in view, 0 too while nothing says it is a label; `blank`: none are.
+ * however long). `words`: how many are in view, 0 too while nothing says it is a label; `inView`: how many are,
+ * whatever it is; enough, where it isn't told.
  *
  * It ends once the vital fields and the links all have a value, none of them has changed for `TURN_HOLD_MS` over
  * `TURN_HOLD_LOOKS` new looks, and each vital one is sure; else at `TURN_LIMIT_MS`, with what is there. Decided, it
@@ -474,10 +481,15 @@ const hadItsChance = (facts: FactsSeen | null) =>
 export function turnStep<Key extends string>(
   spec: TurnSpec<Key>,
   was: TurnState<Key>,
-  { at, words, look, blank = false }: { at: number; words: number; look?: TurnLook<Key>; blank?: boolean },
+  {
+    at,
+    words,
+    look,
+    inView = FEW_WORDS,
+  }: { at: number; words: number; look?: TurnLook<Key>; inView?: number },
 ): TurnState<Key> {
   if (was.phase === "decided") return was;
-  const facts = factsAfter(was.facts, at, look, blank);
+  const facts = factsAfter(was.facts, at, look, !inView);
   // Its heading may never be read: its table says as much, in view for long, or once a bottle's time is up.
   const late = was.begun !== null && at - was.begun >= TURN_LIMIT_MS;
   const byTable = facts && (hadItsChance(facts) || late) ? facts.kind : null;
@@ -490,7 +502,7 @@ export function turnStep<Key extends string>(
       servings: { ...was.servings, [look.serving]: (was.servings[look.serving] ?? 0) + 1 },
     }),
     ...(look?.big && { views: [...was.views, look.big] }),
-    frontSeen: frontAfter(was.frontSeen, at, look, blank),
+    frontSeen: frontAfter(was.frontSeen, at, look, inView < FEW_WORDS),
     ...(look?.food && { food: foodAfter(was.food, look.food, at) }),
     ...(look && { counts: counted(spec, was, look), looks: was.looks + 1 }),
   };
