@@ -2069,6 +2069,81 @@ describe("a whole list", () => {
     expect([await stopsOf(device, "Lisinopril"), await stopsOf(device, "Warfarin")]).toEqual(was);
   });
 
+  test("two lines that stop one medicine stop it once, on the day the second prints", async () => {
+    const device = await open({
+      fixtures: [
+        world(),
+        fx.medication({
+          name: "Warfarin",
+          strength: null,
+          startedOn: "2019-01-05",
+          schedule: { type: "unknown" },
+        }),
+      ],
+    });
+    await userEvent.click(scanButton());
+    capture.still = statesOf(
+      ["Warfarin", "5 mg", "Discontinued"],
+      ["Warfarin", "10 mg", "Discontinued 03/02/2020"],
+    );
+    await pickPhoto();
+    await yesTo("Warfarin");
+    await expect.poll(() => page.getByRole("checkbox", { name: /^Stop Warfarin/ }).elements().length).toBe(1);
+    await yesTo("Warfarin");
+    await userEvent.click(page.getByRole("button", { name: "Stop 1", exact: true }));
+    await expect
+      .poll(() => stopsOf(device, "Warfarin"))
+      .toMatchObject([{ status: "discontinued", stopped_on: "2020-03-02" }]);
+  });
+
+  test("a stopped line that may mean either of two asks which, and stops the one picked", async () => {
+    const other = fx.medication({
+      name: "Lisinopril",
+      strength: "40 mg",
+      directions: "1 at night",
+      schedule: { type: "unknown" },
+    });
+    const device = await open({ fixtures: [world(), other] });
+    await userEvent.click(scanButton());
+    capture.still = statesOf(["Lisinopril", "20 mg", "Discontinued"], ["Aspirin", "81 mg", "Active"]);
+    await pickPhoto();
+    const which = await found(() => document.querySelector<HTMLElement>('[data-scan-ask$="-which"]'));
+    // Nothing is stopped before it is known which.
+    expect(document.querySelector('[data-scan-act="stop"]')).toBeNull();
+    await userEvent.click(page.elementLocator(which).getByRole("button", { name: /40\smg.*at night/ }));
+    const card = await found(() => document.querySelector<HTMLElement>('[data-scan-act="stop"]'));
+    expect(card.textContent).toMatch(/20\smg.*40\smg/);
+    await yesTo("Lisinopril");
+    await userEvent.click(await directionsAnswer("Aspirin", "yes"));
+    await userEvent.click(page.getByRole("button", { name: "Add 1, stop 1" }));
+    await expect
+      .poll(async () =>
+        (await stopsOf(device, "Lisinopril")).map(({ id, status }) => [id === other.id, status]).sort(),
+      )
+      .toEqual([
+        [false, "current"],
+        [true, "discontinued"],
+      ]);
+  });
+
+  test("a line on hold stands in sight with nothing to tick, and neither stops nor adds", async () => {
+    const device = await open();
+    const was = await stopsOf(device, "Lisinopril");
+    await userEvent.click(scanButton());
+    capture.still = statesOf(["Lisinopril", "10 mg", "On hold"], ["Aspirin", "81 mg", "Active"]);
+    await pickPhoto();
+    await userEvent.click(await directionsAnswer("Aspirin", "yes"));
+    const line = await found(() =>
+      document.querySelector<HTMLElement>("[data-scan-part=stays] [data-scan-row]"),
+    );
+    expect(line.textContent).toContain("Lisinopril");
+    expect(line.querySelector("input, [data-scan-as], [data-scan-yes]")).toBeNull();
+    expect(line.closest("details")).toBeNull();
+    await userEvent.click(page.getByRole("button", { name: /^Add 1 / }));
+    await expect.poll(async () => (await live(device)).map((one) => one.name)).toContain("Aspirin");
+    expect(await stopsOf(device, "Lisinopril")).toEqual(was);
+  });
+
   test("a row's directions corrected to ones whose times are only near wait for a look", async () => {
     await open();
     await userEvent.click(scanButton());

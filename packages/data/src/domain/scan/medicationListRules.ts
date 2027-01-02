@@ -73,7 +73,7 @@ const KNOWN_AS =
 // status column or after "Status:", on a line of its own under it, straight after its name, strength and form,
 // or in brackets. Anywhere else the words are a part of its directions ("do not stop taking"), which they
 // never cut, and the medicine is current.
-const STOPPED_PLAINLY =
+export const STOPPED_PLAINLY =
   "discontinued|stopped(?: taking)?|d\\/c(?:'?e?d)?|dc'?e?d|inactive|no longer tak(?:ing|en)|not taking|" +
   "suspendid[oa]s?|descontinuad[oa]s?|interrumpid[oa]s?|inactiv[oa]s?|ya no (?:lo |la |se )?toma|" +
   "dej(?:ar|e|[oó]) de tomar(?:l[oa])?";
@@ -97,7 +97,8 @@ const A_STOP = new RegExp(`[\\s,;:–—-]+(?:${STOPPED})(?![\\p{L}\\p{N}])`, "i
 const BARE_STOPPED = new RegExp(`^\\W*(?:${STOPPED})\\W*$`, "i");
 /** Kept from being taken for now, said at a line's start. "Hold" alone is an order for a dose ("Hold morning
  * dose the day of surgery"), and a state only in a cell that asks for one. */
-const ON_HOLD = /^\W*(?:(?:on|en) hold|held|en pausa|en espera)(?![\p{L}\p{N}])/iu;
+export const HELD = "(?:on|en) hold|held|en pausa|en espera";
+const ON_HOLD = new RegExp(`^\\W*(?:${HELD})(?![\\p{L}\\p{N}])`, "iu");
 const HOLD_CELL = /^\W*(?:hold|holding)\W*$/i;
 /**
  * A state at a line's end, set off by a mark or in brackets: "- ON HOLD", "- HOLD", "(on hold until seen)",
@@ -105,12 +106,12 @@ const HOLD_CELL = /^\W*(?:hold|holding)\W*$/i;
  * after a comma the bare word is an order too ("Inhale 2 puffs, hold").
  */
 const END_STATE = new RegExp(
-  `(?:\\s+[-–—]\\s*|\\s*[,;]\\s+(?!hold)|\\s*\\(\\s*)(?:(?:(?:on|en) hold|hold|held|holding|en pausa|en espera)` +
+  `(?:\\s+[-–—]\\s*|\\s*[,;]\\s+(?!hold)|\\s*\\(\\s*)(?:(?:${HELD}|hold|holding)` +
     `(?:\\s+(?:until|till|for now|pending|per|hasta|por ahora)\\b[^()]*)?|(?:${STOPPED_PLAINLY}))\\)?\\W*$`,
   "iu",
 );
 /** The same with no mark, straight after the strength and form: "5 mg ON HOLD". */
-const HOLD_END = /(?:^|\s)(?:(?:on|en) hold|held|en pausa|en espera)\W*$/iu;
+const HOLD_END = new RegExp(`(?:^|\\s)(?:${HELD})\\W*$`, "iu");
 /**
  * A sentence that names the medicine it says was stopped: "Stopped the gabapentin in October", "I have stopped
  * her amiodarone". It is said of that one, wherever the line stands, and never of the entry it stands under.
