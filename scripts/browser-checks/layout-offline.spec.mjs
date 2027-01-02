@@ -30,6 +30,7 @@ import {
   assetsSettled,
   DEV_FAMILY,
   expect as fixturesExpect,
+  progress,
   psql,
   signIn,
   signOut,
@@ -45,11 +46,6 @@ import {
 const HANG_MS = 60_000;
 const expect = fixturesExpect.configure({ timeout: HANG_MS });
 test.use({ actionTimeout: HANG_MS, navigationTimeout: HANG_MS });
-/**
- * A line for a wait done: the runner ends a check that prints nothing for 90 s, which two waits in a row can
- * reach. A passed test.step prints its own.
- */
-const progress = (what) => console.log(`  ${what}  [${Math.round(performance.now() / 1000)} s]`);
 
 const EMAIL = "member@example.com";
 
@@ -107,7 +103,6 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
     const d = await device("member", { offlineable: true });
     const { page } = d;
     await signIn(page, EMAIL);
-    progress("signed in");
     await expect(rows(page).first()).toBeVisible();
     progress("the first rows are here");
     const timeline = new URL(page.url()).pathname;
@@ -298,7 +293,6 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
     progress("offline: the change is pending");
     d.offline(false);
     await signOut(page);
-    progress("Sign out is tapped");
     await page.waitForURL((url) => url.pathname === "/sign-in");
     progress("signed out");
     await test.step("sign-out clears pending changes", async () => {
@@ -322,7 +316,6 @@ test("offline with an empty HTTP cache: the app still opens from the worker's ca
   const d = await device("caretaker", { offlineable: true });
   const { page, context } = d;
   await signIn(page, "caretaker@example.com");
-  progress("signed in");
   await expect(rows(page).first()).toBeVisible();
   progress("the first rows are here");
   const timeline = new URL(page.url()).pathname;

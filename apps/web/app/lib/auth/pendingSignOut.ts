@@ -2,6 +2,7 @@ import { tokenStore } from "../native/tokenStore";
 import { authClient } from "./auth-client";
 import { NETWORK_ANSWER_MS, sessionOutcome, withTimeout } from "./sessionRules";
 import { copyOwner } from "./keptMark";
+import type { finishOwedWipe as FinishOwedWipe } from "./session";
 import type { OwedSignOut } from "./signOutMarks";
 import { owedSignOut, writeOwed } from "./signOutMarks";
 
@@ -130,11 +131,8 @@ export const cookieSession = async (): Promise<
  */
 export type PendingSignOut = "none" | "pending" | "signedOut" | "kept";
 
-/**
- * The device's wipe, where it's still owed. Its code is loaded only then: `unloaded` when it can't be had (offline, or
- * an old page after a deploy), which a connection or a reload mends, and a wipe that `failed` may not be mended by.
- */
-const wipeOwed = async (): Promise<"done" | "failed" | "unloaded"> => {
+/** The device's wipe, where it's still owed, and what came of it (`finishOwedWipe`). Its code is loaded only then. */
+const wipeOwed = async (): ReturnType<typeof FinishOwedWipe> => {
   if (!owedSignOut()?.wipe) return "done";
   const code = await import("./session").catch((e: unknown) => {
     console.error("Couldn't load what finishes a sign-out's wipe", e);
@@ -142,7 +140,7 @@ const wipeOwed = async (): Promise<"done" | "failed" | "unloaded"> => {
   });
   if (!code) return "unloaded";
   try {
-    return (await code.finishOwedWipe()) ? "done" : "failed";
+    return await code.finishOwedWipe();
   } catch (e) {
     console.error("Couldn't finish a sign-out's wipe", e);
     return "failed";
