@@ -1,0 +1,62 @@
+import { describe, expect, test } from "vitest";
+
+import { parseQuickEntry, type QuickEntryContext } from "../../db/schema/assistant/quickEntry";
+
+// How someone was after what a line tells: a symptom of its own beside the note, where the line says it plainly.
+
+const context: QuickEntryContext = {
+  now: new Date("2026-11-20T18:30:00.000Z"),
+  timeZone: "America/Los_Angeles",
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
+  medications: [],
+  providers: [],
+};
+const read = (line: string) =>
+  parseQuickEntry(line, context).parts.map((part) => {
+    const action = part.readings[0]!.actions[0]!;
+    if (action.type === "logSymptom") return { symptom: action.name, severity: action.severity };
+    return action.type === "addNote" ? action.title : action.type;
+  });
+
+describe("a symptom after what a note tells", () => {
+  test.each([
+    ["She walked to the mailbox and was dizzy after", "She walked to the mailbox", "Dizziness"],
+    ["Mom walked around the block, then felt a bit nauseous", "Mom walked around the block", "Nausea"],
+    [
+      "My wife climbed the stairs and was short of breath",
+      "My wife climbed the stairs",
+      "Shortness of breath",
+    ],
+    ["This morning he walked the dog but got tired afterwards.", "This morning he walked the dog", "Fatigue"],
+  ])("%s", (line, note, symptom) => {
+    expect(read(line)).toEqual([note, { symptom, severity: null }]);
+  });
+
+  test("is of the day the line says", () => {
+    const at = parseQuickEntry("Yesterday she walked to the park and was dizzy after", context).parts.map(
+      (part) => {
+        const action = part.readings[0]!.actions[0]!;
+        return "occurredAt" in action ? action.occurredAt.slice(0, 10) : null;
+      },
+    );
+    expect(at).toEqual(["2026-11-19", "2026-11-19"]);
+  });
+
+  test.each([
+    "She walked to the mailbox and wasn't dizzy",
+    "She never walked to the mailbox and was dizzy",
+    "She walked to the mailbox and was dizzy last week",
+    "Last week she walked to the mailbox and was dizzy",
+    "Dr. Lee said she walked and was dizzy",
+    "She might walk to the mailbox and get dizzy",
+    "We walked to the mailbox and I was dizzy after",
+    "Her sister visited and was tired after",
+    "Mom's friend visited and was tired after",
+    "The nurse came and was sick",
+    "She walked to the mailbox and was less dizzy",
+    "She walked to the store and was sick of waiting",
+    "She took a walk and was dizzy after?",
+  ])("stays one note: %s", (line) => {
+    expect(read(line)).toEqual([line]);
+  });
+});

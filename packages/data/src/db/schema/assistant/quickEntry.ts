@@ -8128,7 +8128,7 @@ const AFTER_OTHER =
 
 /** Words of what is left or on its way, not of what was given: "tylenol now out of stock". */
 const OF_STOCK =
-  /\b(?:out of|stock|(?:re)?order\w*|refill\w*|(?:ran|runs?|running)\s+(?:\w+\s+)?(?:out|low)|from the pharmacy|pharmacy (?:has|had|is|was|called|says|said))\b/i;
+  /\b(?:out of|stock|(?:re)?order\w*|refill\w*|(?:ran|runs?|running)\s+(?:\w+\s+)?(?:out|low)|from the pharmacy|(?:ready|waiting|available)\s+(?:at|for|to)|(?:for|to)\s+pick-?\s?up|pharmacy (?:has|had|is|was|called|says|said))\b/i;
 /** What was done before or after it says when it was given, whatever its words: "tylenol before running errands". */
 const BEFORE_OR_AFTER = /\b(?:before|after)\b.*/is;
 
@@ -8596,6 +8596,45 @@ const refineTime = (
 const namesMedicationWord = (context: QuickEntryContext) => (word: string) =>
   matchMedications(context, [{ raw: word, w: word }], [0]).length > 0;
 
+/** Who a line of care is about, as it opens: "Mom walked …", "This morning she walked …", "My wife walked …". */
+const ABOUT_THEM =
+  /^(?:(?:this|in|the|at|on|today|yesterday|tonight|earlier|later|last|night|morning|afternoon|evening|after|before|breakfast|lunch|dinner|ok|so|um|and|then|my|our|\d[\d:]*|[ap]m)[\s,]+)*(?:she|he|mom|mum|mommy|mama|dad|daddy|papa|mother|father|wife|husband|gran|granny|grandma|grandpa|nana|client|patient|resident)(?![\p{L}\p{N}'’])(?!\s+(?:and|or|&)\s)/iu;
+/** Words that say a thing didn't happen, may, is somebody's word, or was of another time or person. */
+const NOT_PLAINLY =
+  /(?<![\p{L}\p{N}])(?:no|not|never|none|nor|without|\p{L}+n['’]?t|if|unless|whether|can|could|may|might|will|would|should|when(?:ever)?|always|usually|often|sometimes|says?|said|tells?|told|thinks?|thought|asked|reports?|reported|denie[sd]|worr\p{L}+|afraid|last\s+(?:week|month|year|time)|ago|used\s+to|i|i['’]\p{L}+|im|ive|me|my|we|we['’]\p{L}+|us|our)(?![\p{L}\p{N}])/iu;
+/** How the person was after what a line tells: "… and was dizzy after", "…, then she felt a bit nauseous". */
+const WAS_AFTER =
+  /(?:\s*,\s*(?:(?:and|but)\s+)?(?:then\s+)?|\s+(?:and|but)\s+(?:then\s+)?|\s+then\s+)(?:(?:she|he)\s+)?(?:was|felt|got|looked|seemed)\s+(?:(?:a\s+(?:bit|little)|very|really|so|pretty|quite|super|extremely|slightly|kind\s+of|kinda)\s+)?(dizzy|light[- ]?headed|faint|nauseous|nauseated|tired|fatigued|exhausted|weak|confused|disoriented|anxious|agitated|restless|itchy|swollen|shaky|achy|sore|feverish|sweaty|tearful|drowsy|sleepy|lethargic|groggy|unwell|sick|stiff|breathless|short\s+of\s+breath)(?:\s+(?:right\s+)?after(?:wards?)?)?\s*[.!]*$/iu;
+
+/**
+ * A note that ends in how the person was, and the symptom apart from it: "She walked to the mailbox and was dizzy
+ * after" is the walk's note and Dizziness, no rating. Only a clause that says nothing more, of them alone, of this
+ * time; else the note stays whole.
+ */
+const symptomApart = (part: QuickEntryPart, context: QuickEntryContext): QuickEntryPart[] => {
+  const note = best(part).actions[0];
+  if (!addsNothing(part) || note?.type !== "addNote") return [part];
+  const said = WAS_AFTER.exec(part.text);
+  const rest = said && part.text.slice(0, said.index).trim();
+  if (!rest || tokenize(rest).length < 2) return [part];
+  // "My wife" is who it is about, not the writer.
+  const plain = rest.replace(/^((?:.*,\s*)?)(?:my|our)\s+/iu, "$1");
+  if (!ABOUT_THEM.test(rest) || NOT_PLAINLY.test(plain)) return [part];
+  const felt = parsePart(said[1]!, context, null).part.readings.find(
+    (r) => r.actions[0]?.type === "logSymptom",
+  );
+  const symptom = felt?.actions[0];
+  const walked = parsePart(rest, context, null, { keepNote: true }).part;
+  if (symptom?.type !== "logSymptom" || !addsNothing(walked)) return [part];
+  const clause = part.text.slice(said.index).replace(/^[\s,]*(?:(?:and|but|then)\s+)*/iu, "");
+  const whole = parsePart(clause, context, null).part;
+  const own = {
+    ...felt!,
+    actions: [{ ...symptom, occurredAt: note.occurredAt }],
+  } satisfies QuickEntryReading;
+  return [walked, { ...whole, readings: [own, ...whole.readings.filter((r) => r.kind === "note")] }];
+};
+
 /** Whether a word is one for something felt ("nausea", "dizzy"). */
 const namesSymptomWord = (word: string) =>
   SYMPTOM_STEMS.some((stem) => !stem.includes(" ") && word.startsWith(stem));
@@ -8787,7 +8826,8 @@ export const parseQuickEntry = (typed: string, context: QuickEntryContext): Quic
     }
     parts.push(...groups.flatMap(settle));
   }
-  return { parts: withListedMedicine(mergeVitals(takenBackLater(parts, context)), text, context) };
+  const told = takenBackLater(parts, context).flatMap((part) => symptomApart(part, context));
+  return { parts: withListedMedicine(mergeVitals(told), text, context) };
 };
 
 /** A line that is one listed medicine the group lacks and nothing more, offered as one to add: no log is read in it. */
