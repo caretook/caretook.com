@@ -129,7 +129,10 @@ describe("a blood pressure put right leaves every other vital as said", () => {
     ["BP 130/80. Gave metformin. Pulse 72. Wait, 138/82", ["bp 130/80", "heartRate 72", "bp 138/82"]],
     ["BP 130/80 at 8. Pulse 72. Wait, 138/82 at 9", ["bp 130/80", "heartRate 72", "bp 138/82"]],
     ["BP 130/80 at 8. Wait, 138/82 at 9", ["bp 130/80", "bp 138/82"]],
-    ["BP 130/80 at 8. Wait, 138/82 at 8", ["bp 138/82"]],
+    ["Gave metformin and BP 130/80 at 8. Wait, 138/82 at 9", ["bp 130/80", "bp 138/82"]],
+    // One time said two ways is one reading, and another entry's time is none of its own.
+    ["BP 130/80 at 8 am. Wait, 138/82 at 8:00", ["bp 138/82"]],
+    ["Pain 5 at 8, BP 130/80, wait, 138/82 at 9", ["bp 138/82"]],
     // A time or "percent" belongs to the other vital, and a later sentence's time to neither.
     ["BP 130/80. Oxygen 97 percent at 8. Wait, 138/82", ["bp 138/82", "spo2 97"]],
     ["BP 130/80. Pulse 72. Wait, 138/82. Gave metformin at 9", ["bp 138/82", "heartRate 72"]],
@@ -215,6 +218,21 @@ describe("a medicine with its own status after a pause costs no dose said before
       ["1 given 2:00 PM", "0 given 2:00 PM"],
     ],
     [
+      "Gave lisinopril and metformin. Wait, lisinopril, and she took it",
+      ["1 given 2:00 PM", "0 given 2:00 PM"],
+    ],
+    // Not where more is said of it, which would go to the other medicine.
+    [
+      "Gave Tylenol and metformin. Wait, Tylenol taken, two of them",
+      ["2 given 2:00 PM", "0 given 2:00 PM", "2 given 2:00 PM"],
+    ],
+    // Nor where the one before has a time of its own, or came back up.
+    [
+      "Gave Tylenol at 8 and metformin at 9. Hold on, Tylenol given",
+      ["2 given 8:00 AM", "0 given 9:00 AM", "2 given 2:00 PM"],
+    ],
+    ["Gave Tylenol, she threw it up. Wait, Tylenol taken", ["2 given 2:00 PM", "2 given 2:00 PM"]],
+    [
       "Gave lisinopril and metformin. Wait, lisinopril, she took it again",
       ["1 given 2:00 PM", "0 given 2:00 PM", "1 given 2:00 PM"],
     ],
@@ -223,6 +241,10 @@ describe("a medicine with its own status after a pause costs no dose said before
     ["Gave metformin, wait, it was the lisinopril, she took it with food", ["1 given 2:00 PM"]],
   ])("%s", (line, all) => {
     expect(doses(line)).toEqual(all);
+  });
+
+  test("yesterday's dose is not the one given now", () => {
+    expect(doses("Gave Tylenol yesterday. Wait, Tylenol taken")).toHaveLength(2);
   });
 });
 
