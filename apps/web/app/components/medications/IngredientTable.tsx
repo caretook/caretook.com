@@ -34,11 +34,14 @@ export function IngredientTable({
   lines,
   onTap,
   disabled,
+  heads,
   className = "",
 }: {
   lines: readonly TableLine[];
   onTap?: (key: string) => void;
   disabled?: boolean;
+  /** Its two headings, where its lines are no ingredients. */
+  heads?: { name: string; amount: string };
   className?: string;
 }) {
   const t = useText(medications);
@@ -81,8 +84,8 @@ export function IngredientTable({
         aria-hidden="true"
         className={`${columns} text-muted border-base-300 border-b pb-1 text-sm font-medium`}
       >
-        <span>{t("ingredients.name")}</span>
-        <span className="text-end">{t("ingredients.amount")}</span>
+        <span>{heads?.name ?? t("ingredients.name")}</span>
+        <span className="text-end">{heads?.amount ?? t("ingredients.amount")}</span>
       </div>
       <ul className="divide-base-300 divide-y">
         {lines.map((line) => (

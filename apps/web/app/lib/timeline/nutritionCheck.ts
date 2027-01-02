@@ -1,0 +1,321 @@
+import type { ScannedNutrition, ScanRow } from "@caretook/data/domain";
+import type { Words } from "@caretook/data/i18n";
+import type { Nutrient, NutritionDetails, UnitChoices } from "@caretook/data/schema";
+import type { StripAnswer, StripAsk } from "~/components/scan";
+import type { ReviewRow, ReviewRules } from "../scan/reviewRows";
+import type { NutritionTitle } from "./nutritionTitles.sync";
+
+import { nutritionAsHad, servingVolume } from "@caretook/data/domain";
+import { ENGLISH, nutritionText, scan } from "@caretook/data/i18n";
+import {
+  energyText,
+  NUTRIENT_MAX,
+  NUTRIENTS,
+  NUTRITION_LIMITS,
+  TIMELINE_LIMITS,
+} from "@caretook/data/schema";
+import { foldName } from "./timelineFilterQuery.sync";
+
+// One scanned food or drink on its way through its quick check (`NutritionLabelCheck`): its reading as the shared
+// review's one row, what is asked of it, and the entry it is saved as. Its numbers are one serving's throughout;
+// only `nutritionAsHad` multiplies. Pure.
+
+export const NUTRIENT_KEYS = Object.keys(NUTRIENTS) as Nutrient[];
+/** `had`: how many servings. `volume`: one serving's. `at`: when, as the phone's own box writes it. */
+export type FoodField = "name" | "had" | "serving" | "calories" | "volume" | "item" | "at" | Nutrient;
+type Values = Partial<Record<FoodField, string>>;
+type Row = Pick<ReviewRow<FoodField>, "values" | "unsure">;
+type Scanned = ScannedNutrition;
+
+const SERVING_MAX = NUTRITION_LIMITS.serving.max;
+const SERVINGS_MAX = NUTRITION_LIMITS.servings.max;
+/** How many of the group's own foods are offered beside the front's words. */
+const NEAR = 3;
+/** A word this short ("of", "no") says nothing of which food it is. */
+const WORD = 3;
+
+export const isNutrient = (key: string): key is Nutrient => key in NUTRIENTS;
+
+/** A number as it may be typed: "1/2", "1,5" and "1.5 g" too. Null: none. */
+const numberIn = (typed: string): number | null => {
+  const [, top, under] = /^(\d+)\s*\/\s*(\d+)$/.exec(typed.trim()) ?? [];
+  if (top && Number(under)) return Number(top) / Number(under);
+  // A comma before three digits parts thousands, as the panel prints them.
+  const [number] = /^\d*[.,]?\d+/.exec(typed.trim().replace(/^(\d{1,3}),(?=\d{3}(\D|$))/, "$1")) ?? [];
+  return number ? Number(number.replace(",", ".")) : null;
+};
+const within = (value: number | null, max: number): value is number => value !== null && value <= max;
+const plain = (value: number, decimals: number) =>
+  String(Math.round(value * 10 ** decimals) / 10 ** decimals);
+
+/** A nutrient's amount as the check keeps and shows it: with its unit, which the panel always prints. */
+const amountOf = (key: Nutrient, value: number) => `${plain(value, 2)} ${NUTRIENTS[key].unit}`;
+
+/** A value as the check keeps it: within what an entry holds, and "" where it is none. */
+export const acceptFood = (key: FoodField, typed: string): string => {
+  if (key === "name") return typed.slice(0, TIMELINE_LIMITS.title);
+  if (key === "serving") return typed.slice(0, SERVING_MAX);
+  if (key === "item") return typed === "drink" ? "drink" : "food";
+  if (key === "at") return Number.isNaN(Date.parse(typed)) ? "" : typed;
+  if (key === "volume") {
+    const volume = servingVolume(typed) ?? numberIn(typed);
+    return volume && within(volume, NUTRITION_LIMITS.volume.max) ? `${plain(volume, 0)} mL` : "";
+  }
+  const value = numberIn(typed);
+  if (key === "had") return value && within(value, SERVINGS_MAX) ? plain(value, 4) : "";
+  if (key === "calories") return within(value, NUTRITION_LIMITS.energy.max) ? plain(value, 0) : "";
+  return within(value, NUTRIENT_MAX[NUTRIENTS[key].unit]) ? amountOf(key, value) : "";
+};
+
+/** A local time as the phone's own box for one writes it: "2026-12-18T21:00". */
+export const momentAt = (at: Date): string => {
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
+};
+
+/** The values that stand: one still in doubt is nobody's word yet, and is saved by none. */
+const standing = ({ values, unsure }: Row): Values =>
+  Object.fromEntries(Object.entries(values).filter(([key]) => !unsure.includes(key as FoodField)));
+
+/** What the check as it stands would save, of this many servings. */
+const asHad = (row: Row, had: number) => {
+  const values = standing(row);
+  const amount = (key: FoodField) => (values[key] ? numberIn(values[key]) : null);
+  const volume = amount("volume");
+  return nutritionAsHad(
+    {
+      item: "food",
+      serving: values.serving ? { text: values.serving } : null,
+      ...(values.calories && { calories: { amount: amount("calories") } }),
+      nutrients: Object.fromEntries(
+        NUTRIENT_KEYS.flatMap((key) => (values[key] ? [[key, { amount: amount(key) }]] : [])),
+      ),
+    },
+    had,
+    { item: values.item === "drink" ? "drink" : "food", ...(volume && { volume }) },
+  );
+};
+
+/** The entry the check as it stands is saved as; null while it can't be one. */
+export function checkedFood(row: Row): { title?: string; at: string; details: NutritionDetails } | null {
+  const { name, had, at } = standing(row);
+  const { details } = had ? asHad(row, Number(had)) : {};
+  return details
+    ? { ...(name && { title: name }), at: new Date(at ?? Date.now()).toISOString(), details }
+    : null;
+}
+
+/** The group's foods that share a whole word with a name, in the order given (the most logged first). */
+export const nearTitles = (titles: readonly NutritionTitle[], name: string): string[] => {
+  const wordsOf = (text: string) =>
+    foldName(text)
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((word) => word.length >= WORD);
+  const own = new Set(wordsOf(name));
+  return titles
+    .map(({ title }) => title)
+    .filter((title) => foldName(title) !== foldName(name) && wordsOf(title).some((word) => own.has(word)))
+    .slice(0, NEAR);
+};
+
+/** The scanned food as the review's one row. What nobody can read off a package, how much was had, is always asked. */
+export function foodRow(scanned: Scanned, now: Date): ScanRow<FoodField> {
+  const values: Values = { item: scanned.item, at: momentAt(now) };
+  const unsure: FoodField[] = ["name"];
+  if (scanned.name) values.name = acceptFood("name", scanned.name.text);
+  if (scanned.serving) values.serving = acceptFood("serving", scanned.serving.text);
+  // Of a front alone, or a panel of two columns, no serving was there to read: only the calories are worth asking.
+  if (scanned.serving ? scanned.serving.doubt : scanned.panel && !scanned.unread) unsure.push("serving");
+  const { calories } = scanned;
+  if (calories?.amount != null) values.calories = acceptFood("calories", String(calories.amount));
+  if (!values.calories || calories?.doubt) unsure.push("calories");
+  for (const key of NUTRIENT_KEYS) {
+    const read = scanned.nutrients[key];
+    if (!read) continue;
+    if (read.amount !== null) values[key] = acceptFood(key, String(read.amount));
+    if (!values[key]) delete values[key];
+    if (read.doubt || !values[key]) unsure.push(key);
+  }
+  unsure.push("had");
+  if (lacksVolume(values)) unsure.push("volume");
+  return { reading: { values, unsure }, source: "" };
+}
+
+/** A drink's entry holds how much was drunk: a serving of "1 can" doesn't say. */
+const lacksVolume = ({ item, serving, volume }: Values) =>
+  item === "drink" && !volume && !(serving && servingVolume(serving));
+
+/**
+ * What an edit newly leaves to be asked: how much, once emptied (it is asked from the start), a drink's volume, and a
+ * total no entry would hold.
+ */
+const leftBy = (values: Values, key: FoodField): FoodField[] => {
+  const had = Number(values.had ?? 0);
+  return [
+    ...(!had && key === "had" ? (["had"] as const) : []),
+    ...(lacksVolume(values) ? (["volume"] as const) : []),
+    ...(had ? asHad({ values, unsure: [] }, had).over : []),
+  ];
+};
+
+export const foodRules: ReviewRules<FoodField> = {
+  // The one thing no entry is saved without. Its name may stay empty.
+  name: "had",
+  isHere: () => false,
+  same: () => "",
+  // Only an answer settles what is asked: a look at the other values doesn't.
+  holds: (key) => key !== "item" && key !== "at",
+  edited: (values, key) => {
+    const unsure = leftBy(values, key);
+    return { values, unsure, ...(!unsure.includes("volume") && { settles: ["volume"] as const }) };
+  },
+};
+/** What an answer or an edit may bring, beyond what the check opened with. */
+export const LATER: readonly FoodField[] = ["volume", "calories", ...NUTRIENT_KEYS];
+
+/** The printed row of each value, as the panel's photo shows it; the name's are the front's. */
+export const printedFood = (scanned: Scanned): { key: FoodField; printed: string }[] => {
+  const serving = scanned.serving?.row;
+  const rows: [FoodField, string | undefined][] = [
+    ["name", scanned.name?.rows.join("\n")],
+    ["serving", serving],
+    ["had", serving],
+    ["volume", serving],
+    ["calories", scanned.calories?.row],
+    ...NUTRIENT_KEYS.map((key): [FoodField, string | undefined] => [key, scanned.nutrients[key]?.row]),
+  ];
+  return rows.flatMap(([key, printed]) => (printed ? [{ key, printed }] : []));
+};
+
+/** How many servings, in words. */
+export const hadWord = (had: string, words: Words = ENGLISH): string => {
+  const t = words.of(scan);
+  return had === "0.5"
+    ? t("food.half")
+    : t("food.servings", { count: Number(had), number: Number(had).toLocaleString(words.locale) });
+};
+
+export type FoodAsk = StripAsk & { key: FoodField; needed?: true };
+type Around = {
+  titles: Record<"food" | "drink", readonly NutritionTitle[]>;
+  units: UnitChoices;
+  words?: Words;
+};
+
+/** What one value is asked by: in its card, or in its line of the table. */
+export function foodAsk(scanned: Scanned, row: Row, key: FoodField, around: Around): FoodAsk {
+  const { titles, units, words = ENGLISH } = around;
+  const t = words.of(scan);
+  const printed = printedFood(scanned).find((one) => one.key === key)?.printed;
+  const from = { from: t("check.from"), ...(printed && { printed }) };
+  const maybe = { none: t("check.none") };
+  if (key === "name") {
+    const front = scanned.name && acceptFood("name", scanned.name.text);
+    const item = row.values.item === "drink" ? "drink" : "food";
+    const near = nearTitles(titles[item], front ?? "").map((value) => ({ value, under: t("food.before") }));
+    const rows = scanned.name?.rows.join("\n");
+    return {
+      key,
+      ask: t("food.ask.name"),
+      label: t("food.name"),
+      answers: [...(front ? [{ value: front }] : []), ...near],
+      ...maybe,
+      ...(rows ? { from: t("check.from"), printed: rows } : !front && { says: t("food.noFront") }),
+      ...(!front && { typed: true as const }),
+      maxLength: TIMELINE_LIMITS.title,
+    };
+  }
+  if (key === "had") {
+    /** What a tap on it would save. */
+    const answer = (had: number, label?: string): StripAnswer => {
+      const value = plain(had, 4);
+      const energy = asHad(row, had).details?.energy;
+      const under = [
+        label && hadWord(value, words),
+        energy != null && energyText(energy, units, words),
+      ].filter(Boolean);
+      return {
+        value,
+        label: label ?? hadWord(value, words),
+        ...(under.length && { under: under.join(" · ") }),
+      };
+    };
+    const whole = scanned.servingsPerContainer;
+    const offered = whole && whole !== 1 && whole <= SERVINGS_MAX ? whole : null;
+    return {
+      key,
+      ask: t("food.ask.had"),
+      label: t("food.had"),
+      needed: true,
+      answers: [
+        answer(1),
+        ...(offered ? [answer(offered, t("food.whole"))] : []),
+        answer(0.5),
+        ...(offered === 2 ? [] : [answer(2)]),
+      ],
+      ...from,
+      inputMode: "decimal",
+    };
+  }
+  if (key === "volume")
+    return {
+      key,
+      ask: t("food.ask.volume"),
+      label: t("food.volume"),
+      needed: true,
+      answers: [],
+      typed: true,
+      ...from,
+      inputMode: "decimal",
+    };
+  const read =
+    key === "serving"
+      ? scanned.serving?.text
+      : key === "calories"
+        ? scanned.calories?.amount
+        : isNutrient(key)
+          ? scanned.nutrients[key]?.amount
+          : null;
+  const value = read == null ? "" : acceptFood(key, String(read));
+  const name = isNutrient(key) ? words.of(nutritionText)(`nutrient.${key}`) : "";
+  const label =
+    key === "serving" ? words.of(nutritionText)("serving") : key === "calories" ? t("food.calories") : name;
+  // A total past what an entry holds was misread, whatever it was read as.
+  const had = Number(row.values.had ?? 0);
+  const over = had > 0 && asHad({ values: row.values, unsure: [] }, had).over.some((one) => one === key);
+  const asked = {
+    key,
+    ask: isNutrient(key) ? t("check.ask.amount", { name }) : t(`food.ask.${key as "serving" | "calories"}`),
+    label,
+    ...from,
+    ...maybe,
+    empty: t("check.table.left"),
+    ...(key === "serving" ? { maxLength: SERVING_MAX } : { inputMode: "decimal" as const }),
+  };
+  return value && !over
+    ? { ...asked, answers: [{ value }] }
+    : {
+        ...asked,
+        ...(!printed && { says: t(over ? "food.tooMuch" : "food.notRead") }),
+        typeIt: t("check.amount.type"),
+        answers: [{ value: "", label: t("check.amount.leave") }],
+        beside: true,
+      };
+}
+
+/** What is asked, in order: what the food is, what the answers' calories hang on, how much of it, then the rest. */
+export function foodQuestions(
+  scanned: Scanned,
+  row: Row & Pick<ReviewRow<FoodField>, "settled">,
+  around: Around,
+): FoodAsk[] {
+  const asks = (key: FoodField) => row.unsure.includes(key) || !!row.settled?.includes(key);
+  const keys: FoodField[] = [
+    "name",
+    ...(["serving", "calories"] as const).filter(asks),
+    ...(row.values.item === "drink" && asks("volume") ? (["volume"] as const) : []),
+    "had",
+    ...NUTRIENT_KEYS.filter(asks),
+  ];
+  return keys.map((key) => foodAsk(scanned, row, key, around));
+}

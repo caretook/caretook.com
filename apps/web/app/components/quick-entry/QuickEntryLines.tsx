@@ -1,4 +1,4 @@
-import type { ScanKind, ScannedMedication, ScanRow } from "@caretook/data/domain";
+import type { ScanKind, ScannedMedication, ScannedNutrition, ScanRow } from "@caretook/data/domain";
 import type { ListedLabs } from "~/components/entry/LabReportReview";
 import type { ListedMedications } from "~/components/medications/MedicationListReview";
 import type { ListedContacts } from "~/components/providers/ContactsReview";
@@ -28,6 +28,9 @@ import { QuickEntryNote } from "./QuickEntryNote";
 import { leaveDisplaysFor } from "~/lib/scan/displayQueue";
 import { displaysKey } from "~/lib/scan/displaysWaiting";
 import { LabReportReview } from "~/components/entry/LabReportReview";
+// store-build:
+import { NutritionLabelCheck } from "~/components/entry/NutritionLabelCheck";
+// store-build end
 import { MedicationLabelCheck } from "~/components/medications/MedicationLabelCheck";
 import { listedMedications, MedicationListReview } from "~/components/medications/MedicationListReview";
 import { useMedicationReaders } from "~/components/medications/useMedicationReaders";
@@ -100,6 +103,9 @@ import { addScannedLabs } from "~/lib/timeline/addScannedLabs";
 import { addScannedVitals } from "~/lib/timeline/addScannedVitals";
 import { labsHere } from "~/lib/timeline/labReports.sync";
 import { labReader } from "~/lib/timeline/labScan";
+// store-build:
+import { nutritionReader } from "~/lib/timeline/nutritionReader";
+// store-build end
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { ReadAsMenu } from "~/components/scan/ReadAsMenu";
@@ -141,6 +147,7 @@ type Checking = { id: number } & (
       current: ListedMedications["current"];
       providers: LocalProvider[];
     }
+  | { kind: "nutritionLabel"; scanned: ScannedNutrition; found: WaitingScan["found"] }
   | { kind: "medicationList"; listed: ListedMedications }
   | { kind: "contacts"; listed: ListedContacts; providers: LocalProvider[] }
   | { kind: "labResults"; listed: ListedLabs; timeZone: string; today: string }
@@ -230,15 +237,22 @@ function Lines({
   const labScan = useFlag("labScan");
   // Papers from a visit or a stay, kept with their files.
   const papers = useFlag("paperwork");
+  // A food's package, by its Nutrition Facts panel.
+  // store-build: const foodScan = false;
+  const foodScan = useFlag("nutritionScan");
+  // store-build end
   const all = useMemo<ScreenReader<ScanKind>[]>(
     () => [
       ...(papers ? [readers.paper] : []),
       ...(labelScan ? [readers.label] : []),
+      // store-build:
+      ...(foodScan ? [nutritionReader] : []),
+      // store-build end
       readers.list,
       contactReaderBesideOthers,
       ...(labScan ? [labReader] : []),
     ],
-    [labelScan, labScan, papers, readers],
+    [foodScan, labelScan, labScan, papers, readers],
   );
   // Why this phone reads no device, where saying so helps: said in the opening screen, where a device would be.
   const displayMissing = useDisplayMissing();
@@ -247,16 +261,22 @@ function Lines({
     () => [
       ...(labelScan ? (["label"] as const) : []),
       "device",
+      // store-build:
+      ...(foodScan ? (["food"] as const) : []),
+      // store-build end
       "list",
       ...(labScan ? (["labs"] as const) : []),
       ...(papers ? (["paper"] as const) : []),
     ],
-    [labelScan, labScan, papers],
+    [foodScan, labelScan, labScan, papers],
   );
   const ways: ReadAs[] = [
     "note",
     "medicationList",
     ...(labelScan ? (["medicationLabel"] as const) : []),
+    // store-build:
+    ...(foodScan ? (["nutritionLabel"] as const) : []),
+    // store-build end
     "contacts",
     ...(labScan ? (["labResults"] as const) : []),
     ...(papers ? (["paperwork"] as const) : []),
@@ -602,7 +622,14 @@ function Lines({
     return work(line.id, async () => {
       const contacts = async () =>
         toProviders(await readRows<ProviderRow>(getSync(), providersQuery(group.id)));
-      if (match.rows === "one") {
+      if (match.rows === "one" && match.kind === "nutritionLabel")
+        setChecking({
+          id: line.id,
+          kind: "nutritionLabel",
+          scanned: match.draft as ScannedNutrition,
+          found: line.found,
+        });
+      else if (match.rows === "one") {
         const [{ current }, providers] = await Promise.all([listedMedications(group.id, []), contacts()]);
         setChecking({
           id: line.id,
@@ -932,7 +959,9 @@ function Lines({
           words={{
             title: t("jot.title"),
             sheet: t("jot.sheet"),
-            how: t("jot.how"),
+            // store-build: how: t("jot.how"),
+            how: t(foodScan ? "jot.howFood" : "jot.how"),
+            // store-build end
             nothing: t("jot.nothing"),
             loading: t("medication.loading"),
           }}
@@ -1117,6 +1146,18 @@ function Lines({
           onDoseSheet={(medicationId, left) => void toDoseSheet(checking.id, medicationId, left !== null)}
         />
       )}
+      {/* store-build: */}
+      {review && checking.kind === "nutritionLabel" && (
+        <NutritionLabelCheck
+          {...review}
+          key={review.key}
+          kept={kept()}
+          scanned={checking.scanned}
+          pictures={checking.found?.pictures}
+          front={checking.found?.front}
+        />
+      )}
+      {/* store-build end */}
       {review && checking.kind === "medicationList" && (
         <MedicationListReview
           {...review}

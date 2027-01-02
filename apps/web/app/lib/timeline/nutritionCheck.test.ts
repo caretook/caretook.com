@@ -1,0 +1,145 @@
+import type { ScannedNutrition } from "@caretook/data/domain";
+import type { FoodField } from "./nutritionCheck";
+
+import { describe, expect, it } from "vitest";
+import { DEFAULT_UNITS, nutritionDetailsZSchema } from "@caretook/data/schema";
+import { editRow, reviewRows } from "../scan/reviewRows";
+import { acceptFood, checkedFood, foodQuestions, foodRow, foodRules, nearTitles } from "./nutritionCheck";
+
+// A made-up oat cereal, a can of a made-up drink, and the group's own foods.
+
+const CEREAL: ScannedNutrition = {
+  name: { text: "Oat & Honey Crunch", rows: ["OAT & HONEY", "CRUNCH"] },
+  item: "food",
+  serving: { text: "2/3 cup (55g)", row: "Serving size 2/3 cup (55g)" },
+  servingsPerContainer: 6,
+  calories: { amount: 230, row: "Calories 230" },
+  nutrients: { protein: { amount: 3.5, row: "Protein 3.5g" }, sodium: { amount: 160, row: "Sodium 160mg" } },
+  panel: true,
+};
+const CAN: ScannedNutrition = { ...CEREAL, serving: { text: "1 can", row: "Serving size 1 can" } };
+const past = (...titles: string[]) => titles.map((title) => ({ title, amount: null, portion: null }));
+const AROUND = {
+  titles: {
+    food: past("Toast", "Honey Yogurt", "Crunch Bar", "Oat Crunch", "Oatmeal", "Oat Bread"),
+    drink: past("Honey Tea"),
+  },
+  units: DEFAULT_UNITS,
+};
+const NOW = new Date(2027, 0, 1, 8, 30);
+
+const check = (scanned: ScannedNutrition) => {
+  let rows = reviewRows([foodRow(scanned, NOW)], foodRules);
+  return {
+    say: (key: FoodField, value: string) => {
+      rows = editRow(rows, rows[0]!.id, key, value, foodRules, acceptFood);
+    },
+    row: () => rows[0]!,
+    asks: () => foodQuestions(scanned, rows[0]!, AROUND),
+    /** What waits for an answer, in order. */
+    open: () =>
+      foodQuestions(scanned, rows[0]!, AROUND)
+        .map(({ key }) => key)
+        .filter((key) => rows[0]!.unsure.includes(key)),
+    saved: () => checkedFood(rows[0]!),
+  };
+};
+
+describe("a scanned food's check", () => {
+  it("asks what it is and how much, each answer saying what it would save", () => {
+    const { asks, open } = check(CEREAL);
+    expect(open()).toEqual(["name", "had"]);
+    const [name, had] = asks();
+    expect(name!.answers.map(({ value }) => value)).toEqual([
+      "Oat & Honey Crunch",
+      "Honey Yogurt",
+      "Crunch Bar",
+      "Oat Crunch",
+    ]);
+    expect(had!.answers.map(({ value }) => value)).toEqual(["1", "6", "0.5", "2"]);
+    expect(had!.answers.map(({ under }) => /\d+ kcal/.exec(under ?? "")?.[0])).toEqual([
+      "230 kcal",
+      "1380 kcal",
+      "115 kcal",
+      "460 kcal",
+    ]);
+  });
+
+  it("offers the whole package only where its servings were read", () => {
+    const { servingsPerContainer: _, ...unsaid } = CEREAL;
+    const had = check(unsaid)
+      .asks()
+      .find(({ key }) => key === "had");
+    expect(had!.answers.map(({ value }) => value)).toEqual(["1", "0.5", "2"]);
+  });
+
+  it("is saved with no name, never without how much, and as what was had", () => {
+    const one = check(CEREAL);
+    one.say("name", "");
+    expect(one.saved()).toBeNull();
+    // No number is no answer: it is asked still.
+    one.say("had", "some");
+    expect(one.open()).toEqual(["had"]);
+    one.say("had", "1,5");
+    expect(one.open()).toEqual([]);
+    expect(one.row().ticked).toBe(true);
+    const saved = one.saved()!;
+    expect(saved).toEqual({
+      at: NOW.toISOString(),
+      details: {
+        item: "food",
+        portion: "all",
+        energy: 345,
+        nutrients: { protein: 5.25, sodium: 240 },
+        serving: "2/3 cup (55g)",
+        servings: 1.5,
+      },
+    });
+    expect(nutritionDetailsZSchema.safeParse(saved.details).success).toBe(true);
+  });
+
+  it("asks calories in doubt before how much, and saves none nobody confirmed", () => {
+    const one = check({ ...CEREAL, calories: { amount: 280, row: "Calories 280", doubt: true } });
+    expect(one.open()).toEqual(["name", "calories", "had"]);
+    one.say("had", "1");
+    expect(one.saved()!.details.energy).toBeUndefined();
+    one.say("calories", "230");
+    expect(one.saved()!.details.energy).toBe(230);
+    // Answered, it is still there to be changed.
+    expect(one.asks().map(({ key }) => key)).toContain("calories");
+  });
+
+  it("asks a drink's volume where its serving says none, and only while it is a drink", () => {
+    const one = check(CAN);
+    one.say("had", "2");
+    one.say("item", "drink");
+    expect(one.open()).toEqual(["name", "volume"]);
+    expect(one.saved()).toBeNull();
+    one.say("volume", "12 fl oz");
+    expect(one.saved()!.details).toMatchObject({ item: "drink", volume: 710, energy: 460 });
+    one.say("item", "food");
+    expect(one.asks().map(({ key }) => key)).not.toContain("volume");
+    expect(one.saved()!.details).toMatchObject({ item: "food" });
+  });
+
+  it("asks a total too large for an entry as one that wasn't read", () => {
+    const one = check({ ...CEREAL, nutrients: { protein: { amount: 800, row: "Protein 800g" } } });
+    one.say("had", "2");
+    expect(one.open()).toEqual(["name", "protein"]);
+    expect(
+      one
+        .asks()
+        .find(({ key }) => key === "protein")!
+        .answers.map(({ value }) => value),
+    ).toEqual([""]);
+    one.say("protein", "8");
+    expect(one.open()).toEqual(["name"]);
+    expect(one.saved()!.details.nutrients).toEqual({ protein: 16 });
+  });
+});
+
+it("a past food is near by a whole word it shares, the most logged first", () => {
+  expect(nearTitles(past("Oatmeal", "Oat Bread", "oat & honey crunch"), "Oat & Honey Crunch")).toEqual([
+    "Oat Bread",
+  ]);
+});

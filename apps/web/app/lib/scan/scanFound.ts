@@ -76,6 +76,8 @@ export type ScanFound<Kind extends string = ScanKind> = {
   still?: Still;
   /** The photos it was read from, in order. None of a live scan, a PDF or pasted words. */
   pictures?: readonly ScanPicture[];
+  /** A food's front, photographed for its name before its panel: the name's question shows its words. In memory only. */
+  front?: ScanPicture;
   /** A PDF that wasn't read whole. */
   pages?: PagesRead;
   /**

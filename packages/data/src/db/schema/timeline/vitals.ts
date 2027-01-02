@@ -41,7 +41,7 @@ export const UNIT_LABEL: Record<UnitFor<Measure>, string> = {
 
 const LB_PER_KG = 1 / 0.45359237;
 const MG_DL_PER_MMOL_L = 18.016;
-const ML_PER_FL_OZ = 29.5735;
+export const ML_PER_FL_OZ = 29.5735;
 const KJ_PER_KCAL = 4.184;
 
 /** Canonical → display unit. */

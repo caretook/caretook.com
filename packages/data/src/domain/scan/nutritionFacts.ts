@@ -1,0 +1,285 @@
+import type { Nutrient, NUTRIENTS } from "../../db/schema/timeline/nutrition";
+import type { ML_PER_FL_OZ } from "../../db/schema/timeline/vitals";
+import type { ScanBox, ScanLine } from "./scanText";
+
+import { amountIn, FACTS_PANEL, nameNear, servingIn } from "./factsPanel";
+import { lettersApart } from "./gatherLines";
+
+// The rows of a Nutrition Facts panel: what a package's food has in one serving. A standard US panel of one column
+// only. Which panel it is, is known by its heading alone: a protein powder's Supplement Facts print calories, protein
+// and sodium too.
+
+const HEADING = "nutritionfacts";
+const squeezed = (text: string) => text.toLowerCase().replace(/[^\p{L}]/gu, "");
+/** Whether a row is, or holds, the panel's heading, up to two letters misread. */
+const isHeading = (text: string) => {
+  const said = squeezed(text);
+  return said.includes(HEADING) || lettersApart(said, HEADING, 2) <= 2;
+};
+const headingOf = (lines: readonly ScanLine[]): ScanLine | undefined =>
+  lines.find(({ text }) => isHeading(text)) ??
+  // Its two words, large, may be two rows.
+  (lines.some(({ text }) => squeezed(text) === "facts")
+    ? lines.find(({ text }) => squeezed(text) === "nutrition")
+    : undefined);
+
+/** Whether a text shows a Nutrition Facts panel: its heading is read, and no medicine's or supplement's. */
+export const isNutritionFacts = (lines: readonly ScanLine[]): boolean =>
+  !lines.some(({ text }) => FACTS_PANEL.test(text)) && headingOf(lines) !== undefined;
+
+/** One number of the panel. `amount`: null where its row is there and says none that can be told. */
+export type NutritionValue = {
+  amount: number | null;
+  /** Its printed row, as the words were read. */
+  row?: string;
+  doubt?: true;
+};
+/** What a panel says of one serving, as printed. */
+export type NutritionRead = {
+  /** Why none of its rows is read: it has more than one column of amounts. */
+  unread?: "columns";
+  serving?: { text: string; row?: string };
+  servingsPerContainer?: number;
+  calories?: NutritionValue;
+  nutrients: Partial<Record<Nutrient, NutritionValue>>;
+  /** Those a small panel leaves out, and says so: "Not a significant source of trans fat and iron". */
+  insignificant?: readonly Nutrient[];
+};
+
+/** Each row's name as the panel prints it, letters alone; the shorter ways some print it after. */
+const NAMES: Record<Nutrient, readonly string[]> = {
+  totalFat: ["totalfat"],
+  saturatedFat: ["saturatedfat", "satfat"],
+  transFat: ["transfat"],
+  cholesterol: ["cholesterol", "cholest"],
+  sodium: ["sodium"],
+  totalCarbohydrate: ["totalcarbohydrate", "totalcarbohydrates", "totalcarb", "totalcarbs"],
+  dietaryFiber: ["dietaryfiber", "fiber"],
+  totalSugars: ["totalsugars", "sugars"],
+  addedSugars: ["includesaddedsugars", "incladdedsugars", "addedsugars"],
+  protein: ["protein"],
+  vitaminD: ["vitamind", "vitd"],
+  calcium: ["calcium"],
+  iron: ["iron"],
+  potassium: ["potassium", "potas"],
+};
+/** The unit each row is kept in: typed as the schema's, so a change there fails here. */
+export const NUTRIENT_UNITS: { readonly [Name in Nutrient]: (typeof NUTRIENTS)[Name]["unit"] } = {
+  totalFat: "g",
+  saturatedFat: "g",
+  transFat: "g",
+  cholesterol: "mg",
+  sodium: "mg",
+  totalCarbohydrate: "g",
+  dietaryFiber: "g",
+  totalSugars: "g",
+  addedSugars: "g",
+  protein: "g",
+  vitaminD: "mcg",
+  calcium: "mg",
+  iron: "mg",
+  potassium: "mg",
+};
+/** Shorter names are a letter off too many other words. */
+const NEAR_FROM = 7;
+const nutrientOf = (label: string): Nutrient | null => {
+  const said = squeezed(label);
+  const all = Object.entries(NAMES) as [Nutrient, readonly string[]][];
+  return (
+    (all.find(([, names]) => names.includes(said)) ??
+      all.find(([, names]) =>
+        names.some((name) => name.length >= NEAR_FROM && lettersApart(said, name, 1) <= 1),
+      ))?.[0] ?? null
+  );
+};
+
+const PERCENT = /[<>]?\s*\d+\s*%/g;
+/** Under these the panel has no more rows: its footnote, which names calories and, on older ones, fats again. */
+const ENDS =
+  /daily\s+values?\s*\(?\s*(?:dv\)?\s*)?(?:tells|are\s+based)|2,?000\s+calories|not\s+a\s+significant|^\W*ingredients?\b/i;
+/** The heading of a second column of amounts. */
+const COLUMNS =
+  /\bas\s+(?:prepared|packaged)\b|^\W*(?:per\s+\S+\s+)?per\s+(?:container|package|bottle|pouch)\b/i;
+/** So many rows with two amounts each are two columns; one alone may be a misreading. */
+const DOUBLED = 2;
+
+/** What stands at the panel's left edge where its heading wasn't read. */
+const AT_EDGE = /^\W*(?:serving\s+size|amount\s+per|calories|total\s+fat|sodium)\b/i;
+/**
+ * Whether a line is printed beside the panel, not in it: an ingredients list or a footnote next to it is at the height
+ * of its rows and ends none of them. The heading is as wide as its panel.
+ */
+const isBesidePanel = ({ box }: Placed, edge: Placed | undefined) =>
+  !!edge && (box.x >= edge.box.x + edge.box.width || box.x + box.width <= edge.box.x);
+
+/** "8 servings" and "per container" read as two pieces are one row, and no second column's heading. */
+const SERVINGS = /(?:\d|^)\W*servings?\W*$/i;
+const servingsOf = (row: Placed, rows: readonly Placed[]): Placed | undefined =>
+  rows.find(
+    (one) =>
+      SERVINGS.test(one.text) &&
+      one.box.x < row.box.x &&
+      Math.abs(middle(one) - middle(row)) < 0.6 * Math.max(one.box.height, row.box.height),
+  );
+
+/** What the reader takes for other letters in a panel's small amounts: "Og" is 0 g, "2meg" is 2 mcg. */
+const mended = (text: string) =>
+  text
+    .replace(/(?<![\p{L}\p{N}])[oO](?=\s*m?c?g(?![\p{L}\p{N}]))/gu, "0")
+    .replace(/(\d\s*)meg(?!\p{L})/giu, "$1mcg");
+/** The pieces of a row that prints several totals beside each other ("Calcium 260mg 20% • Iron 8mg 45%"). */
+const piecesOf = (text: string) =>
+  text
+    .replace(/(\d\s*%)\s+(?=\p{L})/gu, "$1•")
+    .split(/[•·|]/)
+    .filter((piece) => piece.trim());
+
+type Placed = ScanLine & { box: ScanBox };
+const middle = ({ box }: Placed) => box.y + box.height / 2;
+/** The lines with their places; pasted ones, which have none, as rows under each other. */
+const placedOf = (lines: readonly ScanLine[]): Placed[] =>
+  lines.map((line, i) => ({
+    ...line,
+    box: line.box ?? { x: 0, y: 1.5 * i, width: line.text.length / 2, height: 1 },
+  }));
+
+const numberOf = (text: string) => Number(text.replace(/,(?=\d{3})/g, "").replace(",", "."));
+
+/** The calories: a number with no unit, beside the word or right under it, and often much larger. */
+function caloriesIn(rows: readonly Placed[]): NutritionValue | undefined {
+  for (const row of rows) {
+    const said = /^\W*calories(?:\s+per\s+serving)?\W*(\d[\d,]*)?\W*$/i.exec(row.text);
+    if (!said) continue;
+    if (said[1]) return { amount: numberOf(said[1]), row: row.text };
+    const tall = (one: Placed) => Math.max(one.box.height, row.box.height);
+    const down = (one: Placed) => middle(one) - middle(row);
+    const isBeside = (one: Placed) => one.box.x > row.box.x && Math.abs(down(one)) < 0.7 * tall(one);
+    const [number] = rows
+      .filter(({ text }) => /^\W*\d[\d,]*\W*$/.test(text))
+      .filter(
+        (one) =>
+          isBeside(one) ||
+          (down(one) > 0 && down(one) < 2 * tall(one) && Math.abs(one.box.x - row.box.x) < 8 * tall(one)),
+      )
+      .sort((a, b) => Number(isBeside(b)) - Number(isBeside(a)) || Math.abs(down(a)) - Math.abs(down(b)));
+    if (!number) return { amount: null, row: row.text, doubt: true };
+    const row1 = `${row.text}${isBeside(number) ? " " : "\n"}${number.text}`;
+    return { amount: numberOf(/\d[\d,]*/.exec(number.text)![0]), row: row1 };
+  }
+  return undefined;
+}
+
+const servingsIn = (lines: readonly ScanLine[]): number | undefined => {
+  for (const { text } of lines) {
+    const said =
+      /(\d+(?:\.\d+)?)\s+servings?\s+per\b/i.exec(text) ??
+      /servings?\s+per\s+\p{L}+\D{0,12}?(\d+(?:\.\d+)?)/iu.exec(text);
+    const count = said && Number(said[1]);
+    if (count) return count;
+  }
+  return undefined;
+};
+
+const INSIGNIFICANT = /not\s+a\s+significant\s+source\s+of\b/i;
+/** The nutrients a panel says it has next to none of, a sentence of several lines; `rows`: the panel's, from the top. */
+function insignificantIn(rows: readonly Placed[]): Nutrient[] {
+  const from = rows.findIndex(({ text }) => INSIGNIFICANT.test(text));
+  if (from < 0) return [];
+  const said = rows
+    .slice(from)
+    .map(({ text }) => text)
+    .join(" ")
+    .split(INSIGNIFICANT)[1]!;
+  return said
+    .split(/[.%*]/)[0]!
+    .split(/,|\b(?:and|or)\b/i)
+    .flatMap((name) => nutrientOf(name) ?? []);
+}
+
+/** What a Nutrition Facts panel says, from a photo's lines. The same rows with no heading read give the same. */
+export function nutritionIn(lines: readonly ScanLine[]): NutritionRead {
+  const heading = headingOf(lines);
+  const all = placedOf(lines);
+  const head = heading && all[lines.indexOf(heading)];
+  const top = head ? middle(head) : -Infinity;
+  const under = all.filter((line) => middle(line) > top).sort((a, b) => middle(a) - middle(b));
+  const edge = head ?? under.find(({ text }) => AT_EDGE.test(text));
+  const end = under.findIndex((line) => ENDS.test(line.text) && !isBesidePanel(line, edge));
+  const rows = (end < 0 ? under : under.slice(0, end)).map((row) => ({ ...row, text: mended(row.text) }));
+
+  // "About 15 chips (28g)": the serving is what it is about.
+  const serving = servingIn(
+    rows.map((row) => ({ ...row, text: row.text.replace(/^(.*serving\s+size\W*)?about\s+(?=\d)/i, "$1") })),
+  );
+  const servingRow = lines.find(({ text }) => /serving\s+size/i.test(text))?.text;
+  const columns = rows.filter(({ text }) => COLUMNS.test(text));
+  const parted = columns.flatMap((row) => {
+    const servings = servingsOf(row, rows);
+    return servings ? [{ text: `${servings.text} ${row.text}` }] : [];
+  });
+  const servingsPerContainer = servingsIn([...rows, ...parted]);
+  const insignificant = insignificantIn(under.filter((line) => !isBesidePanel(line, edge)));
+  const about = {
+    ...(insignificant.length > 0 && { insignificant }),
+    ...(serving && { serving: { text: serving, ...(servingRow && { row: servingRow }) } }),
+    ...(servingsPerContainer && { servingsPerContainer }),
+  };
+
+  const nutrients: NutritionRead["nutrients"] = {};
+  const doubled = new Set<Nutrient>();
+  for (const row of rows)
+    for (const text of piecesOf(row.text)) {
+      const plain = text.replace(PERCENT, " ");
+      const found = amountIn(plain);
+      if (!found) {
+        // "Total Fat 89": the row is there, its unit misread.
+        const bare = /^(\D*\p{L}\D*?)\s*\d/u.exec(plain)?.[1];
+        const name = bare === undefined ? null : nutrientOf(bare);
+        if (name) nutrients[name] ??= { amount: null, row: row.text, doubt: true };
+        continue;
+      }
+      const rest = plain.slice(found.end);
+      const second = amountIn(rest);
+      const label = `${plain.slice(0, found.at)} ${second ? rest.slice(0, second.at) : rest}`;
+      // "Less than 1g" and "<1g" are less than what would be saved: said as read, and asked.
+      const isLess = /less\s+than|</i.test(label);
+      const own = label.replace(/less\s+than/i, "");
+      const near = /\p{L}{3}/u.test(own) ? null : nameNear(row, rows);
+      const name = nutrientOf(near ? near.line.text.replace(PERCENT, " ") : own);
+      if (!name) continue;
+      // Another column's amount of the row just read.
+      const isSecond = second !== null || (near !== null && nutrients[name]?.amount != null);
+      if (isSecond) doubled.add(name);
+      if (nutrients[name]?.amount != null) continue;
+      const [number, unit] = found.text?.split(" ") ?? [];
+      const printed = near ? `${near.line.text}${near.beside ? " " : "\n"}${row.text}` : row.text;
+      const amount = number === undefined ? null : numberOf(number);
+      const doubt = amount === null || isLess || unit !== NUTRIENT_UNITS[name];
+      nutrients[name] = { amount, row: printed, ...(doubt && { doubt: true as const }) };
+    }
+  if (doubled.size >= DOUBLED || columns.length > parted.length)
+    return { unread: "columns", ...about, nutrients: {} };
+  const calories = caloriesIn(rows);
+  return { ...about, ...(calories && { calories }), nutrients };
+}
+
+const FL_OZ: typeof ML_PER_FL_OZ = 29.5735;
+/** How much of a drink a serving is, in mL, as it prints it ("8 fl oz (240 mL)"); null where it says no volume. */
+export function servingVolume(serving: string): number | null {
+  const of = (unit: string) => {
+    const number = new RegExp(String.raw`(\d+(?:[.,]\d+)?)\s*${unit}(?![\p{L}\p{N}])`, "iu").exec(
+      serving,
+    )?.[1];
+    return number === undefined ? null : numberOf(number);
+  };
+  const [ml, liters, ounces] = [of("mls?"), of("l"), of(String.raw`fl\.?\s*oz`)];
+  const volume = ml ?? (liters !== null ? liters * 1000 : ounces !== null ? ounces * FL_OZ : null);
+  return volume ? Math.round(volume) : null;
+}
+
+/** So many of a panel's rows, its calories among them, are a panel though its heading isn't read. Never what proves one. */
+const ROWS_ENOUGH = 3;
+export const hasNutritionRows = (lines: readonly ScanLine[]): boolean => {
+  const { calories, nutrients } = nutritionIn(lines);
+  return !!calories && Object.keys(nutrients).length >= ROWS_ENOUGH;
+};

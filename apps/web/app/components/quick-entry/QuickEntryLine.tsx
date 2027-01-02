@@ -1,4 +1,4 @@
-import type { ScannedMedication } from "@caretook/data/domain";
+import type { ScannedMedication, ScannedNutrition } from "@caretook/data/domain";
 import type { LucideIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import type { ScanMatch } from "~/lib/scan/scanFound";
@@ -39,6 +39,9 @@ const ICONS: Record<ReadAs, { icon: LucideIcon; accent?: "teal" | "indigo" }> = 
   labResults: { icon: KIND_META.labResults.Icon },
   paperwork: { icon: KIND_META.paperwork.Icon },
   note: { icon: KIND_META.note.Icon },
+  // store-build:
+  nutritionLabel: { icon: KIND_META.nutrition.Icon },
+  // store-build end
 };
 
 /** A line's round icon, by what it is read as: on the line, and on its compact form in the scanner's box. */
@@ -49,6 +52,9 @@ const NONE = {
   contacts: "contact.nothing",
   labResults: "labs.nothing",
   paperwork: "jot.none.paperwork",
+  // store-build:
+  nutritionLabel: "jot.none.nutritionLabel",
+  // store-build end
 } as const;
 
 export const lineIcon = (as: ReadAs, size: "sm" | "md" = "md") => (
@@ -87,8 +93,14 @@ export const lineFailed = (line: WaitingScan) =>
     )
   );
 
-const holds = (reading: ScanMatch) =>
-  reading.rows === "many" ? reading.found.length > 0 : readAnything(reading.draft as ScannedMedication);
+/** A food or drink, by its panel or its front. */
+const isFood = (reading: ScanMatch) => reading.kind === "nutritionLabel";
+const holds = (reading: ScanMatch) => {
+  if (reading.rows === "many") return reading.found.length > 0;
+  if (!isFood(reading)) return readAnything(reading.draft as ScannedMedication);
+  const { panel, name } = reading.draft as ScannedNutrition;
+  return panel || !!name;
+};
 
 /** What a line has to check: the reading it is shown as. None for a note, or where nothing of that kind was found. */
 export const toCheck = (line: WaitingScan): ScanMatch | null => {
@@ -172,6 +184,13 @@ export function useLineWords() {
           title: t(`jot.kind.${as}`),
           under: t(as === "contacts" ? "jot.contacts" : "jot.medications", { count: reading.found.length }),
         };
+      // store-build:
+      if (isFood(reading)) {
+        const { name } = reading.draft as ScannedNutrition;
+        const kind = t("jot.kind.nutritionLabel");
+        return name ? { title: name.text, under: kind } : { title: kind, under: words };
+      }
+      // store-build end
       const { name, strength, nameRead } = reading.draft as ScannedMedication;
       const said = name ? medicationTitle({ name, strength }) : nameRead?.text;
       const kind = t(isMaybe(line, reading) ? "jot.maybeLabel" : `jot.kind.${as}`);

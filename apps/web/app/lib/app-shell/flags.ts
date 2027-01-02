@@ -49,6 +49,12 @@ export const FLAGS = {
     production: false,
   },
   // store-build end
+  // store-build:
+  nutritionScan: {
+    description: "Scan a Nutrition Facts panel into a food or drink entry",
+    production: false,
+  },
+  // store-build end
   jotMic: {
     description: "Jot's own microphone in the iPhone app",
     production: true,

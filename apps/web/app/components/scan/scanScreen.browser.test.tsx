@@ -1,8 +1,18 @@
 import type { DisplayKind, ScanListTarget, ScanTarget } from "@caretook/data/domain";
 import type { ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 
+import {
+  drugNames,
+  matchDrug,
+  medicationTarget,
+  nutritionTarget,
+  type ScannedNutrition,
+  weighLabel,
+  weighNutrition,
+} from "@caretook/data/domain";
 import { scan as scanText } from "@caretook/data/i18n";
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
+import { FRONT, PLAIN, POWDER } from "@caretook/data/scan-nutrition";
 import { useState } from "react";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -1878,5 +1888,91 @@ describe("what Google's reader sends", () => {
 
     await open("android");
     await expect.poll(() => capture.starts).toBe(2);
+  });
+});
+
+describe("a food's package beside a medicine's reader", () => {
+  const NAMES = drugNames(["Calcium", "Iron"]);
+  const medicine = medicationTarget({
+    matchName: (text) => matchDrug(text, NAMES),
+    nearestNames: () => [],
+    passes: [],
+    now: () => new Date(2026, 11, 23),
+    turn: { contacts: [] },
+  });
+  const words = { label: (key: string) => key };
+  /** The medicine's reader first, as in every scanner that has both. */
+  const READERS: ScreenReader<"medicine" | "food">[] = [
+    {
+      kind: "medicine",
+      target: medicine,
+      weigh: (text) => weighLabel(medicine.read(text), 0, text),
+      words,
+    },
+    { kind: "food", target: nutritionTarget(), weigh: weighNutrition, words },
+  ];
+  type Shown = Parameters<typeof capture.show>[0];
+  const rows = (lines: readonly { text: string }[]): NonNullable<Shown> => ({
+    lines: lines.map(({ text }) => ({ text })),
+  });
+  const start = async (shown: NonNullable<Shown>) => {
+    onPhone("ios");
+    const onDone = vi.fn<(found: ScanFound<"medicine" | "food">) => void>();
+    await render(
+      <ScanScreen
+        readers={READERS}
+        words={{ title: "Scan it", sheet: "Text", how: "Hold it.", nothing: "Nothing.", loading: "Wait." }}
+        onDone={onDone}
+        onCancel={vi.fn()}
+      />,
+    );
+    await expect.poll(() => capture.running).toBe(true);
+    let side = shown;
+    clock.eachRead((read) => void capture.turn(side, read));
+    const shoot = async (lines: typeof PLAIN) => {
+      capture.still = { lines: [...lines], barcodes: [], pages: 1, pagesRead: 1 };
+      const canvas = Object.assign(document.createElement("canvas"), { width: 40, height: 40 });
+      canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+      capture.photo = canvas.toDataURL("image/jpeg").split(",")[1]!;
+      await userEvent.click(button("Take Photo"));
+    };
+    return { onDone, turnTo: (next: typeof side) => void (side = next), shoot };
+  };
+  const shownFields = () => document.querySelector("[data-scan-fields]")?.textContent ?? "";
+
+  test("the panel's heading hands the scan to the food's reader: its front, then its photo, one draft", async () => {
+    // Two rows alone, before the heading is in view, fill a medicine's name and strength.
+    const { onDone, turnTo, shoot } = await start(rows([{ text: "Calcium 260mg" }, { text: "Iron 8mg" }]));
+    await expect.poll(shownFields).toMatch(/260 ?mg/);
+    turnTo(rows(PLAIN));
+    await expect.poll(cue).toBe("frontFirst");
+    expect(shownFields()).not.toMatch(/260|Calcium/);
+    expect(shownFields()).toContain("Nutrition Facts");
+    expect(document.querySelector("[data-scan-band]")?.textContent).toContain("Nutrition Facts");
+    // No look at the front is enough: the person takes its photo.
+    turnTo(rows(FRONT));
+    await clock.passes(10_000);
+    expect(cue()).toBe("frontFirst");
+    expect(primary()).toBe("photo");
+    await shoot(FRONT);
+    await expect.poll(cue).toBe("photoNow");
+    expect(shownFields()).toContain("OAT & HONEY CRUNCH");
+    // The heading lost in the photo's glare: it is still the panel that was asked for.
+    await shoot(PLAIN.slice(1));
+    await expect.poll(() => onDone.mock.calls.length).toBe(1);
+    const [first] = onDone.mock.calls[0]![0].readings;
+    expect(first?.kind).toBe("food");
+    expect((first as { draft: ScannedNutrition }).draft).toMatchObject({
+      name: { text: "Oat & Honey Crunch" },
+      calories: { amount: 230 },
+      nutrients: { protein: { amount: 3.5 } },
+    });
+  });
+
+  test("a supplement's panel that prints calories and protein stays the medicine reader's", async () => {
+    await start(rows(POWDER));
+    await expect.poll(shownFields).toContain("Ingredients");
+    expect(shownFields()).not.toContain("Nutrition Facts");
+    expect(document.querySelector("[data-scan-band]")?.textContent).toContain("Supplement Facts");
   });
 });

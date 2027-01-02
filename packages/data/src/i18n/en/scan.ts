@@ -32,6 +32,13 @@ export const scan = defineNamespace("scan", {
     frontFirst: "This {{panel}} panel is long. First turn to the front for the name.",
     photoNow: "Now the {{panel}} panel: fill the box, then take a photo.",
     front: "{{panel}} read. Now turn to the front for the name.",
+    // A food's name is read off a photo of its front.
+    // store-build:
+    foodFrontFirst: "{{panel}} found. First take a photo of the front, for the name.",
+    foodFront: "{{panel}} read. Now take a photo of the front, for the name.",
+    found: "Found",
+    photoTaken: "Photo taken",
+    // store-build end
     label: "Ingredients",
     soFar: "{{count}} so far",
     unread_one: "{{all}}, {{count}} amount not read",
@@ -60,6 +67,9 @@ export const scan = defineNamespace("scan", {
       contacts: "Contacts kept. Show the next one.",
       note: "Note kept. Show the next one.",
       paperwork: "Paperwork kept. Show the next one.",
+      // store-build:
+      nutritionLabel: "Food label kept. Show the next one.",
+      // store-build end
       photo: "Got it. Show the next one.",
     },
   },
@@ -139,6 +149,13 @@ export const scan = defineNamespace("scan", {
         thermometer: "thermometer",
         scale: "scale",
       },
+      // store-build:
+      // The panel's own heading, in English on every US package.
+      food: {
+        name: "Food label",
+        how: "Show the Nutrition Facts panel. Then take a photo of the front, for the name, and one of the panel.",
+      },
+      // store-build end
       list: {
         name: "List",
         how: "Medicines or contacts. Lay it flat with all of it in view. Take a photo.",
@@ -325,6 +342,9 @@ export const scan = defineNamespace("scan", {
       contacts: "Not contacts?",
       labResults: "Not a lab report?",
       paperwork: "Not paperwork?",
+      // store-build:
+      nutritionLabel: "Not a food label?",
+      // store-build end
     },
     readOther: "Read it another way",
     // A page's row asked about whole, and one the person says not to add; what Save leaves unsaid; and the rows
@@ -453,6 +473,42 @@ export const scan = defineNamespace("scan", {
       stays: "Its directions stay as they are. Check they still fit.",
     },
   },
+  // A food or drink's label in its check. Its medicine words (`check`) are used where they fit.
+  // store-build:
+  food: {
+    title: "Check this food or drink",
+    ask: {
+      name: "What is it?",
+      had: "How much did they have?",
+      serving: "What is the serving size?",
+      calories: "How many calories are in one serving?",
+      volume: "How many mL are in one serving?",
+    },
+    name: "Name",
+    had: "Amount had",
+    at: "When",
+    calories: "Calories per serving",
+    volume: "One serving",
+    // Under one of the group's own past foods.
+    before: "Logged before",
+    half: "Half a serving",
+    whole: "The whole package",
+    servings_one: "{{number}} serving",
+    servings_other: "{{number}} servings",
+    noFront: "The name on the front wasn't read.",
+    notRead: "The scan didn't read it.",
+    tooMuch: "As it was read, this is too much for one entry.",
+    columns: "This panel has two columns of amounts, so its numbers weren't read.",
+    // The table of what one serving has: its one line while it is folded, and its two headings.
+    table_one: "{{count}} nutrient",
+    table_other: "{{count}} nutrients",
+    // Of a panel's fourteen, how many the scan didn't see: after the line above.
+    unread_one: "{{count}} not read",
+    unread_other: "{{count}} not read",
+    nutrient: "Nutrient",
+    perServing: "One serving",
+  },
+  // store-build end
   // A medicine's label or a whole medication list, from Add medication.
   medication: {
     button: "Scan",
@@ -663,6 +719,10 @@ export const scan = defineNamespace("scan", {
     title: "Scan",
     sheet: "Add from a label, a list or a report",
     how: "A medicine label, a medication list or a care team list. A label: flat is best. A list: take a photo.",
+    // store-build:
+    howFood:
+      "A medicine or food label, a medication list or a care team list. A label: flat is best. A list: take a photo.",
+    // store-build end
     nothing: "No words found there.",
     lines: "What you added to Jot",
     reading: "Reading…",
@@ -673,6 +733,9 @@ export const scan = defineNamespace("scan", {
       labResults: "Lab report",
       note: "Note",
       paperwork: "Paperwork",
+      // store-build:
+      nutritionLabel: "Food or drink label",
+      // store-build end
     },
     // Lab results may be read in it, too few for sure.
     maybeLabs: "Maybe a lab report",
@@ -692,7 +755,13 @@ export const scan = defineNamespace("scan", {
     words_one: "{{count}} line · “{{first}}”",
     words_other: "{{count}} lines · “{{first}}”",
     // Read as a label and none was there. The other kinds say their door's own sentence (`<kind>.nothing`).
-    none: { medicationLabel: "No medicine label found in this.", paperwork: "No paperwork found in this." },
+    none: {
+      medicationLabel: "No medicine label found in this.",
+      paperwork: "No paperwork found in this.",
+      // store-build:
+      nutritionLabel: "No food label found in this.",
+      // store-build end
+    },
     still: "It is still here as text.",
     stillNote: "Your note stays as it is.",
     cut: "Longer than one note: its last lines will be left out.",

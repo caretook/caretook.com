@@ -49,7 +49,7 @@ describe("FLAGS", () => {
       off.sort(),
       "The App Store's words and answers (ops/app-store.md) and the release steps (ops/runbook.md, the main gate) " +
         "go by which switches are on in production: read both again before changing this list.",
-    ).toEqual(["jotMicAndroid", "listAsk", "usageCounts"]);
+    ).toEqual(["jotMicAndroid", "listAsk", "nutritionScan", "usageCounts"]);
   });
 });
 
