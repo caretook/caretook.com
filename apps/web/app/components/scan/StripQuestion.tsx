@@ -61,8 +61,8 @@ export type StripAsk = {
   leaveOut?: string;
   /** The keys the box asks for. */
   inputMode?: "decimal";
-  /** What the box suggests as one types, as the form's own does (a native `datalist`). */
-  suggests?: readonly string[];
+  /** What the box suggests while it holds these words, as the form's own does (a native `datalist`). */
+  suggests?: (typed: string) => readonly string[];
 };
 
 /** A number a device showed, on its line in a card. */
@@ -585,7 +585,7 @@ export function StripQuestion({
           </BoxFrame>
           {asked.suggests && (
             <datalist id={suggestsId}>
-              {asked.suggests.map((one) => (
+              {asked.suggests(other).map((one) => (
                 <option key={one} value={one} />
               ))}
             </datalist>

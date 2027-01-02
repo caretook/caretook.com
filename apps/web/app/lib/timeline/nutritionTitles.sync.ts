@@ -102,15 +102,41 @@ export function useNutritionTitles(groupId: string): Record<Item, NutritionTitle
   return useMemo(() => ({ food: toTitles(rows, "food"), drink: toTitles(rows, "drink") }), [rows]);
 }
 
-/** What a name's box suggests: what the group has logged first, then the plain ones; a name both have once, as the group's. */
+/** Words as they are looked up: a letter typed without its accent is the same letter. */
+const plainly = (text: string) => foldName(text).normalize("NFD").replace(/\p{M}/gu, "");
+
+/** The listed foods' other names that have a word beginning as `typed` does, which a person may know the food by ("maní"). */
+const otherNames = (listed: readonly FoodName[], item: Item, typed: string) => {
+  const sought = plainly(typed);
+  if (sought.length < 2) return [];
+  return listed.flatMap(({ item: of, also = [] }) =>
+    of === item
+      ? also
+          .filter((name) => ` ${plainly(name)}`.includes(` ${sought}`))
+          .map((name) => name.charAt(0).toLocaleUpperCase() + name.slice(1))
+      : [],
+  );
+};
+
+/**
+ * What a name's box suggests while it holds `typed`: what the group has logged first, then the plain ones, then
+ * other names of those that `typed` begins; a name both have once, as the group's.
+ */
 export const suggestedTitles = (
   titles: readonly NutritionTitle[],
   listed: readonly FoodName[],
   item: Item,
-): string[] => [
-  ...titles.map(({ title }) => title),
-  ...listed.flatMap(({ name, item: of }) => (of === item && !titleTyped(titles, name) ? [name] : [])),
-];
+  typed: string,
+): string[] => {
+  const plain = [
+    ...listed.flatMap(({ name, item: of }) => (of === item ? [name] : [])),
+    ...otherNames(listed, item, typed),
+  ];
+  return [
+    ...titles.map(({ title }) => title),
+    ...[...new Set(plain)].filter((name) => !titleTyped(titles, name)),
+  ];
+};
 
 /** The past title a typed text is, case and outer spaces aside. */
 export const titleTyped = (titles: readonly NutritionTitle[], text: string) => {
