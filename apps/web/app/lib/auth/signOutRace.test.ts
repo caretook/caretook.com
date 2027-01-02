@@ -550,26 +550,54 @@ describe("a kept copy past its limit", () => {
     expect([closed, file]).toEqual([0, USER.id]);
   });
 
-  it("stays marked while its wipe fails, tried once by each start, its owner's reminders spared", async () => {
+  /** `clear` with a part left: the rows, their owner and the mark are gone by then. */
+  const partLeft = (meanwhile = () => undefined as void) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => void vi.restoreAllMocks());
+    whileClosing = () => {
+      file = null;
+      items.delete(OWNER);
+      items.delete(KEPT);
+      meanwhile();
+      return Promise.reject(new Error("Deleted rows are left"));
+    };
+  };
+
+  it("stays marked when its wipe fails, tried again a day later, its owner's reminders spared", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     onTestFinished(() => void vi.restoreAllMocks());
     leaveKept();
     items.set("caretook:push-reminders", `paused:${USER.id}`);
-    // As `clear` does when a part is left: the rows and their mark are gone by then, or not.
     whileClosing = () => {
       items.set(OWNER, `leaving:${USER.id}`);
-      items.delete(KEPT);
       return Promise.reject(new Error("disk I/O error"));
     };
+    expect(await (await page(null)).expire()).toBe(false);
     const a = await page(null);
     expect(await a.expire()).toBe(false);
-    expect(items.get(KEPT)).toBe("1");
-    expect(await a.expire()).toBe(false);
-    expect(closed).toBe(1);
+    expect([closed, file, items.has(KEPT)]).toEqual([1, USER.id, true]);
     whileClosing = () => Promise.resolve();
-    expect(await (await page(null)).expire()).toBe(true);
+    vi.setSystemTime(Date.now() + 25 * 3_600_000);
+    expect(await a.expire()).toBe(true);
     expect([closed, file, items.has(KEPT)]).toEqual([2, null, false]);
     expect(items.get("caretook:push-reminders")).toBe(`paused:${USER.id}`);
+  });
+
+  it("stays marked when only a part is left", async () => {
+    leaveKept();
+    partLeft();
+    expect(await (await page(null)).expire()).toBe(false);
+    expect(items.has(KEPT)).toBe(true);
+  });
+
+  it("isn't marked again once its owner has opened it while a wipe that fails went on", async () => {
+    leaveKept();
+    partLeft(() => {
+      items.set(OWNER, USER.id);
+      file = USER.id;
+    });
+    expect(await (await page(null)).expire()).toBe(false);
+    expect([items.has(KEPT), file]).toEqual([false, USER.id]);
   });
 
   it("expiring in two tabs at once: both finish, wiped once", async () => {
