@@ -524,7 +524,7 @@ const mayName = (line: string) => {
   return (
     /^\p{Lu}/u.test(line) &&
     words.length <= 5 &&
-    !/[\d:;/.!?]/.test(line) &&
+    !/[\d:;.!?]/.test(line) &&
     !words.some((word) => PERSONAL.test(word)) &&
     ![TELLS_OF, TELLS, PLACE, OTHER_THING, MEDICINE].some((one) => one.test(line))
   );
@@ -545,7 +545,16 @@ const tellsEarlier = (sentence: string, than: string, foreign: PaperDates) => {
   const days = momentsAndRest(sentence, { foreign }).moments.flatMap(({ day }) => day ?? []);
   return days.length > 0 && days.every((day) => day < than && tellsYear(sentence, day, foreign));
 };
-/** A visit's day without what the same line tells of an earlier one: "3/9/2031 Seen 11/3/2030 for knee pain". */
+/** A line without the clause that tells of a day before `than`, and what follows it: "Cardiology, last seen 11/3/2030". */
+const cutEarlier = (line: string, than: string, foreign: PaperDates) => {
+  for (const at of [0, ...[...line.matchAll(/[,;(]\s*/g)].map((mark) => mark.index + mark[0].length)])
+    if (tellsEarlier(line.slice(at), than, foreign)) {
+      const clause = line.slice(at).split(/[,;(]/)[0]!;
+      if (SEEN.test(clause) || tellsPast(clause)) return line.slice(0, at).replace(/[\s,;(]+$/u, "");
+    }
+  return line;
+};
+/** A visit's line without what it tells of an earlier day: "3/9/2031 Seen 11/3/2030 for knee pain". */
 const withoutEarlier = (sentence: string, foreign: PaperDates) => {
   for (const gap of [...sentence.matchAll(/\s+/g)].slice(0, 8).reverse()) {
     const head = sentence.slice(0, gap.index);
@@ -553,7 +562,8 @@ const withoutEarlier = (sentence: string, foreign: PaperDates) => {
     const [moment] = moments;
     if (moments.length !== 1 || !moment?.day || wordsOf(rest)) continue;
     const told = sentence.slice(gap.index).replace(/^[\s,:–—-]+/u, "");
-    return tellsEarlier(told, moment.day, foreign) ? head : sentence;
+    const kept = cutEarlier(told, moment.day, foreign);
+    return kept === told ? sentence : `${head} ${kept}`.trim();
   }
   return sentence;
 };
@@ -769,9 +779,17 @@ function nextRows(
         [last, over] = [null, null];
         continue;
       }
-      for (const { sentence, maybe } of (part.loose ? proseSentences : sentencesOf)(text).flatMap((one) =>
-        visitsIn(withoutEarlier(one, foreign), how),
+      for (const { sentence: line, maybe } of (part.loose ? proseSentences : sentencesOf)(text).flatMap(
+        (one) => visitsIn(withoutEarlier(one, foreign), how),
       )) {
+        // What a visit's text tells of an earlier day is no visit, and no name: it leaves the one over it as it is.
+        const above: Item | null = last;
+        const visitDay: string =
+          above?.kind === "visit" ? (above.row.reading.values.when ?? "").slice(0, 10) : "";
+        const latest = [end ?? top ?? "", visitDay].sort().at(-1)!;
+        const cut = part.loose ? line : cutEarlier(line, latest, foreign);
+        if (!cut) continue;
+        const sentence: string = visitDay ? cut : line;
         const { moments, rest } = momentsAndRest(sentence, how);
         const [moment] = moments.filter(({ day }) => day);
         // Under a heading that may hold other things, a day gone by is another thing's, and so may one with no year be.
@@ -789,11 +807,6 @@ function nextRows(
           [last, over] = [null, null];
           continue;
         }
-        // What a visit's text tells of an earlier day is no visit, and no name: it leaves the one over it as it is.
-        const above: Item | null = last;
-        const visitDay = above?.kind === "visit" ? (above.row.reading.values.when ?? "").slice(0, 10) : "";
-        const latest = [end ?? top ?? "", visitDay].sort().at(-1)!;
-        if (!part.loose && tellsEarlier(sentence, latest, foreign)) continue;
         if (moment && !isOther && !NO_VISIT.some((words) => words.test(sentence))) {
           // "It is set for …" is named by the words over it.
           if (overDay && overDay !== moment.day) over = null;
@@ -934,15 +947,9 @@ function nextRows(
             continue;
           }
           // Not plainly a visit's words, but nothing else may say what it is: kept until the rows are whole.
-          if (
-            !values.name &&
-            values.where &&
-            !named &&
-            !moments.length &&
-            !visit.mayBe &&
-            mayName(sentence)
-          ) {
-            visit.mayBe = sentence;
+          const asLine = sentence.replace(/\.$/, "");
+          if (!values.name && values.where && !named && !moments.length && !visit.mayBe && mayName(asLine)) {
+            visit.mayBe = asLine;
             visit.row = { ...visit.row, source: `${visit.row.source}\n${sentence}` };
             continue;
           }

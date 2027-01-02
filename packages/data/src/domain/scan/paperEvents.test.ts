@@ -1014,6 +1014,15 @@ describe("a visit's day, its place and what it is for, each from its own line", 
         chart(...lines).map(({ when, name }) => ({ when, name })),
         lines.join(" | "),
       ).toEqual([{ when: "2031-03-09", name: undefined }]);
+    // Only the words that look back go: the visit's own name stays.
+    for (const lines of [
+      ["3/9/2031 10:00 AM Cardiology, last seen 11/3/2030"],
+      ["3/9/2031 10:00 AM", "Cardiology, last seen 11/3/2030"],
+    ])
+      expect(
+        next(...lines).map(({ when, name }) => ({ when, name })),
+        lines.join(" | "),
+      ).toEqual([{ when: "2031-03-09T10:00", name: "Cardiology" }]);
     // What is to come keeps its name, whatever day it looks back to.
     expect(chart("3/9/2031 Follow up of surgery done 11/3/2030")).toMatchObject([
       { when: "2031-03-09", name: "Follow up of surgery done" },
@@ -1023,7 +1032,8 @@ describe("a visit's day, its place and what it is for, each from its own line", 
 
   it("takes a few words under its place for its name, for a look, where nothing else names it", () => {
     const top = ["3/20/2031 2:15 PM", "Location: Northside Clinic West"];
-    for (const line of ["Wound care", "Annual wellness", "Hearing aid"])
+    expect(next(...top, "Wound care.")).toMatchObject([{ name: "Wound care" }]);
+    for (const line of ["Wound care", "Annual wellness", "Hearing aid", "Wound care / dressing"])
       expect(next(...top, line), line).toMatchObject([{ name: line, doubt: "unsure" }]);
     expect(next(...top, "Wound care", "Lena Okafor, MD")).toMatchObject([
       { name: "Wound care", who: "Lena Okafor, MD" },
