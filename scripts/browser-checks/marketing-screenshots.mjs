@@ -55,7 +55,7 @@
 // quick-entry is the iPhone app's own Jot too, with a line typed and papers it
 // has read: app-store-screenshots.mjs's Jot screen, put into the folder
 // JOT_RESULTS names as `quick-entry-<theme>[.es].jpg` (ops/runbook.md, _Marketing
-// pictures_: that script shoots light alone, so dark takes a hand). The phone's
+// pictures_: SHOTS_THEME=dark takes the dark ones). The phone's
 // status bar is cut off here. Without the folder, it is left out as well.
 //
 // For the live pictures it writes one note, a routine checkup (caretaker@
