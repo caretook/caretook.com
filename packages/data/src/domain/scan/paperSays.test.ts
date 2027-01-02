@@ -140,6 +140,7 @@ describe("somebody else's medicine", () => {
     "Lisinopril should be stopped if you get hives.",
     "Stop lisinopril, if you feel dizzy, and do not start it again.",
     "Stop lisinopril and take no more if you get a rash.",
+    "Stop lisinopril, but if your pressure goes over 160 you should not take it.",
   ])("is no stop while it only may come: %s", (line) => {
     const list = [h("Your medications"), p("Lisinopril 10 mg once a day")];
     const [row, ...more] = read(...list, h("Medication changes"), p(line));
@@ -167,6 +168,7 @@ describe("somebody else's medicine", () => {
     "Stop lisinopril, but if your pressure goes over 160 start it again.",
     "Stop lisinopril, but if your pressure goes over 160 start taking it.",
     "Stop lisinopril, but if your pressure goes over 160 take it.",
+    "Stop lisinopril, but if your pressure goes over 160 you can start taking it.",
     "Stop lisinopril and take no more unless your doctor says so.",
   ])("is stopped where the condition is another clause's: %s", (line) => {
     expect(changes(line)).toMatchObject([{ name: "Lisinopril", said: "stop", doubt: "stopped" }]);
@@ -250,10 +252,13 @@ describe("somebody else's medicine", () => {
     "Do not miss a dose or stop lisinopril.",
     "Lisinopril should not be stopped suddenly.",
     "No deje de tomar lisinopril.",
+    "Do not withhold lisinopril.",
+    "No descontinúe lisinopril.",
   ])("goes on where the paper says not to stop it: %s", (line) => {
     expect(changes(line)).toMatchObject([{ name: "Lisinopril", said: "continue" }]);
     const list = [h("Your medications"), p("Lisinopril 10 mg once a day")];
-    expect(read(...list, h("Instructions"), p(line))[0]).not.toMatchObject({ doubt: "stopped" });
+    // Under this heading a stop is taken: "Stop lisinopril." there stops the one on the list.
+    expect(read(...list, h("What to do next"), p(line))[0]).not.toMatchObject({ doubt: "stopped" });
   });
 
   it("is neither where a stop is only spoken of, and is stopped on a condition not meant of 'not'", () => {
@@ -278,10 +283,15 @@ describe("somebody else's medicine", () => {
     for (const line of [
       "Warfarin is on hold and metformin is unchanged.",
       "Warfarin is on hold, metformin stays the same.",
+      "Warfarin is on hold, metformin: unchanged.",
+      "Warfarin is on hold and metformin (unchanged).",
+      "Hold warfarin, metformin - no change.",
     ])
       expect(of(line), line).toEqual([["Warfarin", "hold"]]);
+    expect(of("Stop lisinopril, metformin - same as before.")).toEqual([["Lisinopril", "stop"]]);
     for (const line of [
       "Stop ibuprofen and naproxen, may cause bleeding.",
+      "Stop ibuprofen and naproxen, no change to the rest.",
       "Stop ibuprofen and naproxen (can hurt your kidneys).",
       "Stop ibuprofen 200 mg and naproxen 500 mg, can be restarted Monday.",
     ])
@@ -300,18 +310,50 @@ describe("somebody else's medicine", () => {
       "Lisinopril and metformin have both been stopped.",
       "Lisinopril y metformin han sido suspendidos.",
       "Because lisinopril and metformin made you dizzy, stop them.",
+      "Because lisinopril and metformin made you dizzy, stop these two medicines.",
+      "At your new clinic visit, lisinopril and metformin were stopped.",
+      "To lower your potassium, lisinopril and metformin were stopped.",
+      "Your list has changed: lisinopril and metformin were stopped.",
     ])
       expect(of(line), line).toEqual([
         ["Lisinopril", "stop"],
         ["Metformin", "stop"],
       ]);
-    expect(
-      of("Because ibuprofen and naproxen hurt your stomach, stop them, and start metformin 500 mg daily."),
-    ).toEqual([
-      ["Ibuprofen", "stop"],
-      ["Naproxen", "stop"],
-      ["Metformin", "new"],
+    // An order right before the first name is its own.
+    expect(of("Increase lisinopril and metformin were stopped.")).toEqual([
+      ["Lisinopril", "change"],
+      ["Metformin", "stop"],
     ]);
+    for (const them of ["them", "them both", "these two"])
+      expect(
+        of(
+          `Because ibuprofen and naproxen hurt your stomach, stop ${them}, and start metformin 500 mg daily.`,
+        ),
+        them,
+      ).toEqual([
+        ["Ibuprofen", "stop"],
+        ["Naproxen", "stop"],
+        ["Metformin", "new"],
+      ]);
+  });
+
+  it("is no start where the paper says not to, and is one where it only says later", () => {
+    const list = [h("Your medications"), p("Lisinopril 10 mg once a day")];
+    for (const line of [
+      "Do not start losartan instead of lisinopril.",
+      "Do not start losartan 50 mg daily.",
+      "Don't start taking losartan 50 mg daily.",
+    ])
+      for (const heading of ["Medication changes", "What to do next"]) {
+        expect(read(h(heading), p(line)), `${heading}: ${line}`).toEqual([]);
+        const rows = read(...list, h(heading), p(line));
+        expect(rows, `${heading}: ${line}`).toMatchObject([{ name: "Lisinopril" }]);
+        expect(rows[0], `${heading}: ${line}`).not.toHaveProperty("said");
+      }
+    expect(read(...list, h("Medication changes"), p("Do not start lisinopril again."))).toMatchObject([
+      { name: "Lisinopril", said: "stop" },
+    ]);
+    expect(changes("Do not start losartan until Monday.")).toMatchObject([{ name: "Losartan", said: "new" }]);
   });
 
   it("ends the medicine another is taken instead of, and leaves those words out of how to take it", () => {
@@ -321,9 +363,26 @@ describe("somebody else's medicine", () => {
         { name: "Lisinopril", said: "stop" },
       ]);
     expect(changes("Do not take losartan instead of lisinopril.")).toEqual([]);
-    expect(changes("Do not start losartan instead of lisinopril.")).not.toContainEqual(
-      expect.objectContaining({ name: "Lisinopril" }),
-    );
+    // The one that takes its place is named with no dose too.
+    expect(changes("Take losartan instead of lisinopril.")).toMatchObject([
+      { name: "Losartan", doubt: "unsure" },
+      { name: "Lisinopril", said: "stop" },
+    ]);
+  });
+
+  it("ends it under any heading, where the paper says to start the other", () => {
+    const list = [h("Your medications"), p("Lisinopril 10 mg once a day")];
+    const under = (line: string) => read(...list, h("What to do next"), p(line));
+    expect(under("Start losartan 50 mg daily instead of lisinopril.")).toMatchObject([
+      { name: "Lisinopril", said: "stop", doubt: "stopped" },
+      { name: "Losartan", said: "new", directions: "daily" },
+    ]);
+    for (const line of [
+      "Some people take losartan 50 mg daily instead of lisinopril.",
+      "You can take losartan instead of lisinopril.",
+      "If you cough, start losartan instead of lisinopril.",
+    ])
+      expect(under(line)[0], line).not.toHaveProperty("said");
   });
 
   it("is read behind a reason that names another's medicine, and never cuts a list of names", () => {
