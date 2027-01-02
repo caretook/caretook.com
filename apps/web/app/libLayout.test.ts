@@ -54,6 +54,7 @@ const SYNC_PLUMBING = [
   "resumeCheck.ts",
   "schema.test.ts",
   "schema.ts",
+  "sqliteFile.ts",
   "startup.test.ts",
   "startup.ts",
   "stuckDatabase.ts",

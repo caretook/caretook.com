@@ -379,7 +379,28 @@ describe("a wipe with no database open, whose SQLite can't be fetched", () => {
     expect(localStorage.getItem("caretook:sync-owner")).toBe("u1");
   });
 
-  it("gives up on a download that stands still, and not on a slow one", async () => {
+  it("is told as unloaded when the server never answers", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal(
+      "fetch",
+      (_: string, { signal }: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason as Error));
+        }),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+    const told = clear(null, ["u1"]);
+    await vi.runAllTimersAsync();
+    expect(await told).toBe("unloaded");
+  });
+
+  it("lets a slow download take its time", async () => {
     vi.useFakeTimers();
     onTestFinished(() => {
       vi.useRealTimers();
@@ -398,10 +419,6 @@ describe("a wipe with no database open, whose SQLite can't be fetched", () => {
     await vi.advanceTimersByTimeAsync(900);
     body.close();
     await expect(slow).resolves.toBeUndefined();
-
-    const stalled = expect(fetchSqlite(1_000)).rejects.toThrow();
-    await vi.advanceTimersByTimeAsync(1_000);
-    await stalled;
   });
 });
 
