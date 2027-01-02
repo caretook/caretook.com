@@ -5,7 +5,13 @@ import type { ProviderRole } from "./medicationProviders";
 import type { SuggestedProvider } from "./scanFill";
 import type { ReviewRow } from "../scan/reviewRows";
 
-import { fitsContact, guessMedicationType, pairedLines, PANEL_TYPES } from "@caretook/data/domain";
+import {
+  amountsMended,
+  fitsContact,
+  guessMedicationType,
+  pairedLines,
+  PANEL_TYPES,
+} from "@caretook/data/domain";
 import {
   hasNamedLines,
   INGREDIENT_LIMITS,
@@ -128,6 +134,12 @@ export const linesOff = (scanned: ScannedMedication, values: Checked) =>
 /** What was read of the amount on one of the table's lines, the most often first. */
 export const amountsRead = (scanned: ScannedMedication, name: string): readonly AmountRead[] =>
   scanned.lineReads?.[name]?.amounts ?? [];
+
+/** Where no amount was read but its row was: what that may say, its unit mended. Only ever to pick. */
+export const amountsMeant = (scanned: ScannedMedication, name: string): readonly string[] => {
+  const read = scanned.lineReads?.[name];
+  return read?.row && !read.amounts.length ? amountsMended(read.row) : [];
+};
 
 /** The printed row of each ingredient, by the check's key for its amount. */
 export const printedLines = (
@@ -397,6 +409,7 @@ export const strengthAnswers = (scanned: ScannedMedication): string[] =>
       ...(scanned.others?.strength ?? []),
       // Of one ingredient, its line's amounts are the medicine's strength.
       ...amountsRead(scanned, onlyLine(scanned)?.name ?? "").map(({ amount }) => amount),
+      ...amountsMeant(scanned, onlyLine(scanned)?.name ?? ""),
     ]),
   );
 
