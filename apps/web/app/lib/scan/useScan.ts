@@ -22,6 +22,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { buzz, holdCapture, settleLight } from "~/lib/native/textCapture";
 import { stillOnce } from "../paperwork/readPaper";
 import { errorKind } from "./errorKind";
+import { factsNotes } from "./factsNotes";
 import { ofDevice } from "./devicePhoto";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
 import { forOne, hasText, pagesOf, readingsOf } from "./readStill";
@@ -351,6 +352,8 @@ export function useScan<Kind extends string>({
   const cued = useRef<Cued>(NOT_CUED);
   /** What the band last said of a target's one turn: a buzz comes with its end. */
   const turnSaid = useRef<ScanCue | null>(null);
+  /** What a test build's log is told of a facts panel. */
+  const notes = useRef(factsNotes());
   /**
    * A still's text on its way to the readers. It goes through a render, never straight from the call that read
    * the file: that call began before the readers it would use were the ones there are now, and it waits here
@@ -579,10 +582,21 @@ export function useScan<Kind extends string>({
       setLacks((was) => (was.join() === missing.join() ? was : missing));
     }
     const lines = turning?.ingredients?.lines ?? [];
+    // A panel none of whose rows is read still has its heading to be called by.
+    const seenKind = turning?.panel ?? (waits ? said?.facts?.kind : undefined);
     const amounts =
-      turning?.panel && lines.length > 0
-        ? { kind: turning.panel, count: lines.length, unread: lines.filter((one) => !one.strength).length }
+      seenKind && (lines.length > 0 || waits)
+        ? { kind: seenKind, count: lines.length, unread: lines.filter((one) => !one.strength).length }
         : null;
+    if (said)
+      notes.current(
+        {
+          step: waits ? PANEL_STEPS.indexOf(waits) + 1 : 0,
+          known,
+          ...(said.facts && { facts: said.facts }),
+        },
+        at,
+      );
     const inBox = long?.photos.find((one) => one.panel)?.panel ?? amounts;
     setPanel((was) => (JSON.stringify(was) === JSON.stringify(inBox) ? was : inBox));
     // A panel to photograph is a label's, and the camera runs on, for the photo to be lined up.

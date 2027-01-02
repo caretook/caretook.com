@@ -1,7 +1,7 @@
 import type { ScanLine } from "./scanText";
 
 import { STRENGTH_UNITS } from "../medications/medicationWords";
-import { says } from "./factsPanel";
+import { isTableRow, rowsWithNoStart, says } from "./factsPanel";
 import { lettersApart } from "./gatherLines";
 
 // The name of a box or a supplement by the biggest words on it (the user, 2026-12-29). Only a product with a facts
@@ -26,6 +26,8 @@ const SLIPS = 0.28;
 const LINES_MOST = 3;
 /** Under a line larger than the panel's heading, the rest of the name is at least this much of the heading. */
 const REST_OF_HEADING = 0.91;
+/** How much taller than the tallest of its rows a heading never read is taken to be: more would refuse a front held farther. */
+const HEADING_OF_ROWS = 1.1;
 /** A line with a word no list has is asked about when fewer views than this showed it, and a name of more words is. */
 const FEW = 5;
 const NAME_WORDS = 5;
@@ -115,13 +117,21 @@ const mayName = (text: string) => {
   );
 };
 
-/** The big lines of a view as they are printed, looked up in no list. */
+/**
+ * The big lines of a view as they are printed, looked up in no list. A panel's table with no heading read names nothing,
+ * and its rows say how large a name must be.
+ */
 export function bigLines(lines: readonly ScanLine[]): BigLines {
+  const rows = rowsWithNoStart(lines);
+  if (rows.length) {
+    const heading = HEADING_OF_ROWS * Math.max(0, ...rows.map(({ box }) => box?.height ?? 0));
+    return { beside: true, lines: [], ...(heading && { heading }) };
+  }
   const beside = lines.some((line) => PANEL_WORDS.test(line.text));
   const own = (text: string) => PANEL_WORDS.test(text) || PANEL_HEADS.test(text);
   const heading = Math.max(0, ...lines.map(({ text, box }) => (box && own(text) ? box.height : 0)));
   const placed = lines.flatMap(({ text, box }) =>
-    box && !(beside && own(text)) ? [{ text, height: box.height, y: box.y }] : [],
+    box && !(beside && own(text)) && !isTableRow(text) ? [{ text, height: box.height, y: box.y }] : [],
   );
   const least = BIG_IN_VIEW * Math.max(0, ...placed.map(({ height }) => height));
   return {

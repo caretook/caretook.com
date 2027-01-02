@@ -28,7 +28,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "sortText", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "light", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "settle", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "lastLook", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "lastLook", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "noteFacts", returnType: CAPPluginReturnPromise)
     ]
 
     @MainActor weak var host: CaptureHostController? {
@@ -520,6 +521,14 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             self.host?.place(in: window)
             call.resolve()
         }
+    }
+
+    /// What the page made of a facts panel, for a test build's log: these counts, whole numbers, and nothing else of it.
+    @objc func noteFacts(_ call: CAPPluginCall) {
+        let keys = ["step", "known", "front", "kind", "looks", "ms", "printed", "named", "told"]
+        let counts = keys.reduce(into: [String: Int]()) { $0[$1] = call.getInt($1) }
+        CameraLog.note("facts", counts)
+        call.resolve()
     }
 
     @objc func openSettings(_ call: CAPPluginCall) {

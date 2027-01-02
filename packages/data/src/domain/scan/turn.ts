@@ -63,6 +63,8 @@ export type TurnLook<Key extends string = string> = {
   from?: Partial<Record<Key, readonly string[]>>;
   /** It shows a Drug Facts or Supplement Facts heading: no prescription, so nobody prescribed or filled it. */
   panel?: TurnPart["kind"];
+  /** The facts panel in it, heading or none, and how many of its rows say how much, read or not (`factsIn`). */
+  facts?: { kind: TurnPart["kind"]; printed: number };
   /** The ingredients that panel shows. */
   parts?: readonly TurnPart[];
   /** What that panel's amounts are for, as printed. */
@@ -97,6 +99,8 @@ export type TurnState<Key extends string = string> = {
   looks: number;
   same: { said: string; at: number; looks: number } | null;
   panel: TurnPart["kind"] | null;
+  /** The facts panel as it was seen, over every turn: in how many looks, how long, and the most rows one showed. */
+  facts: FactsSeen | null;
   /** By name: a facts panel's ingredients, over every turn. They say the name and strength in place of the rest. */
   parts: Readonly<Record<string, CountedPart>>;
   /** By what the amounts are said to be for: how many looks read it, over every turn. */
@@ -116,6 +120,15 @@ export type TurnState<Key extends string = string> = {
   };
 };
 
+/** `since`: when its view was last counted; null while it is out of view. */
+export type FactsSeen = {
+  kind: TurnPart["kind"];
+  looks: number;
+  ms: number;
+  printed: number;
+  since: number | null;
+};
+
 export const NOT_TURNED: TurnState<never> = {
   phase: "turning",
   counts: {},
@@ -124,6 +137,7 @@ export const NOT_TURNED: TurnState<never> = {
   looks: 0,
   same: null,
   panel: null,
+  facts: null,
   parts: {},
   servings: {},
   front: NO_FRONT,
@@ -145,6 +159,9 @@ export const TURN_LIMIT_MS = 6000;
 export const BOX_LIMIT_MS = 9000;
 /** How long a panel stands still where one look only named an ingredient of it, or none an amount: it may come yet. */
 export const PANEL_HOLD_MS = 3000;
+/** A panel in view this long, over so many looks, was given its chance to be read by the moving camera (B-5613). */
+export const FACTS_MS = 3000;
+export const FACTS_LOOKS = 2;
 /** The most other values offered beside the leading one. */
 const RUNNERS = 3;
 
@@ -380,9 +397,28 @@ const countedParts = (was: TurnState["parts"], seen: readonly TurnPart[]): TurnS
   return parts;
 };
 
+/** The panel's time in view with one moment more. */
+const factsAfter = (was: FactsSeen | null, at: number, look: TurnLook | undefined, blank: boolean) => {
+  const ms = (was?.ms ?? 0) + (was && was.since !== null ? Math.max(0, at - was.since) : 0);
+  if (!look) return was && { ...was, ms, since: blank || was.since === null ? null : at };
+  const { facts } = look;
+  if (!facts) return was && { ...was, ms, since: null };
+  return {
+    kind: was?.kind ?? facts.kind,
+    looks: (was?.looks ?? 0) + 1,
+    ms,
+    printed: Math.max(was?.printed ?? 0, facts.printed),
+    since: at,
+  };
+};
+
+/** Whether a panel stood in view long enough for the moving camera to have read it. */
+const hadItsChance = (facts: FactsSeen | null) =>
+  !!facts && facts.ms >= FACTS_MS && facts.looks >= FACTS_LOOKS;
+
 /**
  * The turn after one moment: `look` when the view changed, else the moment alone (a bottle held still is one look,
- * however long). `words`: how many are in view.
+ * however long). `words`: how many are in view, 0 too while nothing says it is a label; `blank`: none are.
  *
  * It ends once the vital fields and the links all have a value, none of them has changed for `TURN_HOLD_MS` over
  * `TURN_HOLD_LOOKS` new looks, and each vital one is sure; else at `TURN_LIMIT_MS`, with what is there. Decided, it
@@ -394,12 +430,17 @@ const countedParts = (was: TurnState["parts"], seen: readonly TurnPart[]): TurnS
 export function turnStep<Key extends string>(
   spec: TurnSpec<Key>,
   was: TurnState<Key>,
-  { at, words, look }: { at: number; words: number; look?: TurnLook<Key> },
+  { at, words, look, blank = false }: { at: number; words: number; look?: TurnLook<Key>; blank?: boolean },
 ): TurnState<Key> {
   if (was.phase === "decided") return was;
+  const facts = factsAfter(was.facts, at, look, blank);
+  // Its heading may never be read: its table says as much, in view for long, or once a bottle's time is up.
+  const late = was.begun !== null && at - was.begun >= TURN_LIMIT_MS;
+  const byTable = facts && (hadItsChance(facts) || late) ? facts.kind : null;
   const state: TurnState<Key> = {
     ...was,
-    panel: was.panel ?? look?.panel ?? null,
+    facts,
+    panel: was.panel ?? look?.panel ?? byTable,
     ...(look?.parts && { parts: countedParts(was.parts, look.parts) }),
     ...(look?.serving && {
       servings: { ...was.servings, [look.serving]: (was.servings[look.serving] ?? 0) + 1 },
@@ -470,6 +511,7 @@ export function turnAgain<Key extends string>(spec: TurnSpec<Key>, was: TurnStat
   return {
     ...NOT_TURNED,
     panel: was.panel,
+    facts: was.facts && { ...was.facts, since: null },
     parts: was.parts,
     servings: was.servings,
     front: was.front,
@@ -498,12 +540,17 @@ export type TurnReading<Key extends string = string> = {
   nameless?: true;
   /**
    * The panel is too much for a moving camera, and a photo is asked for: it has more lines than a card shows and not
-   * every amount is sure, or the turn's time is up with an amount still to read.
+   * every amount is sure, or the turn's time is up with an amount still to read, or it had its chance and is unread.
    */
   photo?: true;
+  /** What was seen of a facts panel, in counts alone: none of it is a word read. */
+  facts?: FactsCount;
   /** A facts panel was seen, and no name on the box's front yet: the name given, if any, is another word's. */
   frontUnread?: true;
 };
+
+/** `named`: the ingredients enough looks named; `told`: those of them whose amount is sure. `front`: its name is read. */
+export type FactsCount = Omit<FactsSeen, "since"> & { named: number; told: number; front: boolean };
 
 /** What of a turn goes on to its draft beside the values (`ScanTarget.toDraft`). */
 export type TurnHandover<Key extends string = string> = Omit<TurnReading<Key>, "reading">;
@@ -553,7 +600,26 @@ export function turnReading<Key extends string>(
   if (nameless && !doubt.includes(name)) doubt.unshift(name);
   const reads = ingredients ? lineReads(state.parts) : undefined;
   const lacks = lines.some((line) => line.name && (!line.strength || reads?.[line.name]?.doubt));
-  const photo = lacks && (many || state.why === "limit");
+  const named = joinedParts(state.parts) ? Object.values(lineReads(state.parts)) : [];
+  const told = named.filter((one) => one.amounts.length && !one.doubt).length;
+  const { facts } = state;
+  // A card's worth of rows or more, and less than half of them read: what was read is the least of it.
+  const mostlyUnread =
+    !!facts &&
+    firstIngredients(Array(facts.printed).fill(0)).length < facts.printed &&
+    told * 2 < facts.printed;
+  // One ingredient's strength may be printed elsewhere on the box, and is enough. With no row read, only a medicine's
+  // that is sure is: a supplement's from elsewhere was wrong on real ones.
+  const strength = spec.vital[1];
+  const elsewhere =
+    !!strength &&
+    values[strength] !== undefined &&
+    (named.length === 1 || (!named.length && facts?.kind === "drug" && !doubt.includes(strength)));
+  const unread =
+    state.panel !== null &&
+    (hadItsChance(facts) || (!!facts && state.phase === "decided")) &&
+    (mostlyUnread || (!told && !elsewhere));
+  const photo = unread || (lacks && (many || state.why === "limit"));
   const absent = state.panel ? spec.signs.filter((key) => values[key] === undefined) : [];
   return {
     reading: {
@@ -570,6 +636,17 @@ export function turnReading<Key extends string>(
     ...(panel && { panel }),
     ...(nameless && { nameless: true as const }),
     ...(photo && { photo: true as const }),
+    ...(facts && {
+      facts: {
+        kind: facts.kind,
+        looks: facts.looks,
+        ms: facts.ms,
+        printed: facts.printed,
+        named: named.length,
+        told,
+        front: called !== "",
+      },
+    }),
     ...(state.panel && spec.lists && !called && { frontUnread: true as const }),
   };
 }
