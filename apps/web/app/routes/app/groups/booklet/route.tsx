@@ -82,11 +82,12 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   usePrintFoot(foot);
   const { print: printNow, busy, error } = usePrint({ foot, landscape: true });
   const codes = useSheetCodes(params.groupId);
-  const { check: checkCodes } = codes;
+  const { check: checkCodes, printed: codesPrinted } = codes;
   const printChecked = useCallback(() => {
     checkCodes();
     printNow();
-  }, [checkCodes, printNow]);
+    codesPrinted();
+  }, [checkCodes, printNow, codesPrinted]);
   const { hold, print: printReady, waiting, cancel: cancelReady } = usePrintWhenReady(printChecked);
   const print = () => {
     // With no sheet that has one, straight from the tap, which a phone's browser may ask of a print.
