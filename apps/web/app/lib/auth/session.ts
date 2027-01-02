@@ -274,15 +274,17 @@ export const finishOwedWipe = async (): Promise<boolean> => {
   });
 };
 
+/** A kept copy's wipe failed since the app started (`wipeKept`). */
+let wipeFailed = false;
+
 /**
  * A kept copy's limit: the same wipe, in the device's turn, if it's still
  * `expired` by then and nobody but its owner has signed in. Resolves whether
  * it wiped all of it: not a copy someone else opened meanwhile, nor one with a
- * part left, which stays marked for the app's next start. That one tries once
- * more, so a wipe that fails for good never holds up this one again. The owner's
+ * part left, which stays marked for the app's next start: each start
+ * tries once, so a wipe that fails for good holds up no other step. The owner's
  * paused reminders wait on for their sign-in.
  */
-let wipeFailed = false;
 export const wipeKept = (expired: () => boolean): Promise<boolean> => {
   // An owner unknown isn't whoever signs in.
   const owner = readItem(OWNER_KEY);
