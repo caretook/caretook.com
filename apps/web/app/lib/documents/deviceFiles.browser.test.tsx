@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { forgetUserData } from "../auth/forgetUserData";
 import {
   changeKeepList,
@@ -106,6 +106,14 @@ describe("the device file store", () => {
     expect((await waiting(ROBIN)).map((entry) => [entry.id, entry.refused])).toEqual([
       [queued.id, "groupFull"],
     ]);
+  });
+
+  test("files added in the same moment wait in the order they were added", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-01-01T12:00:00Z"));
+    onTestFinished(() => clock.mockRestore());
+    const ids = ["c", "b", "a"].map((first) => `${first}${SAM.slice(1)}`);
+    for (const id of ids) await wait({ ...(await waitingFile(ROBIN)), id });
+    expect((await waiting(ROBIN)).map(({ id }) => id)).toEqual(ids);
   });
 
   test("the keep list holds only document ids, and stays through a wipe", async () => {

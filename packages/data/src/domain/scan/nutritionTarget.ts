@@ -129,11 +129,16 @@ const withRead = (photo?: NutritionValue, live?: NutritionValue): NutritionValue
 function withEarlier(photo: ScannedNutrition, live: ScannedNutrition): ScannedNutrition {
   if (photo.unread || live.unread || !live.panel) return photo;
   const calories = withRead(photo.calories, live.calories);
+  // One the photo has no row for was read before: it is asked too, unless the photo says there is next to none.
+  const names = new Set([...Object.keys(photo.nutrients), ...Object.keys(live.nutrients)] as Nutrient[]);
   const nutrients = Object.fromEntries(
-    Object.entries(photo.nutrients).map(([name, one]) => [
-      name,
-      withRead(one, live.nutrients[name as Nutrient]),
-    ]),
+    [...names].flatMap((name) => {
+      const own = photo.nutrients[name];
+      if (!own && photo.insignificant?.includes(name)) return [];
+      const before = live.nutrients[name];
+      const one = withRead(own, before) ?? (before && { ...before, doubt: true });
+      return one ? [[name, one]] : [];
+    }),
   );
   const { serving } = photo;
   return {
