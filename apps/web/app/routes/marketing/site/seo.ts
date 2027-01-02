@@ -1,6 +1,6 @@
 import { isNoindex } from "../../../lib/marketing/noindex";
 import { absoluteUrl } from "./meta";
-import { SITE_ADDRESSES } from "./pages";
+import { SITE_ADDRESSES, UNLINKED_PATHS } from "./pages";
 import { PRERENDER_PATHS } from "./prerender";
 
 /**
@@ -48,8 +48,8 @@ function escapeXml(text: string): string {
     .replace(/'/g, "&apos;");
 }
 
-/** Every marketing page's address in each language it's written in. */
-const SITE_PATHS = SITE_ADDRESSES.map((a) => a.path);
+/** Every marketing page's address in each language it's written in, but those nothing links to. */
+const SITE_PATHS = SITE_ADDRESSES.map((a) => a.path).filter((path) => !UNLINKED_PATHS.includes(path));
 
 /** The Support page's addresses: without a support link it isn't served, listed or prerendered. */
 const SUPPORT_PATHS = SITE_ADDRESSES.filter((a) => a.id === "support").map((a) => a.path);

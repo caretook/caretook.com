@@ -59,6 +59,7 @@ export const homeContentEs = {
       label: "Video: Queríamos una forma más fácil",
       play: "Ver el video",
       captions: "Español",
+      share: { label: "Compartir", copied: "Enlace copiado", byHand: "Copia este enlace:" },
       sound: { on: "Activar el sonido", off: "Silenciar" },
       story: {
         heading: "Lee lo que muestra el video",

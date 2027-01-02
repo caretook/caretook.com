@@ -115,6 +115,13 @@ describe("an instance", () => {
     expect(text.t("paper.files", { ns: "scan" })).toBe("Files");
   });
 
+  it("throws where a text is asked for by a context or an ordinal, which none has", () => {
+    const text = serverText("en", { throwOnMissing: true });
+    const ask = (by: object) => () => text.t("paper.files", { ns: "scan", count: 1, ...by } as never);
+    expect(ask({ context: "short" })).toThrow("no text has a context or an ordinal");
+    expect(ask({ ordinal: true })).toThrow("no text has a context or an ordinal");
+  });
+
   it("throws on a missing key where asked to, and shows the key otherwise", () => {
     expect(() =>
       // @ts-expect-error -- not a key: the catalogs' types refuse it

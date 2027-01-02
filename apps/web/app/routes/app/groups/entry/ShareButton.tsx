@@ -1,11 +1,11 @@
-import type { ShareOutcome } from "./share";
+import type { ShareOutcome } from "~/lib/core/share";
 
 import { entrySections as sectionText } from "@caretook/data/i18n";
 import { Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge, Field, IconButton } from "~/components/ui";
+import { shareLink, shareUrl } from "~/lib/core/share";
 import { useText } from "~/lib/i18n/useText";
-import { shareLink, shareUrl } from "./share";
 
 /**
  * Share an entry's link: the device's share sheet where there is one,
