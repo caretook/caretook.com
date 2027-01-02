@@ -1113,6 +1113,15 @@ describe("an order for a visit in a chart's words", () => {
     ["Patient states she will see PCP in 2 weeks", "PCP"],
     ["Cardiology to see patient in 2 weeks", "Cardiology"],
     ["Recommend follow up with GI in 2 weeks", "GI"],
+    ["Patient to be contacted by cardiology in 2 weeks", "Cardiology"],
+    ["Contact cardiology in 2 weeks", "Cardiology"],
+    ["Patient advised follow up with PCP in 2 weeks", "PCP"],
+    ["Patient discharged home with cardiology follow up in 2 weeks", "Cardiology follow up"],
+    ["Start physical therapy in 2 weeks", "Physical therapy"],
+    ["Patient to start PT in 2 weeks", "PT"],
+    ["Resume cardiac rehab in 2 weeks", "Cardiac rehab"],
+    ["Patient to continue with cardiology in 2 weeks", "Cardiology"],
+    ["Patient to stop by clinic in 2 weeks", "Stop by clinic"],
   ])("%s is %s", (line, name) => expect(next(line)).toMatchObject([{ name, soon: "in 2 weeks" }]));
 
   it("is read under any heading, and a story is not", () => {
@@ -1125,5 +1134,66 @@ describe("an order for a visit in a chart's words", () => {
       "Patient had surgery, and pain in 2 days",
     ])
       expect(told(line), line).toEqual([]);
+  });
+});
+
+describe("what is no visit, and what is one", () => {
+  const told = (...lines: string[]) =>
+    read(title("After Visit Summary"), p("Date of visit: 12/21/2026"), h("What happens next"), p(...lines));
+
+  it("is a treatment every so many hours, and no medicine or dressing", () => {
+    expect(next("Dialysis every 48 hours")).toMatchObject([{ name: "Dialysis", soon: "every 48 hours" }]);
+    for (const line of [
+      "Ibuprofen every 6 hours",
+      "Change dressing every 12 hours",
+      "Start metformin in 2 weeks",
+      "Continue antibiotic therapy in 2 weeks",
+      "Stop aspirin in 2 weeks",
+    ])
+      expect(next(line), line).toEqual([]);
+  });
+
+  it("is none once called off, and one that only can be", () => {
+    expect(told("Your appointment on January 9, 2027 at 9:20 AM will be cancelled.")).toEqual([]);
+    expect(told("Your appointment on January 9, 2027 at 9:20 AM can be cancelled online.")).toHaveLength(1);
+  });
+
+  it("is none on a day something only lasts till, is paid till, or has results after", () => {
+    for (const line of [
+      "Your insurance covers visits through January 9, 2027.",
+      "Therapy visits through January 9, 2027",
+      "Results of your test after January 9, 2027",
+    ])
+      expect(told(line), line).toEqual([]);
+    expect(told("Terapia desde el 9 de enero hasta el 9 de febrero de 2027")).toMatchObject([
+      { when: "2027-01-09" },
+    ]);
+    expect(told("Therapy sessions January 9 through February 9, 2027")).toMatchObject([
+      { when: "2027-01-09" },
+    ]);
+  });
+
+  it("is none on the day somebody was seen, told over the visit to come", () => {
+    expect(next("Patient was seen 11/3/2030 for knee pain", "3/9/2031 Cast check")).toMatchObject([
+      { name: "Cast check", when: "2031-03-09" },
+    ]);
+    expect(next("Patient has an appointment 11/3/2030", "3/9/2031 Cast check")).toHaveLength(2);
+  });
+
+  it("is named by what it is, not by the part of its place over that", () => {
+    const at = ["3/9/2031 9:20 AM", "Location: Fictional Clinic"];
+    expect(next(...at, "Main Campus", "Wound care")).toMatchObject([{ name: "Wound care" }]);
+    expect(next(...at, "Wound care", "Main Campus")).toMatchObject([{ name: "Wound care" }]);
+  });
+
+  it("is a second one of the day where only its place names it, and that is another's", () => {
+    const first = "Cardiology, January 9, 2027 at 9:20 AM";
+    expect(next(first, "Appointment at the Eye Clinic, January 9, 2027")).toHaveLength(2);
+    expect(next(first, "Appointment, January 9, 2027")).toHaveLength(next(first).length + 1);
+    expect(told(first, "Appointment at the Eye Clinic, January 9, 2027").map(({ name }) => name)).toEqual([
+      "Cardiology",
+      "Appointment at the Eye Clinic",
+    ]);
+    expect(told(first, "Appointment at the Cardiology Clinic, January 9, 2027")).toHaveLength(1);
   });
 });

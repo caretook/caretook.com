@@ -27,9 +27,16 @@ test("one on hold, or stopped only later, isn't over", () => {
   for (const source of [
     "Lisinopril 10 mg - ON HOLD",
     "Lisinopril 10 mg (hold until seen)",
-    "Lisinopril 10 mg End date: 01/15/2027",
+    "Lisinopril 10 mg en pausa",
   ])
-    expect(stopPrinted(source, TODAY)).toBeNull();
+    expect(stopPrinted(source, TODAY)).toEqual({ still: "hold" });
+  expect(stopPrinted("Lisinopril 10 mg End date: 01/15/2027", TODAY)).toEqual({
+    still: "later",
+    day: "2027-01-15",
+  });
+  expect(stopPrinted("Lisinopril 10 mg Discontinued, last fill good to 01/15/2027", TODAY)).toEqual({
+    still: "later",
+  });
   // Held first and stopped since.
   expect(stopPrinted("Lisinopril 10 mg held, then stopped 03/02/2026", TODAY)).toEqual({ day: "2026-03-02" });
 });

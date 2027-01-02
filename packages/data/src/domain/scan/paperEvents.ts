@@ -15,7 +15,9 @@ import {
   booksItsOwn,
   MONTH_NAMES,
   NOT_YET,
+  PHONE,
   plainName,
+  SOMEBODY_CALLS,
   SPAN,
   undatedVisit,
   soonIn,
@@ -120,12 +122,16 @@ const GOES_WITH =
 /** What to do if something goes wrong, or only when needed: nothing to book. */
 const RETURN_IF =
   /\b(?:if|si|911|as needed|seg[uú]n sea necesario|emergency (?:department|room)|urgencias|right away|immediately|de inmediato)\b/iu;
+/** What is begun, or gone on with, at an office: "Start physical therapy", "Continue with cardiology", "Stop by the clinic". */
+const CARE = String.raw`^(?:stop\s+(?:by|in)(?!\p{L})|(?:start|continue|resume)\s+(?:with\s+)?(?:(?:the|your|his|her|an?|outpatient|home|in-home|physical|occupational|speech|language|cardiac|pulmonary|pelvic|floor|water|aquatic|hand|wound|care|group|family|talk|radiation|vestibular|gait|balance|eye|heart)\s+)*(?:therapy|physiotherapy|pt|ot|rehab(?:ilitation)?|clinic|counseling|dialysis|chemo(?:therapy)?|infusions?|\p{L}+olog(?:y|ist))(?!\p{L}))`;
 /** What to do with a medicine is told by the medicines' own rows. */
-const MEDICINE =
-  /^(?:stop|start|take|continue|keep taking|hold|do not|don['’]t|resume|deje|tome|no tome|siga|suspenda|empiece|contin[uú]e)\b/iu;
+const MEDICINE = new RegExp(
+  String.raw`(?!${CARE})^(?:stop|start|take|continue|keep taking|hold|do not|don['’]t|resume|deje|tome|no tome|siga|suspenda|empiece|contin[uú]e)\b`,
+  "iu",
+);
 /** A day something is to be done by ("no later than Jan 4") is no visit's day; an hour is not a day. */
 const DEADLINE =
-  /\b(?:by|before|no later than|until|antes del?|hasta)\s+(?:(?:the|el|la|\p{L}{3,10}\.?),?\s+){0,3}(?!\d{1,2}(?::\d{2})?\s*[ap]\.?\s?m)\d/iu;
+  /\b(?:by|before|no later than|antes del?|(?<!\b(?:from|desde|del)\s+(?:el\s+)?(?:\p{L}+\.?\s+)?\d{1,2}(?!\d|:|\s*[ap]\.?\s?m)[^.;]*)(?:until|hasta))\s+(?:(?:the|el|la|\p{L}{3,10}\.?),?\s+){0,3}(?!\d{1,2}(?::\d{2})?\s*[ap]\.?\s?m)\d/iu;
 
 const WEEKDAYS: readonly RegExp[] = [
   /\b(?:sun(?:day)?|domingo)\b\.?/iu,
@@ -136,8 +142,6 @@ const WEEKDAYS: readonly RegExp[] = [
   /\b(?:fri(?:day)?|viernes)\b\.?/iu,
   /\b(?:sat(?:urday)?|s[aá]bado)(?!\p{L})\.?/iu,
 ];
-const PHONE =
-  /(?:\b(?:phone|tel(?:[eé]fono)?|ph|call)\b\s*[.:]?\s*)?(?:\(\d{3}\)\s?|\b\d{3}[\s.-])?\b\d{3}[.-]\d{4}\b/giu;
 const HEADINGS = new Set(
   "with when where date time provider location appointment appointments type reason phone day place notes con cuando donde fecha hora lugar medico cita motivo telefono".split(
     " ",
@@ -329,7 +333,7 @@ const isUnclearHead = (sentence: string) =>
   (isOfAPage(sentence) || ![TO_KEEP, GOES_TO, PLACE].some((words) => words.test(sentence)));
 /** What a sentence speaks of when its day is somebody's to keep: a visit, a test, a person to see. */
 const TO_KEEP =
-  /\b(?:appointments?|visits?|check[- ]?ups?|re-?checks?|checks?|exams?|evaluations?|assessments?|tests?|blood (?:work|draw)|labs?|scans?|ultrasound|x-?rays?|mri|ct|ekg|ecg|echocardiogram|mammogram|colonoscopy|biopsy|mapping|(?:yearly|annual) physical|sessions?|fitting|surgery|operation|procedure|therapy|shots?|vaccines?|vacunas?|booked|scheduled|^see|see (?:you|him|her|them)|(?:eye|heart|family|own) doctor|dentist|citas?|consultas?|controles|control|ex[aá]men(?:es)?|an[aá]lisis|pruebas?|cirug[ií]a|ecograf[ií]a|radiograf[ií]a)(?!\p{L})|(?<!\p{L})(?:Dra?)\.\s/iu;
+  /\b(?:appointments?|visits?|check[- ]?ups?|re-?checks?|checks?|exams?|evaluations?|assessments?|tests?|blood (?:work|draw)|labs?|scans?|ultrasound|x-?rays?|mri|ct|ekg|ecg|echocardiogram|mammogram|colonoscopy|biopsy|mapping|(?:yearly|annual) physical|sessions?|fitting|surgery|operation|procedure|therapy|dialysis|chemo(?:therapy)?|(?:trans|in)fusions?|shots?|vaccines?|vacunas?|booked|scheduled|^see|see (?:you|him|her|them)|(?:eye|heart|family|own) doctor|dentist|citas?|consultas?|controles|control|ex[aá]men(?:es)?|an[aá]lisis|pruebas?|cirug[ií]a|ecograf[ií]a|radiograf[ií]a|di[aá]lisis|quimioterapia)(?!\p{L})|(?<!\p{L})(?:Dra?)\.\s/iu;
 /** A sentence of what was, or of what a paper tells everybody. */
 const WAS =
   /\b(?:was|were|had|(?<!(?:\S\s+you|\bwho|\bthat)\s+)(?:saw|met|visited)|underwent|showed|did|ago|since|last|dated|expires?|valid|nothing by mouth|(?:most|some|many) (?:people|patients)|doctors often|goes away|results? (?:of|will)|for example|for everyone|fue|fueron|hace|desde|pasad[oa])\b/iu;
@@ -337,13 +341,25 @@ const WAS =
 const NO_VISIT_THEN = new RegExp(
   [
     // Not what to do should it be: "If it must be cancelled, call us".
-    String.raw`(?<!\b(?:if|si)\b[^.;,]{0,30}|\b(?:be|ser)\s)\b(?:cancell?ed|called off|postponed|cancelad[oa]s?|suspendid[oa]s?)\b`,
+    String.raw`(?<!\b(?:if|si)\b[^.;,]{0,30}|(?<!\b(?:will|shall)\s)\b(?:be|ser)\s)\b(?:cancell?ed|called off|postponed|cancelad[oa]s?|suspendid[oa]s?)\b`,
     String.raw`\b(?:rescheduled(?!:| (?:to|for|on))|reprogramad[oa]s?(?!:| (?:para|al?|el)))\b`,
     String.raw`\b(?:not|no longer) cover\w*\b.*\b(?:after|past|beyond)\b|\bno cubr\w*.*\b(?:despu[eé]s|a partir)\b`,
     String.raw`\bresults? (?:(?:is|are) )?(?:due|expected|ready)\b`,
+    String.raw`(?:^|\n)(?:(?:your|the|all|test|lab)\s+)*results?(?!\s+(?:review|visit|appointment))\b[^.;]*\bafter\b`,
+    String.raw`\b(?:insurance|medicare|medicaid|health plan|seguro)\b[^.;]{0,30}\b(?:covers?|pays?|cubre|paga)\b`,
   ].join("|"),
   "iu",
 );
+/** A last day, by the word before it: "through April 9". */
+const LASTS_TILL = new RegExp(
+  String.raw`\b(?:through|thru)\s+(?:\p{L}+,?\s+)?(?:(?:${MONTH_NAMES}|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.?\s+\d|\d{1,4}[/.-]\d)`,
+  "iu",
+);
+/** Whether the day a sentence prints is only the last of something, with no first one: no visit is on it. */
+const isLastDayOnly = (sentence: string, how: Parameters<typeof momentsAndRest>[1]) => {
+  const at = LASTS_TILL.exec(sentence)?.index;
+  return at !== undefined && !momentsAndRest(sentence.slice(0, at), how).days.length;
+};
 /** When something is to come again or be made: "in about 3 months", "within 2 weeks". */
 const COMES_IN = new RegExp(
   `\\b(?:in|within|en|dentro de)\\s+(?:(?:about|around|unos|unas|aproximadamente)\\s+)?${SPAN.source}`,
@@ -358,8 +374,7 @@ const TO_COME =
   /(?<!\p{L})(?:(?:they|their office|the office) will call(?: you)?|call to schedule)(?!\p{L})/iu;
 const comesIn = (sentence: string) =>
   [COMES_IN, COMES_IN_MONTH, COMES_AFTER, NOT_YET].some((words) => words.test(sentence));
-/** Somebody else's call to come, or a call for when something is wrong. */
-const THEY_CALL = /\bwill (?:call|ring|phone|contact)\b/iu;
+/** A call for when something is wrong. */
 const CALL_WHEN = /\bsame day\b|\b(?:for|when|about)[:.]?$/iu;
 /** Whether a sentence under a heading that may hold other things says something is to be booked or to come. */
 const isToCome = (said: string) => {
@@ -367,7 +382,7 @@ const isToCome = (said: string) => {
   return (
     !WAS.test(sentence) &&
     !CALL_WHEN.test(sentence) &&
-    ([TO_BOOK, CALLS, CALL_TO_BOOK, THEY_CALL].some((words) => words.test(sentence)) ||
+    ([TO_BOOK, CALLS, CALL_TO_BOOK, SOMEBODY_CALLS].some((words) => words.test(sentence)) ||
       (TO_KEEP.test(sentence) && (SPAN.test(sentence) || comesIn(sentence))) ||
       (GOES_TO.test(sentence) && comesIn(sentence)))
   );
@@ -381,7 +396,7 @@ const STORY =
 /** An order to do something else, or how somebody is to feel: no visit, even under a heading of visits. */
 const OTHER_THING = new RegExp(
   [
-    String.raw`^(?:(?:please|you (?:may|can|should|will)|also)\s+)?(?:walk|drink|eat|change(?! of)|remove(?=.*(?:bandage|dressing|tape|patch))|wash|shower|bathe|wear|keep|avoid|elevate|weigh|measure|write|bring(?!.*\sback(?!\p{L}))|stay|remain|pick up|refill|fill|finish|send|use|apply|limit|drive|lift|increase|decrease|resume|cancel|arrive|plan|allow|camine|beba|coma|cambie|lave|evite|use|descanse|llegue|cancele)(?!\p{L})`,
+    String.raw`(?!${CARE})^(?:(?:please|you (?:may|can|should|will)|also)\s+)?(?:walk|drink|eat|change(?! of)|remove(?=.*(?:bandage|dressing|tape|patch))|wash|shower|bathe|wear|keep|avoid|elevate|weigh|measure|write|bring(?!.*\sback(?!\p{L}))|stay|remain|pick up|refill|fill|finish|send|use|apply|limit|drive|lift|increase|decrease|resume|cancel|arrive|plan|allow|camine|beba|coma|cambie|lave|evite|use|descanse|llegue|cancele)(?!\p{L})`,
     // Words that open a visit's name too: "Complete blood count", "Exercise stress test", "Pain management".
     String.raw`^(?:please\s+)?complete\s+(?:the|your|this|all|any|an?)(?!\p{L})`,
     String.raw`^(?:please\s+)?(?:rest|ice|log|record|exercise)(?!\s+(?:\p{L}+\s+){0,2}(?:tests?|testing|clinic|ecg|ekg|review))(?!\p{L})`,
@@ -449,7 +464,7 @@ const isVisit = (said: string) => {
     !STORY.test(sentence) &&
     !BACK_TO.test(sentence) &&
     !(CALLS.test(sentence) && ![TO_BOOK, CALL_TO_BOOK].some((words) => words.test(sentence))) &&
-    ([TO_KEEP, TO_BOOK, CALL_TO_BOOK, THEY_CALL, GOES_TO, PLACE].some((words) => words.test(sentence)) ||
+    ([TO_KEEP, TO_BOOK, CALL_TO_BOOK, SOMEBODY_CALLS, GOES_TO, PLACE].some((words) => words.test(sentence)) ||
       !!personIn(sentence))
   );
 };
@@ -529,6 +544,9 @@ const mayName = (line: string) => {
     ![TELLS_OF, TELLS, PLACE, OTHER_THING, MEDICINE].some((one) => one.test(line))
   );
 };
+/** A part of a place: "Main Campus", "East Wing". What the visit is may stand under it. */
+const PART_OF_PLACE =
+  /(?<!\p{L})(?:campus|wing|tower|pavilion|annex|lobby|level|unit|north|south|east|west|torre|ala|edificio|pabell[oó]n)(?!\p{L})/iu;
 /** Words that name a visit by themselves: what or whom it is, or one word alone ("Podiatry"). */
 const isVisitWords = (words: string) =>
   [TO_KEEP, GOES_TO].some((one) => one.test(words)) ||
@@ -539,6 +557,9 @@ const tellsPast = (sentence: string) =>
 
 /** A line that opens with who was seen, or that they were: "Seen 11/3/2030 for knee pain". */
 const SEEN = /^(?:last )?(?:seen|vist[oa]|atendid[oa])(?!\p{L})/iu;
+/** … wherever it stands in the line: "Patient was seen 11/3/2030 for knee pain". */
+const WAS_SEEN =
+  /^(?:last )?seen(?!\p{L})|(?<!\p{L})(?:(?:was|were|last)\s+(?:last\s+)?seen|fue(?:ron)?\s+(?:vist|atendid)[oa]s?)(?!\p{L})/iu;
 /** Whether a sentence tells of a day before `than`, and prints no later one. */
 const tellsEarlier = (sentence: string, than: string, foreign: PaperDates) => {
   if (!than || !(SEEN.test(sentence) || tellsPast(sentence))) return false;
@@ -639,6 +660,8 @@ type Item = {
   sentences: readonly string[];
   /** The line under its place that may be its name, where nothing else says one. */
   mayBe?: string;
+  /** What a visit's own line says. */
+  told?: string;
 };
 /** A row of what comes next, with the words that may name it. */
 type NextRow = ScanRow<PaperFindField> & { mayBe?: string };
@@ -741,8 +764,11 @@ function nextRows(
 ) {
   const how = readAhead(end, foreign);
   const items: Item[] = [];
+  /** Lines of when somebody was seen, over the visit to come. */
+  const past = new Set<Item>();
   for (const part of parts) {
     if (part.kind !== "followUp") continue;
+    const from = items.length;
     let last: Item | null = null;
     /** A row no visit and nothing to book took: the name of a visit whose day stands under it. */
     let over: string | null = null;
@@ -807,6 +833,10 @@ function nextRows(
           [last, over] = [null, null];
           continue;
         }
+        if (part.loose && isLastDayOnly(sentence, how)) {
+          [last, over] = [null, null];
+          continue;
+        }
         if (moment && !isOther && !NO_VISIT.some((words) => words.test(sentence))) {
           // "It is set for …" is named by the words over it.
           if (overDay && overDay !== moment.day) over = null;
@@ -828,6 +858,7 @@ function nextRows(
             at: items.length,
             empty,
             sentences: [],
+            told: sentence,
             row: {
               reading: {
                 values: {
@@ -948,8 +979,15 @@ function nextRows(
           }
           // Not plainly a visit's words, but nothing else may say what it is: kept until the rows are whole.
           const asLine = sentence.replace(/\.$/, "");
-          if (!values.name && values.where && !named && !moments.length && !visit.mayBe && mayName(asLine)) {
-            visit.mayBe = asLine;
+          if (
+            !values.name &&
+            values.where &&
+            !named &&
+            !moments.length &&
+            (!visit.mayBe || PART_OF_PLACE.test(visit.mayBe)) &&
+            mayName(asLine)
+          ) {
+            if (!visit.mayBe || !PART_OF_PLACE.test(asLine)) visit.mayBe = asLine;
             visit.row = { ...visit.row, source: `${visit.row.source}\n${sentence}` };
             continue;
           }
@@ -975,14 +1013,25 @@ function nextRows(
         if (over && box === null && empty) empty = "maybe";
       }
     }
+    const visits = items.slice(from).filter(({ kind }) => kind === "visit");
+    for (const [i, item] of visits.entries()) {
+      const then = visits[i + 1]?.row.reading.values.when?.slice(0, 10);
+      if (then && item.told && WAS_SEEN.test(item.told) && tellsEarlier(item.told, then, foreign))
+        past.add(item);
+    }
   }
   // Behind an empty box it is none where the paper ticks others; where it ticks none the boxes may be its bullets.
-  const named = items.map(({ row, ...item }) => {
-    const { values } = row.reading;
-    // With nothing else to say what it is, it is whom it is with.
-    if (values.name || !values.who) return { ...item, row };
-    return { ...item, row: { ...row, reading: { ...row.reading, values: { ...values, name: values.who } } } };
-  });
+  const named = items
+    .filter((item) => !past.has(item))
+    .map(({ row, ...item }) => {
+      const { values } = row.reading;
+      // With nothing else to say what it is, it is whom it is with.
+      if (values.name || !values.who) return { ...item, row };
+      return {
+        ...item,
+        row: { ...row, reading: { ...row.reading, values: { ...values, name: values.who } } },
+      };
+    });
   return named.flatMap(({ row: { byField, ...row }, empty, mayBe }): NextRow[] => {
     const whole = { ...row, ...(mayBe && { mayBe }) };
     if (!empty) return [{ ...whole, ...(byField && { byField }) }];
@@ -1076,6 +1125,7 @@ function toldRows(
       const sentences = proseOf(part);
       return sentences.flatMap((sentence, i): ScanRow<PaperFindField>[] => {
         if ([...NO_VISIT, WAS, NO_VISIT_THEN].some((words) => words.test(sentence))) return [];
+        if (isLastDayOnly(sentence, how)) return [];
         if (DOSE.test(sentence) || /^begin\b/iu.test(sentence)) return [];
         const { moments, rest } = momentsAndRest(sentence, how);
         const moment = moments.find(({ day }) => day && day > end);
@@ -1160,10 +1210,15 @@ const ANY_VISIT =
   /^(?:appointments?|appt|visits?|follow|next|tests?|exams?|checks?|checkup|booked|scheduled|with|for|and|the|your|you|our|see|citas?|consultas?|pruebas?|examen|control|con|para|una?|del?|los|las|proxim[oa])$/;
 /** … nor its place, after an "at" or a comma. */
 const AT_PLACE = /\s(?:at|en)\s.*$|,[^,]*/giu;
-const tellingWords = ({ name = "", who = "" }: { name?: string; who?: string }) =>
-  foldHead(`${name.replace(AT_PLACE, (words) => (PLACE.test(words) ? " " : words))} ${who}`)
+const wordsThatTell = (text: string) =>
+  foldHead(text)
     .split(" ")
     .filter((word) => /^\p{L}{3,}$/u.test(word) && !ANY_VISIT.test(word));
+/** A visit's own words; one named by its place alone is told by that (`byPlace`). */
+const tellingWords = ({ name = "", who = "" }: { name?: string; who?: string }) => {
+  const own = wordsThatTell(`${name.replace(AT_PLACE, (words) => (PLACE.test(words) ? " " : words))} ${who}`);
+  return own.length ? { words: own } : { words: wordsThatTell(name), byPlace: true };
+};
 /**
  * Whether two rows are one thing said twice. Visits: on one day, at no two hours, and what tells one is all in the
  * other. Two visits of one day are two, for one dropped here is never seen.
@@ -1183,9 +1238,15 @@ function isSaidTwice(
     );
   const [[day, hour], [otherDay, otherHour]] = [one.when.split("T"), other.when.split("T")];
   if (day !== otherDay || (hour && otherHour && hour !== otherHour)) return false;
-  const [words, others] = [tellingWords(one), tellingWords(other)];
-  const isIn = (some: readonly string[], all: readonly string[]) => some.every((word) => all.includes(word));
-  return isIn(words, others) || isIn(others, words);
+  const isIn = (some: typeof one, all: typeof one) => {
+    const { words, byPlace } = tellingWords(some);
+    // A place is told by wherever the other says it: in its name too, or as its place.
+    const others = byPlace
+      ? wordsThatTell(`${all.name ?? ""} ${all.where ?? ""} ${all.who ?? ""}`)
+      : tellingWords(all).words;
+    return words.every((word) => others.includes(word));
+  };
+  return isIn(one, other) || isIn(other, one);
 }
 /**
  * Whether a visit's row with no name is the visit the other one names: both of one day, at no two hours, and with
