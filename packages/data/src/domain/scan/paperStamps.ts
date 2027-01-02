@@ -67,6 +67,14 @@ const ILLNESS =
 const BODY =
   /^(?:left|right|bilateral|upper|lower|knees?|hips?|wrists?|foot|feet|ankles?|shoulders?|elbows?|hands?|fingers?|thumb|toes?|legs?|arms?|back|neck|spine|chest|lungs?|heart|kidneys?|liver|eyes?|ears?|skin|stomach|bladder|breasts?|prostate|colon|throat|sinus|jaw|heel|thigh|calf|groin|pelvis|abdomen|head|brain|femur|tibia|humerus|ribs?|lumbar|cervical)$/iu;
 
+/** An illness by its letters alone; those of two are a name's first letters too, so only alone before it. */
+const BY_LETTERS =
+  /^(?:COPD|GERD|CHF|CKD|CAD|AFIB|HTN|HLD|UTI|DVT|VTE|TIA|CVA|ESRD|AKI|PVD|PAD|IBS|IBD|BPH|OSA|ADHD|PTSD|OCD|GAD|MDD|HIV|COVID|NASH|NAFLD|ALS|TBI|SLE|STEMI|NSTEMI|HFPEF|HFREF|DDD|DJD|PCOS|ARDS|MRSA|SVT|URI|BPPV|PMR|TMJ|POTS|EPOC|ERGE|HTA|IRC|IVU)$/u;
+const BY_TWO_LETTERS = /^(?:DM|RA|OA|MS|MI|PE|HF)$/u;
+/** A word that says how or which of an illness or a part, and is no first name: "Rheumatoid", "Severe", "Distal". */
+const HOW_IT_IS =
+  /(?:al|ic|oid|ive|ed|ior|ous|ary|ar)$|^(?:severe|mild|moderate|acute|open|stage|type|grade|trigger|frozen|tennis|inner|outer|middle|nail|boxer|flank|sole|palm|arch|stress|joint|disc|nose|scalp|gum|side|both|great|big|little|ring|index)$/iu;
+
 /**
  * A line without the provider printed after it, and that provider's first name where it is printed. `unsure`: letters
  * stand at its end, but whose the words before them are can't be told ("Peripheral Artery Disease, PA"): it is left
@@ -82,14 +90,24 @@ export function withoutSigner(line: string): { text: string; first?: string; uns
   if (!named || !isCredential(named[2]!)) return { text: line };
   const words = line.slice(0, named.index).trim().split(/\s+/);
   /** Whether a condition may end here: at an illness, or at a word no name has. */
-  const shouts = named[1] === named[1]!.toUpperCase();
   const ends = (word = "", before = "") =>
     !!word &&
     (ILLNESS.test(word) ||
       !/^\p{Lu}[\p{L}.'’-]*$/u.test(word) ||
-      (!shouts && /^\p{Lu}{2,6}$/u.test(word)) ||
+      BY_LETTERS.test(word) ||
+      (!before && BY_TWO_LETTERS.test(word)) ||
       (/^\p{Lu}$/u.test(word) && /^(?:hepatitis|vitamin)$/iu.test(before)));
   const isName = (word: string) => !ILLNESS.test(word) && !BODY.test(word);
+  const [first = "", ahead] = [words.at(-1), words.at(-2)];
+  // A surname that is a part of the body too, where a first name stands between it and the illness: "Hypertension Lena Hand".
+  const isNamed =
+    BODY.test(named[1]!) &&
+    /^\p{Lu}\p{L}+$/u.test(first) &&
+    isName(first) &&
+    !HOW_IT_IS.test(first) &&
+    !ends(first, ahead) &&
+    ILLNESS.test(ahead ?? "");
+  if (isNamed) return { text: words.slice(0, -1).join(" "), first };
   if (isName(named[1]!)) {
     if (ends(words.at(-1), words.at(-2))) return { text: words.join(" ") };
     const names = /^\p{Lu}\.$/u.test(words.at(-1)!) ? 2 : 1;
