@@ -88,6 +88,9 @@ const isKept = (value: string) => {
   return !apart && parts.every((one) => KEPT.test(one));
 };
 
+/** Whether a time in the box may be either day's, so that the row can't keep it before the person says which. */
+export const isUnsureDay = (value: string) => !isKept(value) && eitherDay(value);
+
 /**
  * What the box holds as the row keeps it. Times kept already, one with its day, stay as they are: read as typed
  * words, a time after a day would take that day. `stay`: a one-day visit gives a time its day.
@@ -165,7 +168,7 @@ function isHalf(piece: string, dayFirst: boolean) {
 function readIn(value: string, dayFirst: boolean) {
   const all = momentsIn(value, dayFirst);
   if (!all.length || isKept(value)) return all.length ? all : null;
-  if (eitherDay(value)) return null;
+  if (isUnsureDay(value)) return null;
   let last: "time" | "day" | null = null;
   let timed = false;
   for (const piece of value.split(BETWEEN).filter((one) => one.trim())) {

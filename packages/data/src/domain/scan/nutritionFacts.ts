@@ -274,9 +274,9 @@ export function nutritionIn(lines: readonly ScanLine[]): NutritionRead {
 }
 
 const FL_OZ: typeof ML_PER_FL_OZ = 29.5735;
-/** "1/2", "1 1/2"; or a plain number, never the end of a fraction. */
+/** "1/2", "1 1/2"; or a plain number, never the end of a fraction. A point opens one but after a word or dots: "approx.240". */
 const FRACTION = String.raw`(?<![\d/.,])(?:(\d+)[\s-]+)?(\d+)\s*/\s*(\d+)`;
-const PLAIN_NUMBER = String.raw`(?<!\d|\d[.,]|\d\s*/\s*)((?<![^\s(])[.,]\d+|\d+(?:[.,]\d+)?)`;
+const PLAIN_NUMBER = String.raw`(?<!\d|\d[.,]|\d\s*/\s*)((?<![\p{L}.,)])[.,]\d+|\d+(?:[.,]\d+)?)`;
 /**
  * How much of a drink a serving is, in mL, as it prints it ("8 fl oz (240 mL)", "1/2 L"); null where it says no
  * volume.

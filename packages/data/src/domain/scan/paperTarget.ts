@@ -11,6 +11,7 @@ import { markTold } from "./plainOrder";
 import { paperConditions } from "./paperConditions";
 import { type PaperFindField, paperEvents } from "./paperEvents";
 import { gated } from "./paperGate";
+import { isFoodLine } from "./paperFood";
 import { isLabResult } from "./paperSure";
 import { mayBeDayFirst } from "./labRules";
 import { askNearTimes, medicationListTarget } from "./medicationListTarget";
@@ -108,6 +109,8 @@ export function paperOf(printed: ScanText, lists: PaperLists): PaperRead {
       until: stay.to ?? stay.from,
       dropped: text.lines.map((line) => line.text.trim()).filter((line) => line && !held.has(line)),
     },
+  ).filter(
+    ({ reading, source }) => reading.values.part === "given" || !isFoodLine(reading.values.name, source),
   );
   return {
     title: parts.find(({ kind }) => kind === "visit")?.heading || null,

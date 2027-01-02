@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { keptTimes, lacksDay, withDoseDay } from "./doseDay";
+import { isUnsureDay, keptTimes, lacksDay, withDoseDay } from "./doseDay";
 
 const set = (value: string, day: string, filled: string[] = []) => withDoseDay(value, day, filled, false);
 
@@ -31,6 +31,13 @@ describe("one day for a medicine's times", () => {
     expect(set("21:15", "0026-12-13")).toEqual({ value: "21:15", filled: [] });
     expect(set("9:15 PM, 11:1", "2026-12-13")).toBeNull();
     expect(set("in the evening", "2026-12-13")).toBeNull();
+  });
+
+  test("a time that may be either day's is told from one that says its day", () => {
+    expect(isUnsureDay("21:15 Dec 14, 2026 22:15")).toBe(true);
+    expect(isUnsureDay("21:15 Dec 14, 2026, 22:15")).toBe(false);
+    // As a row keeps them: each has its day, or none.
+    expect(isUnsureDay("21:15 2026-12-14T22:15 23:15")).toBe(false);
   });
 
   test.each([

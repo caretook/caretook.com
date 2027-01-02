@@ -600,6 +600,18 @@ describe("a kept copy past its limit", () => {
     expect([items.has(KEPT), file]).toEqual([false, USER.id]);
   });
 
+  it("keeps the mark of a copy its owner opened and was signed out of again while a wipe that fails went on", async () => {
+    leaveKept();
+    const now = String(Date.now());
+    partLeft(() => {
+      items.set(OWNER, USER.id);
+      items.set(KEPT, now);
+      file = USER.id;
+    });
+    expect(await (await page(null)).expire()).toBe(false);
+    expect([items.get(KEPT), file]).toEqual([now, USER.id]);
+  });
+
   it("expiring in two tabs at once: both finish, wiped once", async () => {
     leaveKept();
     const [a, b] = [await page(null), await page(null)];

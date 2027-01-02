@@ -138,6 +138,9 @@ describe("a Nutrition Facts panel", () => {
     ["1.5/2 L", null],
     ["1⁄2 L", 500],
     ["approx.240 mL", 240],
+    ["Serving size....240 mL", 240],
+    ["~.5 L", 500],
+    ["=.5 L", 500],
   ])("reads the whole of a volume's number: %s", (serving, volume) => {
     expect(servingVolume(serving)).toBe(volume);
   });

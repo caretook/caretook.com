@@ -1030,6 +1030,7 @@ export const scan = defineNamespace("scan", {
     noDay: "The day is missing. Add it, or leave it empty.",
     noDayOpen: "The day is missing. Set it in Day, or leave it as it is.",
     noDayEach: "The day is missing. Add it to each time, like {{example}}, or leave it as it is.",
+    eitherDay: "It isn't clear which time the day goes with. Give each time its own day, like {{example}}.",
     lastDose: "Last dose before home",
     ontoHere: "Its doses go on {{name}}, which you have.",
     tag: "In hospital",
