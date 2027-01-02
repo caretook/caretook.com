@@ -1,6 +1,7 @@
 import type { ScanBarcode, ScanBox, ScanText } from "@caretook/data/domain";
 import { onTestFinished, vi } from "vitest";
 import type { CaptureFailure, LightWeighed, Sorted, SortField } from "~/lib/native/textCapture";
+import { nativePlatform } from "~/lib/native/platform";
 
 // A phone that can scan, for component tests: the app's own reader
 // (TextCapture) in Capacitor's place. In the test file:
@@ -16,6 +17,14 @@ const listeners = new Map<string, Set<(event: unknown) => void>>();
 const tell = (event: string, what: unknown) => {
   for (const fn of listeners.get(event) ?? []) fn(what);
 };
+
+/** Starts that wait for the page to listen for the app being left and back. */
+let untilHeard: (() => void)[] = [];
+/** The page hears the app left and back: all that `watchAway` listens for on this phone. */
+const hearsApp = () =>
+  (nativePlatform() === "ios" ? ["pause", "resume", "appStateChange"] : ["resume"]).every(
+    (event) => listeners.get(event)?.size,
+  );
 
 /** What a test controls and reads. `reset()` before each. */
 export const capture = {
@@ -82,6 +91,7 @@ export const capture = {
   readWait: null as Promise<void> | null,
   reset: () => {
     listeners.clear();
+    untilHeard = [];
     lightReturns = false;
     Object.assign(capture, {
       can: true,
@@ -195,13 +205,16 @@ let wantedAtRest = false;
 let lightReturns = false;
 const PLUGIN = {
   available: () => Promise.resolve({ camera: capture.can, model: false, light: capture.hasLight }),
-  start: ({ window }: { window: ScanBox }) => {
+  // The page asks for the camera and for the app's events side by side, and on a busy machine the events come well
+  // after: a camera that ran first would let a test leave the app and come back unheard.
+  start: async ({ window }: { window: ScanBox }) => {
+    if (!hearsApp()) await new Promise<void>((done) => untilHeard.push(done));
     capture.starts++;
     capture.windows.push(window);
     inView = null;
-    if (capture.refuses) return Promise.resolve({ failed: capture.refuses });
+    if (capture.refuses) return { failed: capture.refuses };
     capture.running = true;
-    return Promise.resolve({ ok: true });
+    return { ok: true };
   },
   place: ({ window }: { window: ScanBox }) => Promise.resolve(void capture.windows.push(window)),
   stop: () => {
@@ -375,7 +388,13 @@ const DICTATION = {
 };
 
 /** The app's own plugin, in `@capacitor/app`'s place: `capture.leave` and `back` speak through it. */
-export const App = { addListener: PLUGIN.addListener };
+export const App = {
+  addListener: (event: string, fn: (event: unknown) => void) => {
+    const added = PLUGIN.addListener(event, fn);
+    if (hearsApp()) for (const go of untilHeard.splice(0)) go();
+    return added;
+  },
+};
 
 /** The phone's marks over the page as last set, the clock's and the bottom bar's; null for not yet. */
 export const phoneMarks = { clock: null, foot: null } as Record<"clock" | "foot", "light" | "dark" | null>;
