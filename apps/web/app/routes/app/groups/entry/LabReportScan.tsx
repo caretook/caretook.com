@@ -10,7 +10,7 @@ import { LabReportReview } from "~/components/entry/LabReportReview";
 import { useScanDoor } from "~/components/quick-entry/useScanDoor";
 import { ScanDialog, ScanScreen } from "~/components/scan";
 import { KeepDocument } from "~/components/scan/KeepDocument";
-import { toast } from "~/components/ui";
+import { Button, toast } from "~/components/ui";
 import { useFlag } from "~/lib/app-shell/flags";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { removeEntries } from "~/lib/assistant/quickEntry.sync";
@@ -83,6 +83,8 @@ export default function LabReportScan({
   const [chosen, setChosen] = useState<boolean>();
   const keep = chosen ?? papers;
   const waitId = useId();
+  /** Called off while the file was read or weighed: what comes of it then does nothing. */
+  const calledOff = useRef(false);
   const weigh = (read: Omit<ListedLabs, "onDays">) => {
     setWaiting(true);
     void labsHere(getSync(), groupId, entry.id).then(
@@ -98,6 +100,7 @@ export default function LabReportScan({
     try {
       const still = await stillOnce(file, await canCapture());
       const [report] = "text" in still ? await readingsOf(still, [labReader]) : [];
+      if (calledOff.current) return;
       if (report?.rows === "many" && report.found.length && "text" in still)
         return weigh({
           found: report.found,
@@ -107,6 +110,7 @@ export default function LabReportScan({
         });
     } catch (error) {
       console.error("Couldn't read a lab report's file again", error);
+      if (calledOff.current) return;
     }
     toast({ message: said("labs.nothing") });
     onDone();
@@ -138,14 +142,24 @@ export default function LabReportScan({
     onCancel: onDone,
   });
 
-  if ((waiting || given) && !listed)
+  if ((waiting || given) && !listed) {
+    const callOff = () => {
+      calledOff.current = true;
+      onDone();
+    };
     return (
-      <ScanDialog titleId={waitId} modal data-lab-history-wait="" onCancel={onDone}>
-        <p id={waitId} className="p-6" role="status">
-          {said("labs.checking")}
-        </p>
+      <ScanDialog titleId={waitId} modal data-lab-history-wait="" onCancel={callOff}>
+        <div className="space-y-4 p-6">
+          <p id={waitId} role="status">
+            {said(waiting ? "labs.checking" : "labs.reading")}
+          </p>
+          <div className="flex justify-end">
+            <Button onClick={callOff}>{said("cancel")}</Button>
+          </div>
+        </div>
       </ScanDialog>
     );
+  }
 
   if (door.away) return null;
   if (!listed)

@@ -192,7 +192,7 @@ export async function addDocument(
   if (text)
     // The file is stored whatever becomes of its text.
     try {
-      await rpc.documents.setText({ id, ...text, first: true }, context);
+      await inTime((signal) => rpc.documents.setText({ id, ...text, first: true }, { ...context, signal }));
     } catch (error) {
       console.warn(`Couldn't send the text read from document ${id}`, error);
       if (!refusalCode(error))

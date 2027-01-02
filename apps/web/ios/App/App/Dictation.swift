@@ -98,7 +98,7 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
                 }
                 self.held = take
                 try take.listen()
-                self.watch()
+                self.watch(take, id: id)
                 call.resolve()
             } catch {
                 if mine == self.turn { self.drop() }
@@ -191,8 +191,10 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// While a take listens: it ends with nothing as the app is left, and with the words so far as a call or another
-    /// app takes the microphone, which nobody chose.
-    @MainActor private func watch() {
+    /// app takes the microphone, which nobody chose. A headset put on or taken off stops the microphone: it opens
+    /// again with the one there is now, and where it can't, the take ends with the words so far too.
+    @available(iOS 26.0, *)
+    @MainActor private func watch(_ take: DictationTake, id: String) {
         unwatch()
         let center = NotificationCenter.default
         let left: @Sendable (Notification) -> Void = { [weak self] _ in
@@ -214,6 +216,13 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
                           let take = self.held as? DictationTake
                     else { return }
                     await self.endByPhone(take, id: id)
+                }
+            },
+            center.addObserver(forName: .AVAudioEngineConfigurationChange, object: take.engine, queue: .main) {
+                [weak self, weak take] _ in
+                Task { @MainActor [weak self, weak take] in
+                    guard let self, let take, self.held === take else { return }
+                    if (try? take.reopen()) == nil { await self.endByPhone(take, id: id) }
                 }
             }
         ]
@@ -253,7 +262,7 @@ private final class DictationTake {
     private let names: [String]
     private let locale: Locale
     private let format: AVAudioFormat
-    private let engine = AVAudioEngine()
+    let engine = AVAudioEngine()
     private let kept = KeptSound()
     private var input: AsyncStream<AnalyzerInput>.Continuation?
     private var preview: SpeechAnalyzer?
@@ -337,16 +346,9 @@ private final class DictationTake {
         try session.setCategory(.record, mode: .default)
         try session.setActive(true)
         sessionOpen = true
-        let microphone = engine.inputNode
-        let from = microphone.outputFormat(forBus: 0)
-        guard from.sampleRate > 0, from.channelCount > 0, let converter = AVAudioConverter(from: from, to: format)
-        else { throw DictationFailure.failed }
         let (sound, input) = AsyncStream.makeStream(of: AnalyzerInput.self)
         self.input = input
-        microphone.removeTap(onBus: 0)
-        microphone.installTap(onBus: 0, bufferSize: 4096, format: from, block: Self.feed(kept, input, converter, format))
-        engine.prepare()
-        try engine.start()
+        try openMicrophone(into: input)
         listening = true
         // The phone locks itself untouched, which would end the take and lose what was said.
         UIApplication.shared.isIdleTimerDisabled = true
@@ -356,6 +358,25 @@ private final class DictationTake {
             self?.onLimit?()
         }
         previewing = Task { [weak self] in await self?.showWords(of: sound) }
+    }
+
+    /// The microphone as it is now, its sound in the analyzer's format: kept, and given to the preview.
+    private func openMicrophone(into input: AsyncStream<AnalyzerInput>.Continuation) throws {
+        let microphone = engine.inputNode
+        let from = microphone.outputFormat(forBus: 0)
+        guard from.sampleRate > 0, from.channelCount > 0, let converter = AVAudioConverter(from: from, to: format)
+        else { throw DictationFailure.failed }
+        microphone.removeTap(onBus: 0)
+        microphone.installTap(onBus: 0, bufferSize: 4096, format: from, block: Self.feed(kept, input, converter, format))
+        engine.prepare()
+        try engine.start()
+    }
+
+    /// The phone changed its microphone, which stopped this one: on with the new one, what was said so far kept.
+    func reopen() throws {
+        guard listening, let input else { return }
+        engine.stop()
+        try openMicrophone(into: input)
     }
 
     /// The words so far, as they change. A preview that fails is dropped, and the take goes on.

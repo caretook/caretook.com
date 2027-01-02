@@ -4,6 +4,8 @@ import { defineNamespace } from "../namespace";
 export const jot = defineNamespace("jot", {
   /** A saved line that only repeated what was already there: nothing new was written. */
   alreadyLogged: "Already logged.",
+  /** The device itself couldn't write it: the line stays as typed. */
+  notSaved: "Couldn't save that. Try again.",
   /** In a language its parser doesn't read, the box saves what's typed as one note, as is. */
   plainBox: {
     placeholder: "Write a note",

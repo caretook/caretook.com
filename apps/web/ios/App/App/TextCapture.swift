@@ -55,6 +55,18 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// Each item's printed rows, kept while it says the same.
     @MainActor private var rowsRead: [UUID: (said: String, rows: [Row]?)] = [:]
 
+    /// The page's own loads, watched: a page that loads anew has no scan.
+    private var pageLoads: NSKeyValueObservation?
+
+    /// A page that died mid-scan (the phone took its memory, or it was reloaded) ran no stop, and its camera would run
+    /// on under the next page. The scan there is ends as that page starts to load.
+    override public func load() {
+        pageLoads = bridge?.webView?.observe(\.isLoading, options: [.new]) { [weak self] _, change in
+            guard change.newValue == true else { return }
+            Task { @MainActor in self?.close() }
+        }
+    }
+
     @objc func available(_ call: CAPPluginCall) {
         Task { @MainActor in
             var answer = Self.phone()
@@ -394,16 +406,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    @MainActor private static func session(in layer: CALayer) -> AVCaptureSession? { preview(in: layer)?.session }
-
-    /// The layer with the scanner's picture, where it has a session.
-    @MainActor private static func preview(in layer: CALayer) -> AVCaptureVideoPreviewLayer? {
-        if let found = layer as? AVCaptureVideoPreviewLayer, found.session != nil { return found }
-        for one in layer.sublayers ?? [] {
-            if let found = preview(in: one) { return found }
-        }
-        return nil
-    }
+    @MainActor private static func session(in layer: CALayer) -> AVCaptureSession? { layer.cameraPreview?.session }
 
     /// The camera the scanner itself has. Any other camera's light stops the scanner's picture, developers say
     /// (developer.apple.com/forums/thread/717017), so it is asked of the scanner's own session where that is found.
@@ -643,7 +646,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// One whose picture stands is `none` only where this phone's scanners have said before that theirs moves.
     @MainActor private func picture(of scanner: DataScannerViewController) -> ScanPulse.Picture {
         guard scanner.isScanning else { return .none }
-        guard let layer = Self.preview(in: scanner.view.layer), let session = layer.session else { return .unknown }
+        guard let layer = scanner.view.layer.cameraPreview, let session = layer.session else { return .unknown }
         guard session.isRunning, !session.isInterrupted else { return .none }
         if layer.isPreviewing {
             saysItMoves = true
@@ -723,15 +726,20 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
 
     @objc func stop(_ call: CAPPluginCall) {
         Task { @MainActor in
-            self.turn += 1
-            self.renewing = false
-            self.wantedAtRest = false
-            self.lightOut()
-            self.way = nil
-            self.forget()
-            self.host?.removeScanner()
+            self.close()
             call.resolve()
         }
+    }
+
+    /// The scan over, and its camera let go.
+    @MainActor private func close() {
+        turn += 1
+        renewing = false
+        wantedAtRest = false
+        lightOut()
+        way = nil
+        forget()
+        host?.removeScanner()
     }
 
     /// One still of what the live view shows, as a JPEG (base64) with its size in pixels as it stands upright: the

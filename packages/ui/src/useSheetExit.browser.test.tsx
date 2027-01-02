@@ -1,6 +1,7 @@
+import { useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { describe, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
+import { cdp, page, userEvent } from "vitest/browser";
 
 import { renderInRouter } from "../test/render";
 import { found, waitUntil } from "../test/found";
@@ -172,4 +173,63 @@ test("a caller that refuses to close: the link followed during the exit still op
   tapSecond();
   await expect.poll(device.location).toBe("/second");
   await expect.element(page.getByRole("dialog", { name: "Second note" })).toBeVisible();
+});
+
+/** A sheet with a draft in it, whose caller keeps it open through the first close, as while it saves. */
+function RefusedOnce({ onClose }: { onClose: () => void }) {
+  const [open, setOpen] = useState(true);
+  const refused = useRef(false);
+  return (
+    <Sheet
+      isOpen={open}
+      title="Visit note"
+      onOpenChange={(next) => {
+        onClose();
+        if (refused.current) setOpen(next);
+        refused.current = true;
+      }}
+    >
+      <p data-sheet-unsaved="">Ask about the new dose</p>
+    </Sheet>
+  );
+}
+
+describe.each(["reduce", "no-preference"])("with prefers-reduced-motion: %s", (value) => {
+  const emulate = (features: object[]) =>
+    (cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> }).send(
+      "Emulation.setEmulatedMedia",
+      { features },
+    );
+
+  test("a Discard the caller refused is forgotten: the next Close asks again", async () => {
+    await emulate([{ name: "prefers-reduced-motion", value }]);
+    onTestFinished(async () => void (await emulate([])));
+    const onClose = vi.fn();
+    await renderInRouter(<RefusedOnce onClose={onClose} />);
+    const question = page.getByRole("dialog", { name: "Discard changes?" });
+    const close = async () => userEvent.click(page.getByRole("button", { name: "Close" }));
+    // The time a sheet still here is given to go, seen to end.
+    const realTimeout = window.setTimeout.bind(window);
+    let stayed = false;
+    const timers = vi.spyOn(window, "setTimeout").mockImplementation(((
+      callback: (...args: unknown[]) => void,
+      ms?: number,
+      ...args: unknown[]
+    ) =>
+      realTimeout(() => {
+        callback(...args);
+        stayed ||= ms === STILL_HERE_MS && onClose.mock.calls.length > 0;
+      }, ms)) as typeof window.setTimeout);
+    onTestFinished(() => timers.mockRestore());
+    await close();
+    await userEvent.click(question.getByRole("button", { name: "Discard" }));
+    await expect.poll(() => onClose.mock.calls.length).toBe(1);
+    await waitUntil(() => stayed, "the sheet found still here");
+    await expect.poll(CLOSING).toBeNull();
+    await close();
+    await expect.element(question).toBeVisible();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await userEvent.click(question.getByRole("button", { name: "Discard" }));
+    await expect.poll(SHEET).toBeNull();
+  });
 });

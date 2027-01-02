@@ -210,32 +210,19 @@ describe("Jot's usage events", () => {
   });
 
   test("a save whose write throws, then Jot closed with the line still typed, is one jot.abandoned", async () => {
-    const unhandled: unknown[] = [];
-    const onUnhandled = (event: PromiseRejectionEvent) => {
-      unhandled.push(event.reason);
-      event.preventDefault();
-    };
-    window.addEventListener("unhandledrejection", onUnhandled);
-    try {
-      const device = await open();
-      const failed = new Error("disk I/O error");
-      vi.spyOn(device.db.drizzle, "transaction").mockRejectedValueOnce(failed);
-      await type("bp 120/80", ["vital"]);
-      await submit();
-      // The error still goes where it went: unhandled, as before.
-      await waitUntil(() => unhandled.length > 0, "the write to throw");
-      expect(unhandled).toEqual([failed]);
-      expect(tracked()).toEqual([]);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const device = await open();
+    const failed = new Error("disk I/O error");
+    vi.spyOn(device.db.drizzle, "transaction").mockRejectedValueOnce(failed);
+    await type("bp 120/80", ["vital"]);
+    await submit();
+    await waitUntil(() => logged.mock.calls.some((said) => said.includes(failed)), "the write to throw");
+    expect(tracked()).toEqual([]);
 
-      await escape();
-      await expect
-        .poll(tracked)
-        .toEqual([
-          ["jot.abandoned", { mode: "parsed", seconds: expect.any(String) as string }, TEST_GROUP.id],
-        ]);
-    } finally {
-      window.removeEventListener("unhandledrejection", onUnhandled);
-    }
+    await escape();
+    await expect
+      .poll(tracked)
+      .toEqual([["jot.abandoned", { mode: "parsed", seconds: expect.any(String) as string }, TEST_GROUP.id]]);
   });
 
   test("Jot closed while Edit's write for a note runs tracks only jot.editOpened once the write finishes", async () => {

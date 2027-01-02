@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 // The auth server's redeem, Apple's sign-in window and the system browser, mocked.
 const mocks = vi.hoisted(() => ({
@@ -35,6 +35,7 @@ vi.mock("@capacitor/browser", () => ({
 }));
 
 import { sha256 } from "@caretook/auth/pkce";
+import { SIGN_IN_ANSWER_MS } from "../auth/signInLimit";
 import {
   dropPasskeySignIn,
   finishPasskeySignIn,
@@ -113,6 +114,19 @@ describe("passkey sign-in on an iPhone", () => {
     await expect(first).resolves.toBe("cancelled");
     finish({ url: RETURN });
     await expect(second).resolves.toEqual({ ok: true, redirectTo: "/app/groups/g1" });
+  });
+
+  it("is refused when the server never answers the code, which is called off", async () => {
+    asPhone("ios");
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    mocks.start.mockResolvedValueOnce({ url: RETURN });
+    mocks.redeem.mockReturnValueOnce(new Promise(() => undefined));
+    const finished = startPasskeySignIn("/app", API);
+    await vi.waitFor(() => expect(mocks.redeem).toHaveBeenCalledOnce());
+    await vi.advanceTimersByTimeAsync(SIGN_IN_ANSWER_MS);
+    await expect(finished).resolves.toEqual({ ok: false, refused: true });
+    expect(mocks.redeem.mock.calls[0]![1].signal?.aborted).toBe(true);
   });
 
   it("is refused when the window fails or the server refuses the code", async () => {

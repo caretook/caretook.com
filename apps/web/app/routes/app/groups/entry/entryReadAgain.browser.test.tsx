@@ -3,7 +3,7 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { SeededDocument } from "../profile/documentsWorld";
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
@@ -19,6 +19,19 @@ import { madeUpPaperPdf } from "../../../../../test/madeUpPaperPdf";
 import { documentHandlers, documentRows, newDocumentStore, sealDocument } from "../profile/documentsWorld";
 import * as fileRoute from "./files/view/route";
 import * as entryRoute from "./route";
+
+/** What the group has, held until let go: a lab report's check waits on it. */
+const history = vi.hoisted(() => ({ hold: null as Promise<void> | null, answered: 0 }));
+vi.mock("~/lib/timeline/labReports.sync", async (original) => {
+  const real = await original<{ labsHere: (...args: unknown[]) => Promise<unknown> }>();
+  const labsHere = async (...args: unknown[]) => {
+    await history.hold;
+    const here = await real.labsHere(...args);
+    history.answered += 1;
+    return here;
+  };
+  return { ...real, labsHere };
+});
 
 // A kept file read again on its own sheet: its text is replaced, and a paper's or a lab report's check opens on the
 // stored entry, which nothing changes before its Save. No way to it for who may not change the entry, nor for a
@@ -155,6 +168,23 @@ describe("reading a kept file again", () => {
     await open(LABS.id, { bytes: await bytes(madeUpLabPdf("L01TablePdf")) });
     await readIt();
     expect((await found(review)).textContent).toMatch(/sodium/i);
+  });
+
+  test("a lab report's reading called off opens no check, however late its answer", async () => {
+    let release = () => {};
+    history.hold = new Promise((done) => (release = done));
+    onTestFinished(() => void (history.hold = null));
+    const { device } = await open(LABS.id, { bytes: await bytes(madeUpLabPdf("L01TablePdf")) });
+    history.answered = 0;
+    await readIt();
+    const wait = () => document.querySelector<HTMLElement>("[data-lab-history-wait]");
+    await found(wait);
+    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+    await expect.poll(wait).toBeNull();
+    release();
+    await expect.poll(() => history.answered).toBe(1);
+    await device.settle();
+    expect(review()).toBeNull();
   });
 
   test("any other entry's file gives its text alone", async () => {

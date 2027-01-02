@@ -5,6 +5,7 @@
 //
 // Nothing here logs: an answer holds a reading.
 
+import { withTimeout } from "../auth/sessionRules";
 import { isNativeApp, nativePlatform } from "./platform";
 
 /** The two questions the plugin knows: which kind of device, and the list of its numbers. */
@@ -57,23 +58,38 @@ export async function displayModel(): Promise<DisplayModel> {
 /** Is the phone's own model here? Not on the web, on Android, or in an app without the plugin. */
 export const displayModelHere = async () => (await displayModel()).model;
 
+/** How long an ask may take: past the phone's own limit (90 s in DisplayPhoto.swift), which answers first unless it hangs. */
+export const ASK_MS = 100_000;
+/** How long taking a picture in hand, or letting it go, may take: neither asks the model. */
+export const HOLD_MS = 15_000;
+/** The plugin never answered over the picture in hand: no other ask of it is waited for. */
+let hangs = false;
+
 /** Hands the plugin one upright JPEG (base64) to hold in memory, in place of any before. False when it couldn't. */
 export async function holdPicture(base64: string): Promise<boolean> {
   if (!isNativeApp()) return false;
+  hangs = false;
   try {
-    const held = await (await load()).DisplayPhoto.hold({ picture: base64 });
-    return "ok" in held;
+    const held = await withTimeout(
+      (await load()).DisplayPhoto.hold({ picture: base64 }),
+      HOLD_MS,
+      () => null,
+    );
+    return !!held && "ok" in held;
   } catch {
     return false;
   }
 }
 
-/** One ask of the held picture: the model's answer as text, or `null` for any failure. */
+/** One ask of the held picture: the model's answer as text, or `null` for any failure, no answer in `ASK_MS` among them. */
 export async function askPicture(what: DisplayAsk): Promise<string | null> {
-  if (!isNativeApp()) return null;
+  if (!isNativeApp() || hangs) return null;
   try {
-    const said = await (await load()).DisplayPhoto.ask({ what });
-    return "text" in said && typeof said.text === "string" ? said.text : null;
+    const said = await withTimeout((await load()).DisplayPhoto.ask({ what }), ASK_MS, () => {
+      hangs = true;
+      return null;
+    });
+    return said && "text" in said && typeof said.text === "string" ? said.text : null;
   } catch {
     return null;
   }
@@ -83,7 +99,7 @@ export async function askPicture(what: DisplayAsk): Promise<string | null> {
 export async function dropPicture(): Promise<void> {
   if (!isNativeApp()) return;
   try {
-    await (await load()).DisplayPhoto.drop();
+    await withTimeout((await load()).DisplayPhoto.drop(), HOLD_MS, () => undefined);
   } catch {
     // Nothing was held, or the app has no plugin.
   }

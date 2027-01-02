@@ -6,7 +6,7 @@ import type { Device } from "../../../../../test/device";
 import { common, scan } from "@caretook/data/i18n";
 import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
 import { photographed } from "@caretook/data/scan-pages";
-import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { closeQuickEntry, offerQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
 import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
@@ -131,6 +131,11 @@ const reports = async (device: Device) =>
     allDay: !!row.all_day,
   }));
 
+// The PDF reader and its worker, loaded ahead by reading a PDF: on a busy machine that alone can outlast the
+// first test's wait for its rows.
+beforeAll(async () => {
+  await (await import("~/lib/scan/webPdf")).readWebPdf(madeUpLabPdf(TABLE));
+});
 beforeEach(() => {
   capture.reset();
   history.hold = null;

@@ -2,7 +2,7 @@ import type * as DisplayPhoto from "./displayPhoto";
 
 import { readFileSync } from "node:fs";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const plugin = vi.hoisted(() => ({
   available: vi.fn((): Promise<{ model: boolean; why?: string }> => Promise.resolve({ model: true })),
@@ -87,6 +87,19 @@ describe("asking the held picture", () => {
     expect(await photo.holdPicture("AAAA")).toBe(false);
     plugin.drop.mockRejectedValueOnce(new Error("gone"));
     await expect(photo.dropPicture()).resolves.toBeUndefined();
+  });
+
+  it("waits no longer than its limit for an answer that never comes, and asks no more of that picture", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    plugin.ask.mockReturnValueOnce(new Promise(() => undefined));
+    const asked = photo.askPicture("list");
+    await vi.advanceTimersByTimeAsync(photo.ASK_MS);
+    expect(await asked).toBeNull();
+    expect(await photo.askPicture("list")).toBeNull();
+    expect(plugin.ask).toHaveBeenCalledTimes(1);
+    await photo.holdPicture("BBBB");
+    expect(await photo.askPicture("kind")).toBe("cuff");
   });
 
   it("asks nothing on the web", async () => {

@@ -6,7 +6,7 @@ import { writeItem } from "./storedItem";
 
 // A sign-out the server hasn't heard about yet (B-290).
 // Sign out wipes the device first and then tells the server. A marker is left
-// before it asks, and cleared on the answer: offline, with no answer in time, or with the
+// before either (`oweSignOut`), and cleared on the answer: offline, with no answer in time, or with the
 // app quit meanwhile (B-5389), it stays, and the app finishes the sign-out the next
 // time it reaches the server, before any session check (`requireSession`,
 // and the sign-in page's loader and action): until then the session cookie
@@ -48,6 +48,18 @@ const setPending = (pending: false | Whose) =>
     PENDING_KEY,
     pending ? JSON.stringify({ at: Date.now(), session: pending.sessionId, user: pending.userId }) : null,
   );
+
+/**
+ * A sign-out is on its way: the marker `signOutOnServer` leaves, before the device is wiped, so an app quit
+ * meanwhile opens signed out too. One that names nobody waits for `signOutOnServer`: finished from another tab
+ * meanwhile, it would end whatever session the cookie holds by then. Returns what takes it back.
+ */
+export const oweSignOut = (sessionId: string | null, userId: string | null) => {
+  // Nothing set, nothing to take back: a marker there is an earlier sign-out's, still owed.
+  if (sessionId === null && userId === null) return () => undefined;
+  setPending({ sessionId, userId });
+  return () => setPending(false);
+};
 
 /**
  * Ask the server to end this device's session. `ended` once the server has

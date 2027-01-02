@@ -95,18 +95,25 @@ export const phonesHere = (runtimes) =>
       return phone ? [{ name: phone.name, type: phone.identifier, runtime: runtime.identifier }] : [];
     });
 
+const isOf = (one, other) => one.type === other.type && one.runtime === other.runtime;
+
 /**
  * A simulator made by `create` of the first of `phonesHere` that it takes: two runtimes of one version may share an
- * identifier, and the one it then picks may not run that phone. Gives the phone and what `create` answered.
+ * identifier, and the one it then picks may not run that phone. Gives the phone and what `create` answered. `kept`: the
+ * one of an earlier run (`unused`), taken in its phone's turn: the phones before it are tried each time, so an iOS
+ * added since is used. Each refusal is said as it comes: with an older iOS taken instead, nothing else would tell why.
  */
-export function makePhone(runtimes, create) {
+export function makePhone(runtimes, create, kept = null) {
   const refused = [];
-  for (const phone of phonesHere(runtimes))
+  for (const phone of phonesHere(runtimes)) {
+    if (kept && isOf(phone, kept.phone)) return { phone, device: kept.udid };
     try {
       return { phone, device: create(phone) };
     } catch (error) {
       refused.push(`${phone.name} on ${phone.runtime}: ${error.message}`);
+      console.error(`no simulator of ${refused.at(-1)}`);
     }
+  }
   const here = runtimes.map(({ identifier, version, isAvailable, supportedDeviceTypes }) => {
     const phones = supportedDeviceTypes.filter(({ name }) => /^iPhone/.test(name)).map(({ name }) => name);
     return `${identifier} (${version}${isAvailable ? "" : ", not available"}): ${phones.join(", ") || "no iPhone"}`;
@@ -161,9 +168,9 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * This check's simulators no run has (`simctl list devices -j`): each is named for its run's process, now gone. `kept`:
- * one to use again, an iPhone of `phone`'s kind and iOS (the first of `phonesHere`), or null; `old`: the rest.
+ * one to use again, with its phone, the first of `phones` (`phonesHere`) that one is of, or null; `old`: the rest.
  */
-export function unused(devices, phone, isAlive) {
+export function unused(devices, phones, isAlive) {
   const free = Object.entries(devices).flatMap(([runtime, all]) =>
     all
       .filter(({ name }) => {
@@ -172,10 +179,13 @@ export function unused(devices, phone, isAlive) {
       })
       .map((device) => ({ ...device, runtime })),
   );
-  const kept = free.find(
-    (one) => one.isAvailable && one.runtime === phone.runtime && one.deviceTypeIdentifier === phone.type,
-  );
-  return { kept: kept?.udid ?? null, old: free.filter((one) => one !== kept).map(({ udid }) => udid) };
+  const [kept = null] = phones.flatMap((phone) => {
+    const one = free.find(
+      ({ isAvailable, runtime, deviceTypeIdentifier: type }) => isAvailable && isOf({ type, runtime }, phone),
+    );
+    return one ? [{ udid: one.udid, phone }] : [];
+  });
+  return { kept, old: free.map(({ udid }) => udid).filter((udid) => udid !== kept?.udid) };
 }
 
 /**
@@ -221,17 +231,17 @@ async function myTurn() {
 }
 
 /**
- * Takes over the kept simulator, now named `name`, and deletes this check's other unused ones. Its id, or null for
- * none. One run at a time, whichever checkout it is in: of two that read the same list, both would take the same one.
- * The system frees the lock when a run ends, killed or not; a run that waits for it says so, and not for ever.
+ * Takes over the kept simulator, now named `name`, and deletes this check's other unused ones. Gives `unused`'s
+ * `kept`. One run at a time, whichever checkout it is in: of two that read the same list, both would take the same
+ * one. The system frees the lock when a run ends, killed or not; a run that waits for it says so, and not for ever.
  */
-async function takeKept(phone, name) {
+async function takeKept(phones, name) {
   const lock = await myTurn();
   const turn = turnOf(limits().setup);
   try {
     const { devices } = JSON.parse(answer("xcrun", ["simctl", "list", "devices", "-j"], turn.left()));
-    const { kept, old } = unused(devices, phone, isAlive);
-    if (kept) answer("xcrun", ["simctl", "rename", kept, name], turn.left());
+    const { kept, old } = unused(devices, phones, isAlive);
+    if (kept) answer("xcrun", ["simctl", "rename", kept.udid, name], turn.left());
     turn.clear(old, remove);
     return kept;
   } finally {
@@ -297,24 +307,23 @@ export async function untilFirstScreen({ app, look, within, wait = pause, now = 
 export async function startFirst({ app, id, picture }) {
   const { runtimes } = JSON.parse(answer("xcrun", ["simctl", "list", "runtimes", "-j"]));
   const name = `${NAME} ${process.pid}`;
-  const [newest] = phonesHere(runtimes);
-  const kept = newest ? await takeKept(newest, name) : null;
-  if (kept) console.log(`starting it in the kept simulator first (${newest.name}, ${newest.runtime})`);
+  const phones = phonesHere(runtimes);
+  const kept = phones.length ? await takeKept(phones, name) : null;
   const failed = (kind) => picture.replace(/\.png$/, `-failed.${kind}`);
   for (const kind of ["log", "png"]) rmSync(failed(kind), { force: true });
-  let device = kept;
+  let device = kept?.udid;
   let work;
   let running;
   let log = "";
   let started = false;
   try {
-    if (!device) {
-      const made = makePhone(runtimes, ({ type, runtime }) =>
-        answer("xcrun", ["simctl", "create", name, type, runtime]).trim(),
-      );
-      device = made.device;
-      console.log(`starting it in a new simulator first (${made.phone.name}, ${made.phone.runtime})`);
-    }
+    const create = ({ type, runtime }) => answer("xcrun", ["simctl", "create", name, type, runtime]).trim();
+    const taken = makePhone(runtimes, create, kept);
+    device = taken.device;
+    const isKept = device === kept?.udid;
+    if (kept && !isKept) remove(kept.udid);
+    const which = `${isKept ? "the kept" : "a new"} simulator first (${taken.phone.name}, ${taken.phone.runtime})`;
+    console.log(`starting it in ${which}`);
     work = mkdtempSync(join(tmpdir(), "start-first-"));
     // The app's log is off in every build (capacitor.config.ts); here it is on, in this copy alone.
     const config = join(app, "capacitor.config.json");
@@ -324,7 +333,7 @@ export async function startFirst({ app, id, picture }) {
     );
     answer("xcrun", ["simctl", "bootstatus", device, "-b"]);
     // A killed run leaves its app on, which may be the other one.
-    if (kept)
+    if (isKept)
       for (const left of new Set([id, LABEL_CHECK_ID, TRY_ID])) answer("xcrun", ["simctl", "uninstall", device, left]);
     answer("xcrun", ["simctl", "install", device, app]);
     // Runs as long as the app does, printing its log.
