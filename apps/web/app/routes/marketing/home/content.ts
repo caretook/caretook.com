@@ -70,6 +70,7 @@ export const homeContent = {
       label: "Video: We wanted an easier way",
       play: "Watch the video",
       captions: "English",
+      sound: { on: "Turn sound on", off: "Turn sound off" },
       story: {
         heading: "Read what the video shows",
         // The words in quotes are the ones drawn in the film, in their order.

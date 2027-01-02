@@ -57,6 +57,56 @@ test.each([288, 440])("on a still %i px wide, Play is centered under the jot cir
   expect(pressed(middle, still.bottom + 8)).toBe(false);
 });
 
+test("it starts muted; the sound button turns the sound on and off, and follows the player's own control", async () => {
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  await open(FILM);
+  const on = page.getByRole("button", { name: words.sound.on });
+  const off = page.getByRole("button", { name: words.sound.off });
+  await expect.element(on).not.toBeInTheDocument();
+  await userEvent.click(page.getByRole("button", { name: words.play }));
+  const video = await found(player);
+  expect(video.muted).toBe(true);
+
+  await userEvent.click(on);
+  await expect.element(off).toBeVisible();
+  expect(video.muted).toBe(false);
+  await userEvent.click(off);
+  await expect.element(on).toBeVisible();
+  expect(video.muted).toBe(true);
+
+  video.muted = false;
+  await expect.element(off).toBeVisible();
+  // The player's slider drawn down to nothing is silence too, and one press brings the sound back.
+  video.volume = 0;
+  await userEvent.click(on);
+  await expect.element(off).toBeVisible();
+  expect([video.muted, video.volume]).toEqual([false, 1]);
+});
+
+test("the film's words are out of sight but not out of reach: shown on focus, and for as long as they are open", async () => {
+  await open(FILM);
+  const heading = page.getByText(words.story.heading);
+  const summary = await found(() => document.querySelector("summary"));
+  const story = await found(() => document.querySelector("details"));
+  const inSight = () => story.getBoundingClientRect().height >= 44;
+  // In the accessibility tree: neither `display: none`, `visibility: hidden` nor `aria-hidden`.
+  await expect.element(heading).toBeInTheDocument();
+  expect(summary.checkVisibility({ visibilityProperty: true })).toBe(true);
+  expect(summary.closest("[aria-hidden], [inert]")).toBeNull();
+  expect(inSight()).toBe(false);
+
+  await userEvent.tab();
+  await userEvent.tab();
+  expect(document.activeElement).toBe(summary);
+  expect(inSight()).toBe(true);
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByText(words.story.body[0] ?? "")).toBeVisible();
+  summary.blur();
+  expect(inSight()).toBe(true);
+  summary.click();
+  await expect.poll(inSight).toBe(false);
+});
+
 test("with no film uploaded, its still stands alone, with nothing to press", async () => {
   await open(null);
   await expect.element(page.getByRole("img", { name: words.stillAlt })).toBeVisible();
