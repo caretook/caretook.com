@@ -45,6 +45,8 @@ export default {
       choose: "Elige la etiqueta que la reemplaza.",
       message_one:
         "“{{into}}” se agrega al {{count}} elemento con la etiqueta “{{from}}”, para todas las personas del grupo, y “{{from}}” se elimina.",
+      message_two:
+        "“{{into}}” se agrega a los dos elementos con la etiqueta “{{from}}”, para todas las personas del grupo, y “{{from}}” se elimina.",
       message_many:
         "“{{into}}” se agrega a los {{count}} de elementos con la etiqueta “{{from}}”, para todas las personas del grupo, y “{{from}}” se elimina.",
       message_other:
