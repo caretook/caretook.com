@@ -25,6 +25,12 @@ export default {
       frontFirst: "Este panel {{panel}} es largo. Primero gira al frente para ver el nombre.",
       photoNow: "Ahora el panel {{panel}}: llena el recuadro y toma una foto.",
       front: "{{panel}} leído. Ahora gira al frente para ver el nombre.",
+      // store-build:
+      foodFrontFirst: "{{panel}}: encontrado. Primero toma una foto del frente, para el nombre.",
+      foodFront: "{{panel}} leído. Ahora toma una foto del frente, para el nombre.",
+      found: "Encontrado",
+      photoTaken: "Foto tomada",
+      // store-build end
       label: "Ingredientes",
       soFar: "{{count}} hasta ahora",
       unread_one: "{{all}}, {{count}} cantidad sin leer",
@@ -54,6 +60,9 @@ export default {
         contacts: "Contactos leídos. Muestra el siguiente.",
         note: "Nota leída. Muestra el siguiente.",
         paperwork: "Papeles leídos. Muestra el siguiente.",
+        // store-build:
+        nutritionLabel: "Etiqueta de alimento leída. Muestra el siguiente.",
+        // store-build end
         photo: "Foto tomada. Muestra el siguiente.",
       },
     },
@@ -119,6 +128,12 @@ export default {
           thermometer: "termómetro",
           scale: "báscula",
         },
+        // store-build:
+        food: {
+          name: "Etiqueta de alimento",
+          how: "Muestra el panel Nutrition Facts. Pide una foto del frente, para el nombre, y luego una del panel.",
+        },
+        // store-build end
         list: {
           name: "Lista",
           how: "Medicamentos o contactos. Ponla plana, que se vea toda. Toma una foto.",
@@ -294,6 +309,9 @@ export default {
         contacts: "¿No son contactos?",
         labResults: "¿No es un informe de laboratorio?",
         paperwork: "¿No son papeles médicos?",
+        // store-build:
+        nutritionLabel: "¿No es una etiqueta de alimento?",
+        // store-build end
       },
       readOther: "Leerlo de otra forma",
       addThis: "¿Agregar esto?",
@@ -405,6 +423,38 @@ export default {
         stays: "Sus indicaciones no cambian. Revisa que sigan siendo correctas.",
       },
     },
+    // store-build:
+    food: {
+      title: "Revisa esta comida o bebida",
+      ask: {
+        name: "¿Qué es?",
+        had: "¿Cuánto consumió?",
+        serving: "¿Cuál es el tamaño de la porción?",
+        calories: "¿Cuántas calorías tiene una porción?",
+        volume: "¿Cuántos mL tiene una porción?",
+      },
+      name: "Nombre",
+      had: "Cantidad consumida",
+      at: "Cuándo",
+      calories: "Calorías por porción",
+      volume: "Una porción",
+      before: "Ya registrado antes",
+      half: "Media porción",
+      whole: "Todo el paquete",
+      servings_one: "{{number}} porción",
+      servings_many: "{{number}} porciones",
+      servings_other: "{{number}} porciones",
+      noFront: "No se leyó el nombre del frente.",
+      notRead: "El escaneo no lo leyó.",
+      tooMuch: "Según lo leído, es demasiado para una sola entrada.",
+      columns: "Este panel tiene dos columnas de cantidades, así que no se leyeron sus números.",
+      table_one: "{{count}} nutriente",
+      table_many: "{{count}} nutrientes",
+      table_other: "{{count}} nutrientes",
+      nutrient: "Nutriente",
+      perServing: "Una porción",
+    },
+    // store-build end
     medication: {
       button: "Escanear",
       title: "Escanear una etiqueta o una lista",
@@ -605,6 +655,10 @@ export default {
       title: "Escanear",
       sheet: "Agregar desde una etiqueta, una lista o un informe",
       how: "Una etiqueta, una lista de medicamentos o del equipo de cuidado. Una etiqueta: plana es mejor. Una lista: toma una foto.",
+      // store-build:
+      howFood:
+        "Una etiqueta de medicamento o alimento, una lista de medicamentos o del equipo de cuidado. Una etiqueta: plana es mejor. Una lista: toma una foto.",
+      // store-build end
       nothing: "No se encontraron palabras ahí.",
       lines: "Lo que agregaste a Jot",
       reading: "Leyendo…",
@@ -615,6 +669,9 @@ export default {
         labResults: "Informe de laboratorio",
         note: "Nota",
         paperwork: "Papeles médicos",
+        // store-build:
+        nutritionLabel: "Etiqueta de comida o bebida",
+        // store-build end
       },
       maybeLabs: "Quizá un informe de laboratorio",
       maybeLabel: "Quizá una etiqueta de medicamento",
@@ -637,6 +694,9 @@ export default {
       none: {
         medicationLabel: "No se encontró una etiqueta de medicamento en esto.",
         paperwork: "No se encontraron papeles médicos en esto.",
+        // store-build:
+        nutritionLabel: "No se encontró una etiqueta de alimento en esto.",
+        // store-build end
       },
       still: "Sigue aquí como texto.",
       stillNote: "Tu nota queda como está.",

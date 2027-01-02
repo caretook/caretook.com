@@ -18,6 +18,7 @@
     "./push": "./src/constants/push.ts",
     "./scan-corpus": "./src/domain/scan/corpusScore.ts",
     "./scan-labels": "./src/domain/scan/labels.fixture.ts",
+    "./scan-nutrition": "./src/domain/scan/nutritionPanels.fixture.ts",
     "./scan-pages": "./src/domain/scan/pages.fixture.ts",
     "./scan-papers": "./src/domain/scan/papers.fixture.ts",
     "./scan-lab-pages": "./src/domain/scan/labPages.fixture.ts",

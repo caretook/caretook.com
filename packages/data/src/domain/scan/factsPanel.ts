@@ -30,6 +30,9 @@ import { lettersApart } from "./gatherLines";
 const HEADINGS = ["supplementfacts", "amountperserving", "servingsize"];
 const HEADING_SLIPS = 2;
 
+/** The heading of a Drug Facts or Supplement Facts panel. Only a product sold with no prescription has one. */
+export const FACTS_PANEL = /\b(drug|supplement)\s+facts\b/i;
+
 /**
  * Whether a row says one of them, run together with other words ("Serving Size15mL") or up to two letters off, but no
  * more than one short: where the edge of view cut the heading it cut the names under it too.
@@ -125,7 +128,7 @@ function wholeNumber(before: string, digits: string): string | null {
 }
 
 /** The first amount a row says, and where it stands: its `text` is null where its number can't be told whole. */
-function amountIn(row: string): { at: number; end: number; text: string | null } | null {
+export function amountIn(row: string): { at: number; end: number; text: string | null } | null {
   const found = AMOUNT.exec(row);
   if (!found) return null;
   const [all, digits, unit] = found as unknown as [string, string, string];
@@ -146,6 +149,34 @@ const perVolume = (said: RegExpExecArray | null | undefined) =>
 
 type Placed = ScanLine & { box: NonNullable<ScanLine["box"]> };
 const middle = ({ box }: Placed) => box.y + box.height / 2;
+
+/**
+ * The line that names an amount standing alone in its row: beside it on its left, or right above it. Of two tables
+ * side by side, the name nearest on its left is an amount's own.
+ */
+export function nameNear<Line extends Placed>(
+  row: Line,
+  rows: readonly Line[],
+): { line: Line; beside: boolean } | null {
+  const above = (one: Placed) => middle(row) - middle(one);
+  const beside = (one: Placed) => Math.abs(above(one)) < 0.6 * row.box.height;
+  const rightOf = ({ box }: Placed) => box.x + box.width;
+  const [line] = rows
+    .filter((one) => one !== row && !AMOUNT.test(one.text))
+    .filter((one) =>
+      beside(one)
+        ? one.box.x < row.box.x
+        : above(one) > 0 &&
+          above(one) < 2.2 * row.box.height &&
+          Math.abs(one.box.x - row.box.x) < 8 * row.box.height,
+    )
+    .sort(
+      (a, b) =>
+        Number(beside(b)) - Number(beside(a)) ||
+        (beside(a) ? rightOf(b) - rightOf(a) : Math.abs(above(a)) - Math.abs(above(b))),
+    );
+  return line ? { line, beside: beside(line) } : null;
+}
 
 type Names = Pick<LabelLists, "matchName" | "nearName" | "supplements">;
 
@@ -353,27 +384,8 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
     }
     const name = ingredientIn(row.text.slice(0, amount.at), names, !drug);
     const own = /\p{L}{3}/u.test(row.text.slice(0, amount.at));
-    const above = (one: Placed) => middle(row) - middle(one);
-    const beside = (one: Placed) => Math.abs(above(one)) < 0.6 * row.box.height;
-    const rightOf = ({ box }: Placed) => box.x + box.width;
-    const near = own
-      ? []
-      : rows
-          .filter((one) => one !== row && !AMOUNT.test(one.text))
-          .filter((one) =>
-            beside(one)
-              ? one.box.x < row.box.x
-              : above(one) > 0 &&
-                above(one) < 2.2 * row.box.height &&
-                Math.abs(one.box.x - row.box.x) < 8 * row.box.height,
-          )
-          // Of two tables side by side, the name nearest on its left is an amount's own.
-          .sort(
-            (a, b) =>
-              Number(beside(b)) - Number(beside(a)) ||
-              (beside(a) ? rightOf(b) - rightOf(a) : Math.abs(above(a)) - Math.abs(above(b))),
-          );
-    const found = name ?? (near[0] ? ingredientIn(near[0].text, names, !drug) : null);
+    const near = own ? null : nameNear(row, rows);
+    const found = name ?? (near && ingredientIn(near.line.text, names, !drug));
     // An amount of something no list knows: the panel holds more than is named.
     if (!found && !drug) parts.set("", { name: "", amount: "", kind });
     const words = wordsOf(row.text.slice(0, amount.at)).join(" ").toLowerCase();
@@ -388,7 +400,7 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
         amount: amount.text === null ? "" : amount.text + volume,
         kind,
         // A name beside its amount is one row in two pieces; one above it is a row of its own.
-        row: name || !near[0] ? row.text : `${near[0].text}${beside(near[0]) ? " " : "\n"}${row.text}`,
+        row: name || !near ? row.text : `${near.line.text}${near.beside ? " " : "\n"}${row.text}`,
       });
     }
   }

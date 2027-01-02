@@ -56,15 +56,18 @@ export type TurnPart = {
   row?: string;
 };
 
+/** Whose facts panel it is: a medicine's, a supplement's, or a food's, whose rows are no ingredients (`parts`). */
+export type PanelKind = TurnPart["kind"] | "nutrition";
+
 /** One changed view, read by itself. */
 export type TurnLook<Key extends string = string> = {
   reading: Reading<Key>;
   /** The printed row(s) each value was read from. */
   from?: Partial<Record<Key, readonly string[]>>;
-  /** It shows a Drug Facts or Supplement Facts heading: no prescription, so nobody prescribed or filled it. */
-  panel?: TurnPart["kind"];
+  /** It shows a facts panel's heading: no prescription, so nobody prescribed or filled it. */
+  panel?: PanelKind;
   /** The facts panel in it, heading or none, and how many of its rows say how much, read or not (`factsIn`). */
-  facts?: { kind: TurnPart["kind"]; printed: number };
+  facts?: { kind: PanelKind; printed: number };
   /** The ingredients that panel shows. */
   parts?: readonly TurnPart[];
   /** What that panel's amounts are for, as printed. */
@@ -98,7 +101,7 @@ export type TurnState<Key extends string = string> = {
   /** How many looks there were, and since when, and since which of them, the values that end it are the same. */
   looks: number;
   same: { said: string; at: number; looks: number } | null;
-  panel: TurnPart["kind"] | null;
+  panel: PanelKind | null;
   /** The facts panel as it was seen, over every turn: in how many looks, how long, and the most rows one showed. */
   facts: FactsSeen | null;
   /** By name: a facts panel's ingredients, over every turn. They say the name and strength in place of the rest. */
@@ -122,7 +125,7 @@ export type TurnState<Key extends string = string> = {
 
 /** `since`: when its view was last counted; null while it is out of view. */
 export type FactsSeen = {
-  kind: TurnPart["kind"];
+  kind: PanelKind;
   looks: number;
   ms: number;
   printed: number;
@@ -451,7 +454,9 @@ export function turnStep<Key extends string>(
   const { lists } = spec;
   const { panel } = state;
   if (panel && lists && state.views.length) {
-    const own = { ...lists, near: (word: string) => lists.near(word, panel) };
+    // A food's words are on no list.
+    const of = panel === "nutrition" ? undefined : panel;
+    const own = { ...lists, near: (word: string) => lists.near(word, of) };
     state.front = state.views.reduce((front, view) => seenFront(front, view, own), state.front);
     state.views = [];
   }
@@ -647,7 +652,10 @@ export function turnReading<Key extends string>(
         front: called !== "",
       },
     }),
-    ...(state.panel && spec.lists && !called && { frontUnread: true as const }),
+    // A food's name is no word a moving camera is sure of: its front is photographed.
+    ...(state.panel &&
+      spec.lists &&
+      (!called || state.panel === "nutrition") && { frontUnread: true as const }),
   };
 }
 

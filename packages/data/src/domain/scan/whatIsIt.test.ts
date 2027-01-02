@@ -10,6 +10,8 @@ import { SCAN_LABELS } from "./labels.fixture";
 import { labTarget, weighLabs } from "./labTarget";
 import { medicationListTarget, weighList } from "./medicationListTarget";
 import { medicationTarget, weighLabel } from "./medicationTarget";
+import { PLAIN, POWDER } from "./nutritionPanels.fixture";
+import { nutritionTarget, weighNutrition } from "./nutritionTarget";
 import { CONTACT_PAGES, MEDICATION_PAGES, OTHER_PAGES, PAGE_DRUGS, typed } from "./pages.fixture";
 import { level } from "./scanText";
 import { whatIsIt } from "./whatIsIt";
@@ -39,6 +41,16 @@ const textOf = (lines: readonly ScanLine[]): ScanText => ({ lines: level(lines),
 const kinds = (lines: readonly ScanLine[]) => whatIsIt(textOf(lines), READERS).map((reader) => reader.kind);
 
 describe("whatIsIt", () => {
+  it("takes a food's panel for a food first, a medicine's reading beside it, and a supplement's for no food", () => {
+    const food = { kind: "nutritionLabel", target: nutritionTarget(), weigh: weighNutrition } as const;
+    const all = (lines: readonly ScanLine[]) =>
+      whatIsIt(textOf(lines), [...READERS, food]).map((reader) => reader.kind);
+    expect(all(PLAIN).slice(0, 2)).toEqual(["nutritionLabel", "medicationLabel"]);
+    // Its heading read or not.
+    for (const lines of [POWDER, POWDER.slice(1)]) expect(all(lines)).toEqual(kinds(lines));
+    expect(kinds(POWDER)[0]).toBe("medicationLabel");
+  });
+
   // A label names its pharmacy and a list its prescribers: contacts may be a reading too, never the first.
   it.each(SCAN_LABELS.map((one) => [one.id, one] as const))("takes label %s for a label first", (_, one) => {
     expect(kinds(one.lines)[0]).toBe("medicationLabel");

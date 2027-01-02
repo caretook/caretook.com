@@ -48,7 +48,7 @@ export const NUTRIENTS = {
 export type Nutrient = keyof typeof NUTRIENTS;
 
 /** The most of one nutrient, by its unit: it catches a slip, not an unusual meal. */
-const NUTRIENT_MAX = { g: 1_000, mg: 50_000, mcg: 10_000 } as const;
+export const NUTRIENT_MAX = { g: 1_000, mg: 50_000, mcg: 10_000 } as const;
 
 const nutrientShape = Object.fromEntries(
   Object.entries(NUTRIENTS).map(([nutrient, { unit }]) => [

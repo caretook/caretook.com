@@ -1,4 +1,4 @@
-import type { DisplayKind, Reading, ScanCue } from "@caretook/data/domain";
+import type { DisplayKind, PanelKind, Reading, ScanCue } from "@caretook/data/domain";
 import { formatList } from "~/lib/core/format";
 import type { ExampleKind } from "~/components/display-scan/exampleDrawings";
 import type { FieldWords, ScanFound, ScreenReader } from "~/lib/scan/scanFound";
@@ -302,7 +302,8 @@ function Screen<Kind extends string>({
   const foot = useRef<HTMLDivElement>(null);
   const titleId = useId();
   /** Of a box with a facts panel, its name and what was read of it: a pharmacy's lines are no part of one. */
-  const isPanel = (scan.panel?.count ?? 0) > 1;
+  const isFood = scan.panel?.kind === "nutrition";
+  const isPanel = (scan.panel?.count ?? 0) > 1 && !isFood;
   const fields =
     shown?.target.fields.filter(
       ({ key, quiet }) =>
@@ -411,6 +412,15 @@ function Screen<Kind extends string>({
           unsure={unsureShows && reading.values[unsureShows]}
         />
       ))}
+      {scan.panel && isFood && (
+        <ScanFieldRow
+          wide
+          label={PANELS.nutrition}
+          value={t(scan.panel.count ? "panel.photoTaken" : "panel.found")}
+          doubt={false}
+          settling={!scan.panel.count}
+        />
+      )}
       {scan.panel && isPanel && (
         <ScanFieldRow
           wide
@@ -531,7 +541,9 @@ function Screen<Kind extends string>({
    */
   const [asksPhoto, setAsksPhoto] = useState(false);
   const wantsPhoto =
-    busy || shooting ? asksPhoto : scan.leftBefore || (scan.step !== null && scan.step !== "front");
+    busy || shooting
+      ? asksPhoto
+      : scan.leftBefore || (scan.step !== null && (scan.step !== "front" || isFood));
   if (wantsPhoto !== asksPhoto) setAsksPhoto(wantsPhoto);
   const row = scanRow(
     {
@@ -982,7 +994,7 @@ function Screen<Kind extends string>({
                   }
                   cue={cue}
                   lacks={lacks}
-                  panel={PANELS[scan.panel?.kind ?? "supplement"]}
+                  panel={scan.panel?.kind ?? "supplement"}
                   label={(key) => shown?.words.label(key) ?? ""}
                 />
               </div>
@@ -1120,7 +1132,7 @@ function Screen<Kind extends string>({
             <ScanFoot
               ways={endless ? row.ways.filter((way) => way !== "done") : row.ways}
               working={row.working}
-              plain={turnsToFront}
+              plain={turnsToFront && !isFood}
               photoHint={showsExamples ? photoHint : 0}
               onWay={onWay}
             />
@@ -1295,7 +1307,8 @@ const CUE_KEYS = [
 /** The cues with which what is read stands as Done hands it over. */
 const STANDS: readonly ScanCue[] = ["enough", "check", "either", "ready", "photo", "photoNow"];
 /** A facts panel's heading, as every box prints it. */
-const PANELS = { drug: "Drug Facts", supplement: "Supplement Facts" } as const;
+const PANELS = { drug: "Drug Facts", supplement: "Supplement Facts", nutrition: "Nutrition Facts" } as const;
+const FOOD_FRONT = { frontFirst: "panel.foodFrontFirst", front: "panel.foodFront" } as const;
 /** The band names this many of the fields still empty: more would be a list to read, and the fields show below. */
 const LACKS_NAMED = 2;
 
@@ -1314,8 +1327,7 @@ function ScanBand({
   how: string;
   cue: ScanCue | "none" | null;
   lacks: readonly string[];
-  /** The facts panel's heading, as it is printed. */
-  panel: string;
+  panel: PanelKind;
   label: (key: string) => string;
 }) {
   const t = useText(scanText);
@@ -1324,7 +1336,15 @@ function ScanBand({
     key === "missing" || key === "either"
       ? t(CUES[key].words, { fields })
       : key === "photo" || key === "frontFirst" || key === "photoNow" || key === "front"
-        ? t(CUES[key].words, { panel })
+        ? // A food's front is photographed: no moving camera is sure of its name.
+          t(
+            panel === "nutrition" && key in FOOD_FRONT
+              ? FOOD_FRONT[key as keyof typeof FOOD_FRONT]
+              : CUES[key].words,
+            {
+              panel: PANELS[panel],
+            },
+          )
         : t(CUES[key].words);
   return (
     <div

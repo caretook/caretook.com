@@ -1,4 +1,12 @@
-import type { Cued, DisplayKind, Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
+import type {
+  Cued,
+  DisplayKind,
+  PanelKind,
+  Reading,
+  ScanCue,
+  ScanLine,
+  ScanText,
+} from "@caretook/data/domain";
 import type { CaptureFailure, CaptureLight, StillText } from "~/lib/native/textCapture";
 import type { Still, StillRefusal } from "./readStill";
 import type { LiveTurn } from "./liveReading";
@@ -128,12 +136,26 @@ const isForPhoto = (cue: ScanCue | null) => cue === "photo" || cue === "photoNow
 type Phase = "live" | "readingFile" | "file" | "sorting";
 type Words = Reading<string>;
 /** What a facts panel says is in a box: how many, and of how many no amount is read yet. */
-type PanelSeen = { kind: "drug" | "supplement"; count: number; unread: number };
+type PanelSeen = { kind: PanelKind; count: number; unread: number };
+/**
+ * The panel a photo shows by one reader's own rules. A food's rows are no ingredients: `count` is the numbers it read,
+ * 0 while only the camera has seen it.
+ */
+function panelShown<Kind extends string>({ target }: OneReader<Kind>, text: ScanText): PanelSeen | null {
+  const reading = target.read(text);
+  const look = target.turn?.look(text, reading);
+  const parts = look?.parts?.filter((one) => one.name) ?? [];
+  if (parts[0])
+    return { kind: parts[0].kind, count: parts.length, unread: parts.filter((part) => part.untold).length };
+  return look?.facts?.kind === "nutrition"
+    ? { kind: "nutrition", count: Object.keys(reading.values).length, unread: 0 }
+    : null;
+}
 const NOTHING: Words = { values: {}, unsure: [] };
 
 /**
  * One scan: the camera, or a photo or PDF in its place, read by `readers` until `finish`. The camera follows the
- * first reader of one record, if there is one; a page of rows is read from a still only, and handed over as soon
+ * first reader of one record, if there is one, until what is in view proves it another's (a food's panel); a page of rows is read from a still only, and handed over as soon
  * as it is read. The text is in memory only, and goes when the scan ends, starts over or the app is left.
  * `ready`: whether the camera may start. `takesWords`: text that no reader finds its kind in is handed over
  * too, as words alone. `canCapture`: the phone can scan; where it can't (the website), there is no camera and
@@ -184,7 +206,11 @@ export function useScan<Kind extends string>({
   onSaw?: OnSaw;
   endless?: boolean;
 }) {
-  const followed = (canCapture && readers.find(isOne)) || null;
+  const ones = canCapture ? readers.filter(isOne) : [];
+  const first = ones[0] ?? null;
+  /** The one-record reader that what is in view proved, other than the first: the scan is its from then on. */
+  const [proven, setProven] = useState<Kind | null>(null);
+  const followed = ones.find((one) => one.kind === proven) ?? first;
   const [phase, setPhase] = useState<Phase>(followed ? "live" : "file");
   /** The reader whose fields show: the camera's, or the one a file's text is most. */
   const [shown, setShown] = useState<OneReader<Kind> | null>(followed);
@@ -369,10 +395,13 @@ export function useScan<Kind extends string>({
   /** With no camera to go back to: a page read from a still, waiting for Done or "Done, scan another". */
   const [taken, setTaken] = useState(false);
 
-  const forget = () => {
+  /** `follows`: what comes next is of the same thing (its photo), so the reader it proved stays. */
+  const forget = ({ follows = false } = {}) => {
+    const next = follows ? followed : first;
+    if (next !== followed) setProven(null);
     turn.current++;
     onSaw?.({ saw: "fresh" });
-    live.current = liveReading<string>(followed?.target.knowsWord);
+    live.current = liveReading<string>(next?.target.knowsWord);
     file.current = null;
     source.current = null;
     shot.current = null;
@@ -399,14 +428,17 @@ export function useScan<Kind extends string>({
     setHasFile(false);
     setTaken(false);
     setPanel(null);
-    setShown(followed);
+    setShown(next);
   };
 
-  /** A reading from nothing but what is in view now: what was gathered before is no part of it. */
-  const clean = ({ keeps = false } = {}) => {
+  /**
+   * A reading from nothing but what is in view now: what was gathered before is no part of it. `by`: another reader
+   * goes on with it.
+   */
+  const clean = ({ keeps = false, by = followed }: { keeps?: boolean; by?: OneReader<Kind> | null } = {}) => {
     if (keeps) return void (view.current && see(view.current));
     onSaw?.({ saw: "fresh" });
-    live.current = liveReading<string>(followed?.target.knowsWord);
+    live.current = liveReading<string>(by?.target.knowsWord);
     steps.current = null;
     ticks.current = 0;
     cued.current = NOT_CUED;
@@ -499,6 +531,17 @@ export function useScan<Kind extends string>({
         return clean();
       }
     }
+    // The first reader fills values off another's panel too (a strength from "Total Fat 8g"): they go with the proof.
+    // Never once one was proven, nor with a photo taken for the one followed.
+    if (ones.length > 1 && followed === first && !steps.current?.photos.length && view.current) {
+      const [most] = whatIsIt(view.current, ones);
+      if (most && most !== first) {
+        setProven(most.kind);
+        setShown(most);
+        setPanel(null);
+        return clean({ by: most });
+      }
+    }
     // Where the scan sorts what it sees, a value or two of a page starts no turn's clock.
     const known = !sorts || !!kind || Object.keys(reading.values).length >= LABEL_FIELDS;
     const next = live.current.read(followed.target, at, known);
@@ -584,7 +627,7 @@ export function useScan<Kind extends string>({
     const lines = turning?.ingredients?.lines ?? [];
     // A panel none of whose rows is read still has its heading to be called by.
     const seenKind = turning?.panel ?? (waits ? said?.facts?.kind : undefined);
-    const amounts =
+    const amounts: PanelSeen | null =
       seenKind && (lines.length > 0 || waits)
         ? { kind: seenKind, count: lines.length, unread: lines.filter((one) => !one.strength).length }
         : null;
@@ -782,7 +825,14 @@ export function useScan<Kind extends string>({
       return takesPicture!(picture!, named);
     }
     if (!hasText({ text, photo })) return mayBeDevice ? toDevice() : setFileNote({ kind: "noWords" });
-    const matches = whatIsIt(text, readers);
+    const found = whatIsIt(text, readers);
+    // The panel the steps asked for, its heading unread in this photo: still the thing the camera proved.
+    const isOwn =
+      before.current !== null &&
+      !!followed &&
+      found[0] !== followed &&
+      panelShown(followed, forOne(followed, { text, photo }))?.kind === "nutrition";
+    const matches = isOwn ? [followed, ...found.filter((one) => one !== followed)] : found;
     const pages = pagesOf(text);
     const most = matches[0];
     if (mayBeDevice && ofDevice({ text, photo }, readers, matches)) return toDevice();
@@ -898,7 +948,7 @@ export function useScan<Kind extends string>({
     // still this scan's.
     const asked = live || (taken && isStep(turnSaid.current));
     const had = (asked ? draftNow() : null) ?? (taken ? before.current : null);
-    forget();
+    forget({ follows: had !== null });
     before.current = had;
     setHasBefore(had !== null);
     setStopped(null);
@@ -1004,23 +1054,22 @@ export function useScan<Kind extends string>({
     const { target } = reader;
     const text = forOne(reader, read);
     const reading = target.read(text);
-    const parts = target.turn?.look(text, reading).parts?.filter((one) => one.name) ?? [];
+    const panel = panelShown(reader, text);
     const matches = whatIsIt(read.text, readers);
-    if (!parts.length && !matches.length && !(takesPicture && deviceKindSaid(read.text)))
-      return failed({ kind: "nothing" });
     const asksFront = ["frontFirst", "front"].includes(stepOf(long) ?? "");
+    // A food's front proves no kind, or a wrong one (a vitamin it names): the step asked for it, so it is that.
+    const isFront = asksFront && !panel && live.current.turn()?.facts?.kind === "nutrition";
+    if (!panel && !isFront && !matches.length && !(takesPicture && deviceKindSaid(read.text)))
+      return failed({ kind: "nothing" });
     // The last that was asked for, or a photo of something else: as any photo.
-    if (parts.length ? !asksFront : matches[0] !== reader) return readFile(picked, how, read);
+    if (panel ? !asksFront : !isFront && matches[0] !== reader) return readFile(picked, how, read);
     // One of the box's front gives its name; where the panel's is asked for it is no answer.
     const name = target.turn?.vital[0];
-    if (!parts.length && (!asksFront || !name || reading.values[name] === undefined))
+    if (!panel && (!asksFront || !name || reading.values[name] === undefined))
       return failed({ kind: "nothing" });
     const [one] = await readingsOf(read, [reader]);
     if (mine !== turn.current || !steps.current || one?.rows !== "one") return;
     const { picture, ...still } = read;
-    const panel: PanelSeen | null = parts[0]
-      ? { kind: parts[0].kind, count: parts.length, unread: parts.filter((part) => part.untold).length }
-      : null;
     // One photo of each side: taken again, the last one stands.
     const others = steps.current.photos.filter((was) => !was.panel !== !panel);
     steps.current.photos = [

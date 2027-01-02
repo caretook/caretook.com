@@ -14,7 +14,15 @@ import type { TurnPart } from "./turn";
 import type { ScanLanguage } from "./words";
 
 import { proposedSchedule } from "./directionsSchedule";
-import { factsIn, type LineRead, listedName, nearListed, panelParts, servingIn } from "./factsPanel";
+import {
+  FACTS_PANEL,
+  factsIn,
+  type LineRead,
+  listedName,
+  nearListed,
+  panelParts,
+  servingIn,
+} from "./factsPanel";
 import { bigLines } from "./frontName";
 import { guessMedicationType } from "./guessMedicationType";
 import { joinScans } from "./joinScans";
@@ -75,17 +83,15 @@ export type ScannedMedication = {
   picked?: { prescriber?: string; pharmacy?: string };
 };
 
-/**
- * The heading of a facts panel. Only a product sold with no prescription has one, so a turn looks for no prescriber
- * or pharmacy with it in view, and for both on every other box and bottle (the user, 2026-12-28).
- */
-const FACTS_PANEL = /\b(drug|supplement)\s+facts\b/i;
 /** What only a package prints: its facts box. A supplement's, with a row for each ingredient, reads as a list else. */
 const PACKAGE =
   /\b(?:drug|supplement)\s+facts\b|\bactive\s+ingredients?\b|\bserving\s+size\b|\bamount\s+per\s+serving\b/i;
 /** What each panel's product is. */
 export const PANEL_TYPES = { drug: "otc", supplement: "supplement" } as const;
-/** The panel whose heading is in view. */
+/**
+ * The panel whose heading is in view: a turn then looks for no prescriber or pharmacy, and for both on every other
+ * box and bottle (the user, 2026-12-28).
+ */
 const panelOf = (lines: ScanText["lines"]) =>
   lines.flatMap((line) => FACTS_PANEL.exec(line.text)?.[1] ?? [])[0]?.toLowerCase() as
     TurnPart["kind"] | undefined;
@@ -206,7 +212,7 @@ const fieldsFor = (
 ];
 
 /** "MAPLE EXAMPLE PHARMACY" → "Maple Example Pharmacy", as a contact is written; mixed case stays. */
-const nameCase = (text: string | undefined) =>
+export const nameCase = (text: string | undefined) =>
   !text
     ? null
     : text !== text.toUpperCase()
