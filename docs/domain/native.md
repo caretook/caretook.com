@@ -36,8 +36,8 @@ How it differs from the web (auth side: [auth](auth.md)):
 
 - **PowerSync's native SDK** (`@powersync/capacitor`, beta, on `@capacitor-community/sqlite`): the phone's SQLite, not the browser's. `lib/sync/client.ts` loads it only in the native build; same schema and rules.
 - **No page locks:** the app is one page, so the web's lock work doesn't run (`releaseSyncLocksWhenCached`, `watchSyncLocks`, the file's turn, `watchFileLocked`, the sync turn and its guards).
-- **A wipe checkpoints the write-ahead log too** (`emptyLog`), or old pages stay readable; kept busy, it only warns.
-- **The background** (`watchApp`, in place of the sync turn): reconnects as the app comes back (`onResume`), uploads what waits as it goes (`onPause`; iOS gives seconds).
+- **A wipe checkpoints the write-ahead log too** (`emptyLog`), else old pages stay; busy only warns.
+- **The background** (`watchApp`, in place of the sync turn): reconnects as the app is back (`onResume`), uploads what waits as it goes (`onPause`; iOS gives seconds).
 - **Android's adapter returns rows only for a statement starting `select`** through `execute`; reads go through `getAll` (Drizzle's `all`, `useLiveQuery`, the `WITH RECURSIVE` reads) or start with `select`.
 - **Not encrypted** until PowerSync's native SDK encrypts (`iosIsEncryption`/`androidIsEncryption` off in `capacitor.config.ts`; B-145 stays open). So on iOS the file is in `Library/CapacitorDatabase` (`iosDatabaseLocation`), out of iCloud backup, not `Documents` (the default); on Android it is out of Auto Backup too.
 
