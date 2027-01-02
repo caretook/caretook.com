@@ -212,9 +212,9 @@ const BEFORE_A_STOP = new RegExp(
     `(?!(?:held|\\p{L}+(?:ed|[ai]d[oa]s?))(?!\\p{L}))(?:${TO_STOP})${NO_HABIT}(?:\\s+(?:or|o)\\s+(?:changing|starting|skipping|${OR_ELSE})(?!\\p{L}))?`,
   "giu",
 );
-/** An order to start, but later or in one way: "do not start losartan until Monday", "… 50 mg daily without food". */
+/** An order to start, but later or in one way: "do not start losartan until Monday", "… 50 mg daily without food"; not "… without talking to us". */
 const STARTS_LATER =
-  /(?<!\p{L})(?:do\s+not|don['’]?t|no)\s+(?:start|begin|empiece|comience|inicie)(?=\s+(?!(?:taking\s+)?(?:it|them)(?!\p{L}))(?:(?!(?<!\p{L})again(?!\p{L}))[^.;,])*(?<!\p{L})(?:until|till|before|hasta|antes)(?!\p{L})|(?=[^.;,]*\d[^.;,]*(?<!\p{L})(?:without|unless|sin)(?!\p{L})))/giu;
+  /(?<!\p{L})(?:do\s+not|don['’]?t|no)\s+(?:start|begin|empiece|comience|inicie)(?=\s+(?!(?:taking\s+)?(?:it|them)(?!\p{L}))(?:(?!(?<!\p{L})again(?!\p{L}))[^.;,])*(?<!\p{L})(?:until|till|before|hasta|antes)(?!\p{L})|(?=[^.;,]*\d[^.;,]*(?<!\p{L})(?:without|sin)\s+(?:(?:any|an?|some|your|the|first|full|large|glass|of|enough|plenty|una?|vaso|de|algo|su|la|el)\s+)*(?:food|eating|meals?|breakfast|lunch|dinner|supper|snack|water|milk|juice|comida|comer|alimentos?|agua|leche|desayun\p{L}*|cena\p{L}*)(?!\p{L})))/giu;
 /**
  * A text with each order not to stop as the word to go on, each stop only spoken of left out, and a start of later as
  * a start. As long as it was, so that a place in one is the same place in the other.
@@ -1250,6 +1250,9 @@ const HOW_SENTENCE = /^(?:take|use|inject|inhale|apply|place|tom[ae]|use|inyect\
 /** A stop said after the medicine's name ("Your lisinopril was stopped", "warfarin: on hold until Friday"). */
 const STOPPED_AFTER =
   /^(?:[^.]{0,60}\s)?(?:(?:was|were|is|are|(?:has|have)\s+(?:(?:both|all|also|now)\s+)?been|should\s+(?:(?:both|all)\s+)?be|fue|fueron|ha\s+sido|han\s+sido|quedan?|estan?)\s+(?:(?:now|also|being|both|all|ya|amb[oa]s)\s+)?(?:stopped|discontinued|held|paused|on hold|put on hold|suspendid[oa]s?|descontinuad[oa]s?)|on hold)\b/;
+/** … and with no verb, where changes are told side by side: "Lisinopril stopped, metformin unchanged". */
+const BARE_STOPPED =
+  /^(?:stopped|discontinued|held|suspendid[oa]s?|descontinuad[oa]s?)(?: (?:today|now|hoy|(?:due to|because|per|by|on|por) .*))?$/;
 /** Medicines spoken of in general, as an example of their kind: nobody's own. */
 const IN_GENERAL =
   /\b(?:(?:some|many|most|other) (?:people|patients|adults)|(?:algunas|muchas) personas|such as|like|includ\w+|for example|sometimes|tales como|por ejemplo|incluy\w+|a veces)\b/;
@@ -1485,8 +1488,17 @@ const SAID_OF_SEVERAL =
 const INSTEAD =
   /(?<!\p{L})(?:instead of|in place of|rather than|en (?:lugar|vez) de)(?:\s+(?:taking|using|your|the|tomar|sus?|la|el))*\s*$/iu;
 /** A swap for a time, a symptom or a need, or of a later day, which ends nothing yet: "… instead of naproxen for pain". */
-const SWAPPED_FOR_A_WHILE =
-  /\b(?:for|until|till|this|tonight|today|tomorrow|while|during|temporar\w+|as needed|prn|when needed|por|para|hasta|hoy|esta|manana|durante|mientras|si es necesario)\b|\b(?:instead of|in place of|rather than|en (?:lugar|vez) de)\b.*\b(?:at|before|on|from|starting|al|antes|desde)\b/;
+const SWAPPED_FOR_A_WHILE = new RegExp(
+  [
+    String.raw`\b(?:until|till|this|tonight|tomorrow|while|during|temporar\w+|as needed|prn|when needed|hasta|esta|durante|mientras|si es necesario|(?:just|only|solo) (?:today|hoy)|(?:today|hoy) (?:only|solo|solamente))\b`,
+    String.raw`(?<!\b(?:la|cada) )\bmanana\b`,
+    // "for 2 weeks", "for now", "por unos dias"; not "for your blood pressure", "by mouth for life".
+    String.raw`\b(?:for|por|para) (?:(?:up|to|at|least|about|around|over|just|only|the|an?|another|more|next|first|rest|remainder|total|few|couple|several|of|or|short|little|one|two|three|four|five|six|seven|eight|nine|ten|\d+|hasta|solo|el|la|los|las|una?|unos|unas|proxim[oa]s?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez) )*(?:hours?|days?|nights?|weeks?|weekends?|months?|years?|doses?|time|while|bit|now|today|tonight|horas?|dias?|noches?|semanas?|mes|meses|tiempo|ahora|hoy)\b`,
+    // … and for what comes and goes: "for pain", "for your sore throat", "para el dolor".
+    String.raw`\b(?:for|para) (?:\w+ ){0,3}?(?:\w*pains?|\w*aches?|sore|soreness|fevers?|cough|colds?|cramps?|nausea|itch\w*|swelling|stiffness|migraines?|attacks?|flares?|surgery|procedure|trip|dolor(?:es)?|fiebre|tos|nauseas?|colicos?|cirugia)\b`,
+    String.raw`\b(?:instead of|in place of|rather than|en (?:lugar|vez) de)\b.*\b(?:at|before|on|from|starting|al|antes|desde)\b(?! (?:today|hoy)\b)`,
+  ].join("|"),
+);
 /** A no before a name: "never take losartan instead of lisinopril". */
 const A_NO = /\b(?:not|never|cannot|\w*n t|avoid|no|nunca|evite)\b/;
 /** A change only to ask about. */
@@ -1506,6 +1518,8 @@ const AS_IT_WAS_ALONE =
 /** An order told as done, which under a heading of changes is one still: "we started losartan". */
 const TOLD_DONE =
   /\b(?:started|restarted|resumed|continued|increased|decreased|lowered|raised|reduced|changed)(?: (?:on|taking|you|your|the|to|dose|of))*$/;
+/** Words before a name that only join it to what came before, or nothing. */
+const ONLY_JOINERS = /^(?:(?:and|y|or|o|nor|also|both|your|the|tambien|su|el|la)(?: |$))*$/;
 /** Words that open how a medicine is taken. */
 const HOW =
   /^(?:(?:by|at|in|as|with|once|twice|three|four|every|each|daily|nightly|one|two|\d|take|por|cada|una|dos|tres|cuatro|con|al|en|tome|diari)\w*)\b/i;
@@ -1572,7 +1586,24 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
         )
           last++;
         const behindAll = source.slice(mentions[last]!.to, mentions[last + 1]?.from);
+        const isBare = (words: string) =>
+          changes &&
+          mentions.length > 1 &&
+          BARE_STOPPED.test(foldHead(words.replace(STRENGTH, " ").split(/[,;.]/)[0]!));
+        // Only where the name opens its clause ("after lisinopril stopped" is another's when), and of several only
+        // with an "and" ("continue warfarin, lisinopril stopped").
+        const opens = ONLY_JOINERS.test(nearest);
+        const isBareOwn = opens && isBare(after);
+        const isBareAll =
+          opens &&
+          last > i &&
+          /(?<!\p{L})(?:and|y|e)(?!\p{L})/iu.test(
+            source.slice(mentions[last - 1]!.to, mentions[last]!.from),
+          ) &&
+          isBare(behindAll);
+        const bare = isBareOwn || isBareAll;
         const ended =
+          bare ||
           isEnded(after) ||
           (last > i &&
             // An order right before the name is its own; one of the opening is none: "At your new clinic visit, …".
@@ -1601,12 +1632,13 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
         const carries =
           !own &&
           listed &&
-          /^(?:(?:and|y|or|o|nor|also|both|your|the|tambien|su|el|la)(?: |$))*$/.test(lead) &&
+          ONLY_JOINERS.test(lead) &&
           !ITS_OWN_STATE.test(state) &&
           !isAsItWas &&
           !(before === "stop" && AS_IT_WAS.test(state));
         const said = own ?? (carries ? before : undefined);
-        before = said;
+        // "Lisinopril stopped, metformin 500 mg daily": a word behind one name is none of the next one's.
+        before = bare ? undefined : said;
         advised = ADVICE.test(lead) || (carries && advised);
         // "Do not stop taking it" goes for whoever takes it: no word that this person does.
         kept = asSaid.slice(start, mention.from) !== ahead || (carries && kept);
@@ -1658,7 +1690,8 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
           return;
         const { name, key } = mention;
         // Of changes told in one sentence, its own words alone, where they say it: another's stop is none of its.
-        const alone = changes && !carries && !conditional && said !== "stop" && mentions.length > 1;
+        const alone =
+          changes && !carries && !conditional && (said !== "stop" || isBareOwn) && mentions.length > 1;
         found.push({
           ...(advice && { advice }),
           row: {
@@ -1673,12 +1706,15 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
               },
               unsure: [],
             },
-            source: alone
-              ? asSaid
-                  .slice(start, until)
-                  .replace(/^[\s,;]+(?:(?:and|y|then|luego)\s+)?|[\s,;]+(?:(?:and|or|y|o)\s*)?$/giu, "")
-                  .trim()
-              : printed,
+            source:
+              isBareAll && !isBareOwn
+                ? asSaid.slice(start, mentions[last]!.to) + behindAll.split(/[,;.]/)[0]!
+                : alone
+                  ? asSaid
+                      .slice(start, until)
+                      .replace(/^[\s,;]+(?:(?:and|y|then|luego)\s+)?|[\s,;]+(?:(?:and|or|y|o)\s*)?$/giu, "")
+                      .trim()
+                  : printed,
             doubt: said === "stop" && !conditional ? "stopped" : "unsure",
           },
           part,
