@@ -574,7 +574,8 @@ function told(part: PaperPart, lists: PaperLists): Found[] {
     .lines.map((line) => line.text.trim())
     .join(" ")
     .split(/(?<=[.!?;])\s+/);
-  return sentences.flatMap((source): Found[] => {
+  return sentences.flatMap((printed): Found[] => {
+    const source = withoutWhy(printed, lists);
     const words = source
       .replace(WHY, " ")
       .split(/\s+/)
@@ -588,7 +589,9 @@ function told(part: PaperPart, lists: PaperLists): Found[] {
       if (name) names.add(name);
     });
     const to = mentionsIn(source, lists)[0]?.to ?? source.length;
-    if (isNobodys(source, to)) return [];
+    if (isNobodys(source, to, true)) return [];
+    // An order not to take what somebody reacts to: a stop only of a medicine the paper lists.
+    const advice = isNobodys(source, to);
     // A sentence that names two medicines says nobody knows what of which.
     if (names.size !== 1) return [];
     const [name] = [...names];
@@ -597,6 +600,7 @@ function told(part: PaperPart, lists: PaperLists): Found[] {
     const strength = fromTo?.[2] ?? strengthIn(source);
     return [
       {
+        ...(advice && { advice }),
         row: {
           reading: {
             values: {
@@ -608,7 +612,7 @@ function told(part: PaperPart, lists: PaperLists): Found[] {
             },
             unsure: [],
           },
-          source,
+          source: printed,
           doubt: said === "stop" ? "stopped" : "unsure",
         },
         part,
@@ -724,6 +728,7 @@ function joined(a: Found, b: Found): Found {
 export function homeMedicines(all: readonly PaperPart[], lists: PaperLists): ScanRow<PaperField>[] {
   const parts = givenByTimes(all);
   const found: Found[] = [];
+  const advised: Found[] = [];
   for (const part of parts) {
     if (part.kind !== "homeMedicines" && part.kind !== "medicineChanges") continue;
     const rows =
@@ -738,6 +743,10 @@ export function homeMedicines(all: readonly PaperPart[], lists: PaperLists): Sca
       rows.splice(0, rows.length, ...single, ...namedOnly(part, single, lists));
     }
     for (const one of rows) {
+      if (one.advice) {
+        advised.push(one);
+        continue;
+      }
       const at = one.key
         ? found.findIndex(
             (other) => other.key === one.key && other.part !== one.part && !twoForms(other, one, lists),
@@ -757,7 +766,7 @@ export function homeMedicines(all: readonly PaperPart[], lists: PaperLists): Sca
     }
   }
   const { elsewhere, never } = wordsOf(parts);
-  for (const one of inSentences(elsewhere(found), lists)) {
+  for (const one of [...advised, ...inSentences(elsewhere(found), lists)]) {
     const at = found.findIndex(
       (other) => other.key === one.key && other.row.doubt !== "missed" && !twoForms(other, one, lists),
     );
@@ -1211,6 +1220,14 @@ const saidOf = (sentence: string, to: number) =>
   saidBy(sentence.slice(0, to) + sentence.slice(to).replace(MAY_RAISE, " "));
 const REASON_FIRST =
   /^\s*(?:(?:because|due to|since|like|as|porque|debido a|como)\s[^,:;]*,|for (?:your|his|her|their|the|seasonal)\s[^,:;]*[,:]|para (?:su|sus|la|las)\s[^,:;]*[,:])\s+/iu;
+/** The same of a reason alone, to where the order begins: a comma inside it ends none ("Because you had hives, itching, …, we stopped"). */
+const WHY_FIRST =
+  /^\s*(?:because|due to|since|as(?=\s(?:you|he|she|your|his|her)\s)|porque|debido a|ya que)\s[^.:;]*?,\s+(?=(?:(?:so|then|please|por favor)\s+)?(?:we(?!\s+(?:know|think))|your (?:doctor|team)|stop|start|begin|take|do not|don['’]t|avoid|hold|continue|keep|increase|decrease|reduce|change|switch|suspendimos|le|deje|suspenda|empiece|comience|tome|no tome|evite|contin[uú]e|siga|aumente|cambie)(?!\p{L}))/iu;
+/** A sentence without the reason it opens with, whose medicines are another's or the cause; whole where the rest names none. */
+const withoutWhy = (sentence: string, lists: PaperLists) => {
+  const rest = sentence.replace(WHY_FIRST, "");
+  return rest !== sentence && mentionsIn(rest, lists).length ? rest : sentence;
+};
 /** A medicine not to take "anymore" is one they took. */
 const TAKEN_TILL_NOW = /(?<!\p{L})(?:any ?more|any longer|no longer|ya no|ya m[aá]s)(?!\p{L})/iu;
 /** How far behind its name a medicine's order is looked for. */
@@ -1219,8 +1236,9 @@ const ORDER_WITHIN = 200;
  * Whether a sentence speaks of nobody's own medicine: anybody's, a relative's, or one they can't take. `to`: where the
  * medicine's name ends in it. Where the sentence says what to do with it ("Stop naproxen …", "Your lisinopril was
  * stopped …", "New: loratadine …"), only the words up to both tell whose it is: what follows is the reason or a remark.
+ * `isListed`: taken as one the paper lists for home, which an order not to take it stops, allergy or not.
  */
-function isNobodys(whole: string, nameEnd: number): boolean {
+function isNobodys(whole: string, nameEnd: number, isListed = false): boolean {
   // A reason may stand first too: "Because you had hives, we stopped levofloxacin".
   const reason = REASON_FIRST.exec(whole)?.[0].length ?? 0;
   const [sentence, to] = reason < nameEnd ? [whole.slice(reason), nameEnd - reason] : [whole, nameEnd];
@@ -1231,7 +1249,8 @@ function isNobodys(whole: string, nameEnd: number): boolean {
   const until = ends.find((end) => !!saidOf(sentence.slice(0, end), to));
   const tells = foldHead(until === undefined ? sentence.replace(REMARK, "") : sentence.slice(0, until));
   // "Do not take levofloxacin, you had hives" is an allergy, and no change.
-  if (ADVICE.test(tells) && ALLERGY.test(foldHead(sentence)) && !TAKEN_TILL_NOW.test(sentence)) return true;
+  if (!isListed && ADVICE.test(tells) && ALLERGY.test(foldHead(sentence)) && !TAKEN_TILL_NOW.test(sentence))
+    return true;
   // "Avoid ibuprofen, it can raise your blood pressure" is told to everybody.
   if (until === undefined && ADVICE.test(tells) && MAY_DO.test(foldHead(sentence))) return true;
   return [MAY_COME, IN_GENERAL, THEIRS, ALLERGY, ...(until === undefined ? [MAY_DO] : [])].some((words) =>
@@ -1288,7 +1307,8 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists): Found[] {
       .map((line) => line.text.trim().replace(/^[•*–-]\s+(?=\p{L})/u, "\n"))
       .join(" ")
       .split(/(?<=[.!?;])\s+(?=[\p{Lu}¿¡])|\s*\n/u);
-    for (const [at, source] of sentences.entries()) {
+    for (const [at, printed] of sentences.entries()) {
+      const source = withoutWhy(printed, lists);
       const mentions = mentionsIn(source, lists);
       let from = 0;
       let before: PaperSaid | undefined;
@@ -1321,7 +1341,7 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists): Found[] {
         )
           return;
         // "Do not take ibuprofen": advice, unless it is a medicine the paper lists.
-        if (isNobodys(source.slice(0, until), mention.to)) return;
+        if (isNobodys(source.slice(0, until), mention.to, ADVICE.test(lead))) return;
         const advice = (said === "stop" && !ended && (mentions.length > 1 || ADVICE.test(lead))) || undefined;
         const conditional = said === "stop" && CONDITION.test(foldHead(`${ahead} ${after}`));
         const fromTo = FROM_TO.exec(after);
@@ -1357,7 +1377,7 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists): Found[] {
               },
               unsure: [],
             },
-            source,
+            source: printed,
             doubt: said === "stop" && !conditional ? "stopped" : "unsure",
           },
           part,

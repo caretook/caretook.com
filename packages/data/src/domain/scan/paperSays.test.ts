@@ -113,8 +113,21 @@ describe("somebody else's medicine", () => {
     ["Like we discussed, stop metformin.", "Metformin", "stop"],
     ["For your allergies: start metformin 500 mg daily.", "Metformin", "new"],
     ["Do not take lisinopril anymore, it caused hives.", "Lisinopril", "stop"],
+    // A reason that names a medicine is not about that one.
+    ["Because your mother takes warfarin 5 mg daily, we stopped ibuprofen.", "Ibuprofen", "stop"],
+    ["Since you are allergic to levofloxacin, start metformin 500 mg daily.", "Metformin", "new"],
   ])("is none of it where the paper says what to do with it: %s", (line, name, said) => {
     expect(changes(line)).toMatchObject([{ name, said }]);
+  });
+
+  it("is theirs where they take it: an order not to, for what it did, stops the one on their list", () => {
+    const list = [h("Your medications"), p("Lisinopril 10 mg once a day")];
+    const order = p("Do not take lisinopril, it caused hives.");
+    expect(read(...list, h("Medication changes"), order)).toMatchObject([
+      { name: "Lisinopril", said: "stop", doubt: "stopped" },
+    ]);
+    // Told elsewhere, against a row that says to take it, any stop is for a look.
+    expect(read(...list, h("Instructions"), order)).toMatchObject([{ name: "Lisinopril", doubt: "unsure" }]);
   });
 
   it("is none of it for a remark after the line, and is for one only spoken of", () => {
