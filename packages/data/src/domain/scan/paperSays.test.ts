@@ -288,7 +288,11 @@ describe("somebody else's medicine", () => {
       "Hold warfarin, metformin - no change.",
     ])
       expect(of(line), line).toEqual([["Warfarin", "hold"]]);
-    expect(of("Stop lisinopril, metformin - same as before.")).toEqual([["Lisinopril", "stop"]]);
+    for (const line of [
+      "Stop lisinopril, metformin - same as before.",
+      "Stop lisinopril, metformin: continue as before.",
+    ])
+      expect(of(line), line).toEqual([["Lisinopril", "stop"]]);
     for (const line of [
       "Stop ibuprofen and naproxen, may cause bleeding.",
       "Stop ibuprofen and naproxen, no change to the rest.",
@@ -324,7 +328,7 @@ describe("somebody else's medicine", () => {
       ["Lisinopril", "change"],
       ["Metformin", "stop"],
     ]);
-    for (const them of ["them", "them both", "these two"])
+    for (const them of ["them", "them both", "these two", "the two"])
       expect(
         of(
           `Because ibuprofen and naproxen hurt your stomach, stop ${them}, and start metformin 500 mg daily.`,
@@ -353,7 +357,12 @@ describe("somebody else's medicine", () => {
     expect(read(...list, h("Medication changes"), p("Do not start lisinopril again."))).toMatchObject([
       { name: "Lisinopril", said: "stop" },
     ]);
-    expect(changes("Do not start losartan until Monday.")).toMatchObject([{ name: "Losartan", said: "new" }]);
+    for (const line of [
+      "Do not start losartan until Monday.",
+      "Do not start losartan 50 mg daily without food.",
+      "Any new medicines? No, start losartan 50 mg daily.",
+    ])
+      expect(changes(line), line).toMatchObject([{ name: "Losartan", said: "new" }]);
   });
 
   it("ends the medicine another is taken instead of, and leaves those words out of how to take it", () => {
@@ -362,7 +371,10 @@ describe("somebody else's medicine", () => {
         { name: "Losartan", said: "new", directions: "daily", source: "Start losartan 50 mg daily" },
         { name: "Lisinopril", said: "stop" },
       ]);
-    expect(changes("Do not take losartan instead of lisinopril.")).toEqual([]);
+    for (const order of ["Do not take", "Never take", "Don't use", "Avoid"])
+      expect(changes(`${order} losartan instead of lisinopril.`), order).toEqual([]);
+    expect(changes("No tome losartan en lugar de lisinopril.")).toEqual([]);
+    expect(changes("Never take losartan or metformin instead of lisinopril.")).toEqual([]);
     // The one that takes its place is named with no dose too.
     expect(changes("Take losartan instead of lisinopril.")).toMatchObject([
       { name: "Losartan", doubt: "unsure" },
@@ -386,6 +398,8 @@ describe("somebody else's medicine", () => {
       "Start losartan as needed instead of lisinopril.",
       "Start losartan instead of lisinopril tonight.",
       "Start losartan instead of lisinopril from Monday.",
+      "Ask your doctor about starting losartan instead of lisinopril.",
+      "Your doctor will decide whether to start losartan instead of lisinopril.",
     ])
       expect(under(line)[0], line).not.toHaveProperty("said");
   });

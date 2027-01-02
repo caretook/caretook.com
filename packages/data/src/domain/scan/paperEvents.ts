@@ -345,7 +345,7 @@ const SOME_WORDS = String.raw`(?:(?!\b${BECAME}\b)[^.;,])*`;
 /** What is told of the old visit, to where a second verb is the new one's: "that you missed", "because it was cancelled". */
 const OF_THE_OLD =
   String.raw`(?:,?\s*\b(?:(?:that|which)(?:\s+(?:you|we|they))?|you|we|they|(?:because|as|since)\s+(?:it|you|we|they|(?:your|the|our)\s+\p{L}+))\s+` +
-  String.raw`(?:${BECAME}\s+(?:(?:to\s+)?be(?:en)?\s+|to\s+)?)?${SOME_WORDS})?`;
+  String.raw`(?:${BECAME}\s+(?:(?:to\s+)?be(?:en)?\s+|to\s+)?)?${SOME_WORDS}(?:\band\s+${BECAME}\s+${SOME_WORDS})?)?`;
 /** One in another's place: "to replace your cancelled visit", and never what a surgeon puts in ("to replace your knee"). */
 const REPLACES =
   String.raw`\breplace(?:ment\s+for)?\s+(?:(?:your|the|a|an|that|this|our|my|his|her)\s+)?` +
@@ -577,7 +577,7 @@ const ADDRESS_LINE = new RegExp(
 );
 /** Words that say what a visit is for, by themselves: "Wound care", "Hearing aid". */
 const IS_FOR =
-  /(?<!\p{L})(?:care|aid|wellness|physical|screening|dressing|counsel\p{L}+|rehab\p{L}*|\p{L}+(?:iatr(?:y|ics)|metry|therapy|opedics)|cuidado|terapia)(?!\p{L})/iu;
+  /(?<!\p{L})(?:care|aid|wellness|physical|screening|dressing|counsel\p{L}+|rehab\p{L}*|imaging|vaccination|immuni[sz]ation|nutrition|massage|hospice|\p{L}+(?:iatr(?:y|ics)|metry|therapy|opedics|scopy|graphy)|cuidado|terapia)(?!\p{L})/iu;
 const saysWhat = (words: string) => [TO_KEEP, GOES_TO, IS_FOR].some((one) => one.test(words));
 /** One word alone that may name a visit ("Podiatry"), and may as well be a town's. */
 const isOneWord = (words: string) => /^\p{Lu}\p{L}{4,}$/u.test(words) && !PERSONAL.test(words);
@@ -1020,7 +1020,13 @@ function nextRows(
           const asLine = sentence.replace(/\.$/, "");
           const isBare = !!values.where && !named && !moments.length;
           // A line of its address says nothing of the visit, and the next one may.
-          if (isBare && !values.name && ADDRESS_LINE.test(asLine)) {
+          if (
+            isBare &&
+            ((!values.name && ADDRESS_LINE.test(asLine)) ||
+              (visit.maybeTown &&
+                !saysWhat(asLine) &&
+                (ADDRESS_LINE.test(asLine) || PART_OF_PLACE.test(asLine))))
+          ) {
             visit.row = { ...visit.row, source: `${visit.row.source}\n${sentence}` };
             continue;
           }

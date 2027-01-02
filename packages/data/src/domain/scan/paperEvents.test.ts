@@ -1181,6 +1181,7 @@ describe("what is no visit, and what is one", () => {
       "Appointment January 9, 2027 at 9:20 AM to replace your visit because it was cancelled.",
       "Appointment January 9, 2027 at 9:20 AM to replace the visit you have cancelled.",
       "Appointment January 9, 2027 at 9:20 AM to replace the visit that had to be cancelled.",
+      "Appointment January 9, 2027 at 9:20 AM to replace your visit that was on January 2 and was cancelled.",
       "This is a replacement for your cancelled visit: January 9, 2027 at 9:20 AM with Dr. Fenn.",
     ])
       expect(next(line), line).toHaveLength(1);
@@ -1232,12 +1233,14 @@ describe("what is no visit, and what is one", () => {
       ["Springfield", "Wound care"],
       ["Wound care", "Springfield"],
       ["Unit 4", "Wound care"],
+      ["Springfield", "Unit 4", "Wound care"],
       ["123 Main Street", "Springfield, IL 62701", "Wound care"],
     ])
       expect(next(...at, ...lines), lines.join(" | ")).toMatchObject([
         { name: "Wound care", doubt: "unsure" },
       ]);
     expect(next(...at, "Podiatry", "Fall risk")).toMatchObject([{ name: "Podiatry" }]);
+    expect(next(...at, "Imaging", "Breast care")).toMatchObject([{ name: "Imaging" }]);
   });
 
   it("is a second one of the day where only its place names it, and that is another's", () => {

@@ -212,9 +212,9 @@ const BEFORE_A_STOP = new RegExp(
     `(?!(?:held|\\p{L}+(?:ed|[ai]d[oa]s?))(?!\\p{L}))(?:${TO_STOP})${NO_HABIT}(?:\\s+(?:or|o)\\s+(?:changing|starting|skipping|${OR_ELSE})(?!\\p{L}))?`,
   "giu",
 );
-/** An order to start, but only later: "do not start losartan until Monday". */
+/** An order to start, but later or in one way: "do not start losartan until Monday", "… 50 mg daily without food". */
 const STARTS_LATER =
-  /(?<!\p{L})(?:do\s+not|don['’]?t|no)\s+(?:start|begin|empiece|comience|inicie)(?=\s+(?!(?:taking\s+)?(?:it|them)(?!\p{L}))(?:(?!(?<!\p{L})again(?!\p{L}))[^.;,])*(?<!\p{L})(?:until|till|before|hasta|antes)(?!\p{L}))/giu;
+  /(?<!\p{L})(?:do\s+not|don['’]?t|no)\s+(?:start|begin|empiece|comience|inicie)(?=\s+(?!(?:taking\s+)?(?:it|them)(?!\p{L}))(?:(?!(?<!\p{L})again(?!\p{L}))[^.;,])*(?<!\p{L})(?:until|till|before|hasta|antes)(?!\p{L})|(?=[^.;,]*\d[^.;,]*(?<!\p{L})(?:without|unless|sin)(?!\p{L})))/giu;
 /**
  * A text with each order not to stop as the word to go on, each stop only spoken of left out, and a start of later as
  * a start. As long as it was, so that a place in one is the same place in the other.
@@ -263,7 +263,7 @@ const NOW_TAKES = new RegExp(
 const WHY = /(?<!\p{L})(?:now that|because|ahora que|porque|ya que)(?!\p{L})[^,;.]*/giu;
 
 /** An order not to start, up to the name: "do not start taking", "no empiece". */
-const NO_START = String.raw`\b(?:(?:do|does|did|should|must|was|were|is|are) not|(?:do|does|did|should|was|were|is|are)n t|never|no) (?:(?:yet|be|been|\w+ly) )?(?:(?:start|begin|began|begun)\w*|(?:empiec|comienc|inici)\w+|empezar|comenzar)(?: (?:taking|on|a|any|the|your|both|new|tomar|su|la|el))*`;
+const NO_START = String.raw`(?:\b(?:(?:do|does|did|should|must|was|were|is|are) not|(?:do|does|did|should|was|were|is|are)n t|never) (?:(?:yet|be|been|\w+ly) )?(?:start|begin|began|begun)\w*|\b(?:no|nunca) (?:(?:empiec|comienc|inici)\w+|empezar|comenzar))(?: (?:taking|on|a|any|the|your|both|new|tomar|su|la|el))*`;
 const NOT_TO_START = new RegExp(`${NO_START}(?!\\w)`, "g");
 const REFUSED_START = new RegExp(`${NO_START}$`);
 /** … once more, which is to stay off it: "do not start lisinopril again". */
@@ -1286,7 +1286,7 @@ const STOPS_IT = new RegExp(
 );
 /** … and of each of several: "stop them", "stop both medicines". */
 const STOPS_THEM = new RegExp(
-  String.raw`${AFTER_STOP}(?:(?:both|all|the\s+(?:two|three))(?:\s+of)?\s+)?(?:them(?:\s+(?:both|all|two|three))?|(?:these|those|both)(?:\s+(?:both|two|three))?(?:\s+(?:medicines|medications|drugs|pills))?)(?=\s*(?:[,;.]|$|(?:and|then|so|because|for|until|now|today)(?!\p{L})))`,
+  String.raw`${AFTER_STOP}(?:(?:both|all|the\s+(?:two|three|[23]))(?:\s+of)?\s+)?(?:them(?:\s+(?:both|all|two|three))?|the\s+(?:two|three|[23])|(?:these|those|both)(?:\s+(?:both|two|three|[23]))?(?:\s+(?:medicines|medications|drugs|pills))?)(?=\s*(?:[,;.]|$|(?:and|then|so|because|for|until|now|today)(?!\p{L})))`,
   "iu",
 );
 /** What was done to a medicine, said right behind its name: "ibuprofen was stopped". */
@@ -1487,8 +1487,11 @@ const INSTEAD =
 /** A swap for a time, a symptom or a need, or of a later day, which ends nothing yet: "… instead of naproxen for pain". */
 const SWAPPED_FOR_A_WHILE =
   /\b(?:for|until|till|this|tonight|today|tomorrow|while|during|temporar\w+|as needed|prn|when needed|por|para|hasta|hoy|esta|manana|durante|mientras|si es necesario)\b|\b(?:instead of|in place of|rather than|en (?:lugar|vez) de)\b.*\b(?:at|before|on|from|starting|al|antes|desde)\b/;
+/** A no before a name: "never take losartan instead of lisinopril". */
+const A_NO = /\b(?:not|never|cannot|\w*n t|avoid|no|nunca|evite)\b/;
 /** A change only to ask about. */
-const ASKED_FIRST = /\b(?:ask|before|if|unless|pregunte|antes|si)\b/;
+const ASKED_FIRST =
+  /\b(?:ask(?:ing)?|discuss\w*|talk|speak|call|whether|decides?|before|if|unless|pregunte|hable|llame|antes|si)\b/;
 /** Words before the first of several that say it is taken, so that what ends the others is none of its. */
 const TAKEN =
   /\b(?:on|of|with|for|takes?|taking|took|uses?|using|need|needs|have|has|had|tom[ae]|usa|con)(?: (?:now|also|both|your|the|sus?|la|el|los))*$/;
@@ -1499,7 +1502,7 @@ const ITS_OWN_STATE =
 const AS_IT_WAS = /^(?:the same|same|as before|igual)\b/;
 /** … and behind a comma, a colon or a bracket, where nothing else is said: "metformin: unchanged", "(no change)". */
 const AS_IT_WAS_ALONE =
-  /^(?:(?:the )?(?:dose|dosis) )?(?:(?:is |stays? |remains? |sigue )?(?:unchanged|igual)|(?:with )?(?:no changes?|sin cambios?)(?: in dose)?|(?:stays? |keep |remains? )?(?:the )?same(?: dose)?(?: as (?:before|usual|now))?|continues?|keep taking(?: it)?|take as usual)$/;
+  /^(?:(?:the )?(?:dose|dosis) )?(?:(?:is |stays? |remains? |sigue )?(?:unchanged|igual)|(?:with )?(?:no changes?|sin cambios?)(?: in dose)?|(?:(?:stays?|keep|remains?|continue|keep taking(?: it)?) )?(?:at )?(?:the )?same(?: dose)?(?: as (?:before|usual|now))?|(?:continues?|keep taking(?: it)?|take(?: it)?)(?: as (?:before|usual|now))?)$/;
 /** An order told as done, which under a heading of changes is one still: "we started losartan". */
 const TOLD_DONE =
   /\b(?:started|restarted|resumed|continued|increased|decreased|lowered|raised|reduced|changed)(?: (?:on|taking|you|your|the|to|dose|of))*$/;
@@ -1530,6 +1533,10 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
       let advised = false;
       let kept = false;
       let refused = false;
+      let isNot = false;
+      const isOpenSwap =
+        SWAPPED_FOR_A_WHILE.test(foldHead(source)) ||
+        ASKED_FIRST.test(foldHead(source.slice(0, mentions[0]?.from)));
       mentions.forEach((mention, i) => {
         const next = mentions[i + 1];
         // Where one medicine's words end and the next one's begin: the last pause between them.
@@ -1578,7 +1585,7 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
           ? ("stop" as const)
           : INSTEAD.test(ahead) &&
               !(i && (before === "stop" || advised || kept || refused)) &&
-              (changes || (!!i && !!before && !SWAPPED_FOR_A_WHILE.test(foldHead(source))))
+              (changes || (!!i && !!before && !isOpenSwap))
             ? ("stop" as const)
             : (saidBy(ahead) ?? (PRESCRIBED.test(lead) ? ("new" as const) : undefined));
         // "Stop taking aspirin and ibuprofen": the word carries on to a name with none of its own.
@@ -1605,6 +1612,7 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
         kept = asSaid.slice(start, mention.from) !== ahead || (carries && kept);
         refused = REFUSED_START.test(lead) || (carries && refused);
         if (refused) return;
+        isNot = A_NO.test(lead) || (carries && isNot);
         const prescribed = PRESCRIBED.test(lead);
         // Only a word of what to do makes a sentence of the past one of now ("you were taking 10 mg; now take").
         if (
@@ -1622,7 +1630,7 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
           undefined;
         const conditional = said === "stop" && stopMayCome(source, mention.from);
         // "Take losartan instead of lisinopril": what takes another's place is named, whatever its dose.
-        const replaces = changes && said !== "stop" && INSTEAD.test(behindAll);
+        const replaces = changes && said !== "stop" && !isNot && INSTEAD.test(behindAll);
         const fromTo = FROM_TO.exec(after);
         const dose = STRENGTH.exec(after);
         const most = !!dose && MOST.test(foldHead(after.slice(0, dose.index)));
