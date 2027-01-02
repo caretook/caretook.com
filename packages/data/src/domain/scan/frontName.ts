@@ -25,7 +25,9 @@ const SEEN_SHARE = 0.4;
 const SLIPS = 0.28;
 const LINES_MOST = 3;
 /** Under a line larger than the panel's heading, the rest of the name is at least this much of the heading. */
-const REST_OF_HEADING = 0.91;
+const REST_OF_HEADING = 0.85;
+/** With no line larger, and no listed name beside the panel, the name is at least this much: some are printed no larger. */
+const AS_HEADING = 0.91;
 /** How much taller than the tallest of its rows a heading never read is taken to be: more would refuse a front held farther. */
 const HEADING_OF_ROWS = 1.1;
 /** A line with a word no list has is asked about when fewer views than this showed it, and a name of more words is. */
@@ -314,10 +316,14 @@ export function frontName(seen: FrontSeen, ingredients: readonly string[]): Fron
   const cut = ({ key }: Seen) =>
     own.some((one) => one.includes(squeezed(key))) &&
     !ingredients.some((one) => ` ${fold(one)} `.includes(` ${key} `));
-  const larger = seen.front.some((one) => one.looks >= SEEN_IN && !cut(one) && median(one.heights) > heading);
-  const front = larger
-    ? chosen(seen.front, (one) => !cut(one) && median(one.heights) >= REST_OF_HEADING * heading, ingredients)
+  const isFrom = (least: number) => (one: Seen) => !cut(one) && median(one.heights) >= least * heading;
+  const has = (may: (one: Seen) => boolean) => seen.front.some((one) => one.looks >= SEEN_IN && may(one));
+  const front = has((one) => !cut(one) && median(one.heights) > heading)
+    ? chosen(seen.front, isFrom(REST_OF_HEADING), ingredients)
     : { lines: [], doubt: false };
   if (front.lines.length) return front;
-  return chosen(seen.beside, ({ key }) => !own.includes(squeezed(key)), ingredients);
+  const beside = chosen(seen.beside, ({ key }) => !own.includes(squeezed(key)), ingredients);
+  if (beside.lines.length || !has(isFrom(AS_HEADING))) return beside;
+  // No larger than the panel's own words, it may be any words on the box: asked about.
+  return { ...chosen(seen.front, isFrom(REST_OF_HEADING), ingredients), doubt: true };
 }
