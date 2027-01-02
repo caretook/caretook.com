@@ -97,7 +97,7 @@ const fold = (text: string) =>
 const squeezed = (text: string) => fold(text).replaceAll(" ", "");
 const wordsOf = (text: string): readonly string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 /** A word by the look of its letters: two that are alike so are one word, one of them misread. */
-const shape = (word: string) =>
+export const shape = (word: string) =>
   squeezed(word)
     .replaceAll("rn", "n")
     .replaceAll("vv", "w")

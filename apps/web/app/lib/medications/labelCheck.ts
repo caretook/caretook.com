@@ -15,6 +15,7 @@ import {
   shownIngredients,
   strengthsTogether,
 } from "@caretook/data/schema";
+import { guessesOf, MOST_ANSWERS } from "../scan/guesses";
 import { retakenRow } from "../scan/retaken";
 import { contactMatch } from "./contactMatch";
 import { fitsRole } from "./medicationProviders";
@@ -374,28 +375,30 @@ export const unlinked = (
     return id || (newName && adds) ? [] : [name];
   });
 
-/** How many answers a question gives, before "Other". */
-const MOST_ANSWERS = 3;
-
 /**
- * The names the label may say, the likeliest first: as read, as other looks read it, the nearest on the list. A
- * name on no list is no answer to tap ("Other" opens with it): it may be a misreading.
+ * The names the label may say: as read, as other looks read it, the nearest on the list, and last a name on no list as
+ * it was read, which may be a misreading.
  */
 export const nameAnswers = (scanned: ScannedMedication): string[] =>
-  uniqueAnswers("name", [
-    scanned.nameRead ? "" : (scanned.name ?? ""),
-    ...(scanned.others?.name ?? []).filter(
-      (one) => one.toLowerCase() !== scanned.nameRead?.text.toLowerCase(),
-    ),
-    ...(scanned.nameRead?.nearest ?? []),
-  ]);
+  guessesOf(
+    fitting("name", [
+      scanned.nameRead ? "" : (scanned.name ?? ""),
+      ...(scanned.others?.name ?? []).filter(
+        (one) => one.toLowerCase() !== scanned.nameRead?.text.toLowerCase(),
+      ),
+      ...(scanned.nameRead?.nearest ?? []),
+    ]),
+    fitting("name", [nameAsRead(scanned)]),
+  );
 export const strengthAnswers = (scanned: ScannedMedication): string[] =>
-  uniqueAnswers("strength", [
-    strengthOf(scanned),
-    ...(scanned.others?.strength ?? []),
-    // Of one ingredient, its line's amounts are the medicine's strength.
-    ...amountsRead(scanned, onlyLine(scanned)?.name ?? "").map(({ amount }) => amount),
-  ]);
+  guessesOf(
+    fitting("strength", [
+      strengthOf(scanned),
+      ...(scanned.others?.strength ?? []),
+      // Of one ingredient, its line's amounts are the medicine's strength.
+      ...amountsRead(scanned, onlyLine(scanned)?.name ?? "").map(({ amount }) => amount),
+    ]),
+  );
 
 /**
  * Whether a name is only its ingredients', joined: nothing on the box was read as its name. One ingredient's is the
@@ -419,22 +422,16 @@ export type AnswerFrom = { rows: readonly string[] } | "look" | "near" | null;
 export function answerFrom(scanned: ScannedMedication, key: "name" | "strength", value: string): AnswerFrom {
   const same = (one: string) =>
     one.trim().toLowerCase().replace(/\s+/g, "") === value.toLowerCase().replace(/\s+/g, "");
-  const own = key === "name" ? (scanned.nameRead ? "" : scanned.name) : strengthOf(scanned);
+  const own = key === "name" ? scanned.name || nameAsRead(scanned) : strengthOf(scanned);
   if (same(own)) return null;
   const other = scanned.others?.[key]?.find(same);
   if (other === undefined) return key === "name" ? "near" : null;
   const rows = scanned.othersFrom?.[key]?.[other];
   return rows?.length ? { rows } : "look";
 }
-const uniqueAnswers = (key: CheckField, said: readonly string[]) => {
-  const all = new Map<string, string>();
-  for (const one of said) {
-    const value = one.trim();
-    const same = value.toLowerCase().replace(/\s+/g, "");
-    if (value && acceptChecked(key, value) === value && !all.has(same)) all.set(same, value);
-  }
-  return [...all.values()].slice(0, MOST_ANSWERS);
-};
+/** Those the field takes whole: one cut short would say something else. */
+const fitting = (key: CheckField, said: readonly string[]) =>
+  said.map((one) => one.trim()).filter((one) => acceptChecked(key, one) === one);
 
 /** An answer to who prescribed it or which pharmacy filled it: a contact of the group's, or a new one of the name read. */
 export type ContactAnswer = { name: string; contact: PickableProvider | null };
