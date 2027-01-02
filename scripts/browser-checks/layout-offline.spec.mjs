@@ -71,6 +71,8 @@ const pendingOf = (page, field) =>
     const v = JSON.parse(localStorage.getItem(k));
     return f === "temperature" ? (v.units?.temperature ?? null) : (v.timelineView ?? null);
   }, field);
+/** A person or place saved in Contacts, in the list itself: the page's Add button links under /contacts/ too. */
+const listedContact = (page) => page.locator("main [data-view] a[href*='/contacts/']").first();
 const isCards = (page) => page.evaluate(() => document.querySelector("main ol")?.dataset.view === "cards");
 
 const rows = (page) => page.locator("main ol > li");
@@ -366,13 +368,13 @@ test("offline with an empty HTTP cache: the app still opens from the worker's ca
       );
     });
     await test.step("offline: another /app screen opens from local data", async () => {
-      await page.goto(providers);
+      await page.goto(`${providers}?tab=people`);
       progress("offline: Contacts is loaded");
       await expect(page.locator("header").first()).toBeVisible();
       progress("offline: its header is here");
       await expect(page.locator("main h1")).toContainText("Contacts");
       progress("offline: its heading is here");
-      await expect(page.locator("main a[href*='/contacts/']").first()).toBeVisible();
+      await expect(listedContact(page)).toBeVisible();
     });
     // Jot's box is a chunk the page loads after itself: never opened on this device, it comes from the worker's cache.
     await test.step("offline: Jot opens for the first time, and reads a line", async () => {
@@ -392,6 +394,7 @@ test("offline with an empty HTTP cache: the app still opens from the worker's ca
       await expect(page.locator("main h1")).toContainText("Contacts");
       progress("offline: its heading is here");
       await expect(page).toHaveURL(`${providers}?tab=places`);
+      await expect(listedContact(page)).toBeVisible();
     });
     // B-788: a page outside /app isn't cached; offline it gets the worker's
     // offline page, with a way back into the app, not the browser's own.
