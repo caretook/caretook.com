@@ -19,6 +19,7 @@ import { newId, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixt
 import { addDocument } from "./addDocument";
 import { forgetDeviceFiles, markConfirmed, wait, waiting, waitingCount } from "./deviceFiles";
 import { newFileKey } from "./documentFile";
+import { ANSWER_MS } from "./inTime";
 import { runKeptFiles } from "./keptFiles";
 import {
   AGAIN_MS,
@@ -100,6 +101,8 @@ const start = async () => {
     noEntry: false,
     failText: 0,
     textFull: false,
+    /** The text is taken and never answered. */
+    holdText: false,
     refuseRestore: false,
     restores: 0,
     /** A confirm fails before the server takes it; a removal's answer is lost after. */
@@ -146,6 +149,7 @@ const start = async () => {
           : handlers["documents.restore"](input);
       },
       "documents.setText": (input: unknown) => {
+        if (server.holdText) return new Promise<Response>(() => {});
         if (server.textFull) return refusal("documentService:textFull");
         if (server.failText === 0) return handlers["documents.setText"](input);
         return new Response("", { status: server.failText });
@@ -201,6 +205,27 @@ describe("the text read from a file", () => {
     await drainOutbox(device.db, device.user.id);
     expect(store.texts?.get(held)).toEqual(READ);
     expect(await waitingIds()).toEqual([]);
+  });
+
+  test("a server that never answers it: the add ends, and the text waits in the outbox", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, store, server } = await start();
+    server.holdText = true;
+    // The next answer waited for after this one is the text's.
+    let confirmed = false;
+    server.onConfirm = () => Promise.resolve(void (confirmed = true));
+    const wait = window.setTimeout.bind(window);
+    const timers = vi
+      .spyOn(window, "setTimeout")
+      .mockImplementation(((run: () => void, ms?: number, ...rest: []) =>
+        wait(run, confirmed && ms === ANSWER_MS ? 50 : ms, ...rest)) as typeof window.setTimeout);
+    onTestFinished(() => timers.mockRestore());
+    const id = await add(device, false);
+    expect(await waitingIds()).toEqual([id]);
+    server.holdText = false;
+    timers.mockRestore();
+    await drainOutbox(device.db, device.user.id);
+    expect(store.texts?.get(id)).toEqual(READ);
   });
 
   test("a failed send is tried again alone, though the file's row has arrived", async () => {
