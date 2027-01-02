@@ -1942,6 +1942,7 @@ export function ScanReview<Key extends string>({
   };
   const instead = update && !update.changes.length ? update.instead?.(reopened) : undefined;
   const scroller = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
   /** The row last answered: the button tapped is gone, so the focus goes on to what took its place. */
   const answeredRow = useRef<number | null>(null);
   useEffect(() => {
@@ -4002,7 +4003,7 @@ export function ScanReview<Key extends string>({
     // there is none, a ring said something was chosen.
     <ScanDialog titleId={titleId} data-scan-review="" ownFocus onCancel={cancel}>
       <div className="mx-auto flex h-full max-w-2xl flex-col">
-        <div className="space-y-1 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2">
+        <div className="relative space-y-1 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2">
           <h2 id={titleId} className={`text-lg font-semibold ${cards ? "flex items-baseline gap-2" : ""}`}>
             <span className={cards ? "min-w-0 grow" : undefined}>
               {words.title}
@@ -4045,10 +4046,17 @@ export function ScanReview<Key extends string>({
               {extra}
             </fieldset>
           )}
+          {/* What has scrolled up under the head fades there, as it does at the foot. A line pinned there stays clear. */}
+          <div
+            aria-hidden="true"
+            className={`from-base-100 pointer-events-none absolute inset-x-0 top-full z-1 h-5 bg-linear-to-b to-transparent ${scrolled ? "" : "opacity-0"}`}
+          />
         </div>
+        {/* Its scroll padding is the fade's height: a card brought to the top stands clear of it. */}
         <div
           ref={scroller}
-          className={`min-h-0 grow overflow-y-auto px-4 ${guarded ? "*:pointer-events-none" : ""}`}
+          onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
+          className={`min-h-0 grow scroll-pt-5 overflow-y-auto px-4 ${guarded ? "*:pointer-events-none" : ""}`}
           data-scan-scroll=""
         >
           {first && (
