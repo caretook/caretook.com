@@ -8,6 +8,19 @@ import { LANGUAGES } from "../db/schema/app-shell/language";
 import { SOURCE_LANGUAGE } from "./namespace";
 
 /**
+ * Two things are "both", never "all 2": a count of 2 looks for its key's `_two` first, which no rule of
+ * English or Spanish asks for. Without one i18next goes on to `_other`, as it does for any missing form.
+ */
+const sayBoth = (text: i18n) => {
+  const plurals = text.services.pluralResolver as {
+    getSuffix: (code: string, count: unknown, options?: { ordinal?: boolean }) => string;
+  };
+  const suffixOf = plurals.getSuffix.bind(plurals);
+  plurals.getSuffix = (code, count, options) =>
+    count === 2 && !options?.ordinal ? "_two" : suffixOf(code, count, options);
+};
+
+/**
  * A new i18next instance, ready at once (nothing loads by itself). A key with
  * no Spanish shows English. One with no English either shows the key, or
  * throws with `throwOnMissing` (development and tests).
@@ -39,5 +52,6 @@ export const createText = ({
       if (throwOnMissing) throw new Error(`No text for ${ns}:${key}`);
     },
   });
+  sayBoth(text);
   return text;
 };

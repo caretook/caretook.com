@@ -28,7 +28,9 @@ export const search = defineNamespace("search", {
   results: {
     showAll: "Show all {{count}}",
     showFewer: "Show fewer",
-    seeTimeline: "See all {{count}} in timeline",
+    seeTimeline_one: "See it in timeline",
+    seeTimeline_two: "See both in timeline",
+    seeTimeline_other: "See all {{count}} in timeline",
     fromNotes: "From the notes: ",
   },
   // A result that is a person who has left the group.

@@ -663,6 +663,7 @@ export const scan = defineNamespace("scan", {
     // From Jot, where no entry is open: a new one is made.
     leadPast: "From a list of past results: look them over, then tick what you want to add.",
     leadHere_one: "This result is already here.",
+    leadHere_two: "Both results are already here.",
     leadHere_other: "All {{count}} results are already here.",
     noDay: "No date",
     count_one: "{{count}} result",
@@ -698,6 +699,7 @@ export const scan = defineNamespace("scan", {
     askDay: "Read as “{{value}}”. Which day is it?",
     // A date nobody proved is the day of taking, asked once for every result that has it.
     askDayAll_one: "Collected {{day}}: is that right?",
+    askDayAll_two: "Collected {{day}}: right for both?",
     askDayAll_other: "Collected {{day}}: right for all {{count}}?",
     dayYes: "Yes",
     dayOther: "Another day",
@@ -1072,6 +1074,7 @@ export const scan = defineNamespace("scan", {
       stop: "Stop",
       bar: "Pages read",
       all_one: "Read all of it.",
+      all_two: "Read both pages.",
       all_other: "Read all {{count}} pages.",
       most: "That is the most it reads.",
       found_one: "{{count}} more found.",

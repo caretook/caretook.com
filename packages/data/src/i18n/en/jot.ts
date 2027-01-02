@@ -32,6 +32,7 @@ export const jot = defineNamespace("jot", {
     clear: "Clear",
     go: "Go",
     saveAll_one: "Save all {{count}}",
+    saveAll_two: "Save both",
     saveAll_other: "Save all {{count}}",
   },
   /** The box's own microphone (the phone apps), and what it asks about a line it heard. */
@@ -106,6 +107,7 @@ export const jot = defineNamespace("jot", {
   card: {
     add: "Add {{label}}: {{title}}",
     addAll_one: "Add all {{count}}, with {{label}}: {{title}}",
+    addAll_two: "Add both, with {{label}}: {{title}}",
     addAll_other: "Add all {{count}}, with {{label}}: {{title}}",
     otherWays: 'Other ways to save "{{text}}"',
     edit: 'Edit "{{text}}"',

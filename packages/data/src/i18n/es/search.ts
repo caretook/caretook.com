@@ -31,7 +31,10 @@ export default {
     results: {
       showAll: "Ver los {{count}}",
       showFewer: "Ver menos",
-      seeTimeline: "Ver los {{count}} en la cronología",
+      seeTimeline_one: "Verlo en la cronología",
+      seeTimeline_two: "Ver los dos en la cronología",
+      seeTimeline_many: "Ver los {{count}} en la cronología",
+      seeTimeline_other: "Ver los {{count}} en la cronología",
       fromNotes: "De las notas: ",
     },
     formerMember: "Exmiembro",
