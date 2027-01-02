@@ -1,9 +1,7 @@
-import type { RecordedNames, ScanRecording } from "~/lib/scan/recording";
+import type { RecordedNames } from "~/lib/scan/recording";
 import type { BandResult, Marks, Replayed, SavedRun, TurnResult } from "~/lib/scan/replay";
 import type { FactsResult, SavedFacts } from "~/lib/scan/replayFacts";
 
-import { scanLanguagesFor } from "@caretook/data/domain";
-import { parseLanguage } from "@caretook/data/language";
 import { printLabel } from "@caretook/data/scan-print-labels";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,7 +19,7 @@ import {
   withMarks,
 } from "~/lib/scan/replay";
 import { factsReport, hasFacts, savedFacts } from "~/lib/scan/replayFacts";
-import { foodTarget, namesOf, playedFacts } from "./playedFacts";
+import { foodTarget, labelTargets, namesOf, playedFacts } from "./playedFacts";
 import { checkTarget } from "./scanCheck";
 
 // The recordings kept on this Mac, outside the repo, run through the reading as it is here: `pnpm scan:replay`
@@ -74,22 +72,6 @@ describe("the recordings on this Mac", () => {
   }
   const results: (Replayed & { kind: Kind })[] = [];
   const turns: { name: string; turn: TurnResult; said: string }[] = [];
-  /** What the scan was read with at each time, as far as the recording says: an older one says nothing. */
-  const targetOf = (recording: ScanRecording) => {
-    const { day, mode, header } = recording;
-    if (!mode) return checkTarget(day);
-    const language = parseLanguage(header?.language);
-    const had = namesOf(recording).map(({ at, ...counts }) => ({
-      from: at,
-      target: checkTarget(
-        day,
-        { contacts: [] },
-        listsOf(counts),
-        language ? scanLanguagesFor(language) : undefined,
-      ),
-    }));
-    return (at: number) => (had.filter(({ from }) => from <= at).at(-1) ?? had[0]!).target;
-  };
   const facts: FactsResult[] = [];
   const stills: string[] = [];
   const unnamed: string[] = [];
@@ -105,7 +87,7 @@ describe("the recordings on this Mac", () => {
       const isFood = recording.of === "nutritionLabel";
       // A food is read with no list of names.
       if (hasFacts(recording) && (isFood || namesOf(recording).length))
-        return void facts.push({ name, ...playedFacts(recording, targetOf(recording)) });
+        return void facts.push({ name, ...playedFacts(recording, labelTargets(recording, listsOf)) });
       if (hasFacts(recording)) return void unnamed.push(name);
       if (recording.still) return void stills.push(name);
       // Saved before the reader had said anything: nothing to replay.
@@ -118,7 +100,7 @@ describe("the recordings on this Mac", () => {
       }
       const label = (recording.code && printLabel(recording.code)) || undefined;
       const kind = recording.mode ?? "old";
-      const { fields, reading, shownFirst } = replay(recording, targetOf(recording), label);
+      const { fields, reading, shownFirst } = replay(recording, labelTargets(recording, listsOf).live, label);
       results.push({ name, kind, fields, values: reading.values, shownFirst });
       if (recording.mode === "app") {
         const { events = [], framesFrom = 0 } = recording;
@@ -136,7 +118,11 @@ describe("the recordings on this Mac", () => {
                   ? [String(more.how)]
                   : [],
         );
-        turns.push({ name, turn: replayTurn(recording, targetOf(recording), label), said: told.join(", ") });
+        turns.push({
+          name,
+          turn: replayTurn(recording, labelTargets(recording, listsOf).live, label),
+          said: told.join(", "),
+        });
       }
       // The word to stop below is the older one's, for a scan with no turn.
       if (recording.mode) return;

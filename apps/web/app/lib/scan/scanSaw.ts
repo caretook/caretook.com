@@ -22,6 +22,8 @@ export type ScanSaw =
    * off it, or why there is none. `told`: what the phone says of how its camera took it.
    */
   | ({ saw: "photo"; picture: Blob; text: ScanText | null; why?: string } & PhotoHow)
+  /** What the scan made of the photo it last told of. The last said of one stands. */
+  | { saw: "use"; as: PhotoUse }
   /**
    * What was read so far is dropped, and the reading starts from nothing (Start over, the app left), or from the
    * `last` views alone: they turned out to be another reader's.
@@ -42,4 +44,6 @@ export type ScanSaw =
   | { saw: "says"; kind: ScanKind | null; cue: ScanCue | "none" | null; lacks: readonly string[] };
 /** How a photo came: the running camera's own (`live`), taken just now (`taken`), by the scan with no tap (`byItself`). */
 export type PhotoHow = { live: boolean; taken: boolean; byItself?: boolean; told?: object };
+/** `joined` with what the scan had, `alone` in its place, or `refused`, with what it had left as it was. */
+export type PhotoUse = "joined" | "alone" | "refused";
 export type OnSaw = (seen: ScanSaw) => void;

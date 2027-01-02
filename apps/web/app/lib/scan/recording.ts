@@ -110,7 +110,7 @@ export type ScanRecording = RecordedRun & {
 };
 
 /** The first printed code of ours among the barcodes, if any. */
-const codeIn = ({ barcodes }: ScanText) =>
+export const codeIn = ({ barcodes }: ScanText) =>
   barcodes.find(({ kind, value }) => kind === "code128" && value.startsWith(PRINT_CODE_PREFIX))?.value;
 
 /**
