@@ -854,6 +854,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         var data: Data?
         var camera: [String: Any] = [:]
         var shots = 0
+        // Where the lens stood for the photo handed on.
+        var focus: Int?
         if ready, mine == self.turn {
             host.showStand(picture)
             // Before it settles: the photo is weighed for the light it is taken in.
@@ -872,10 +874,11 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             let soft = camera["focusing"] as? Bool == true || (isLit && camera["lighting"] as? Bool == true)
             data = await Self.within(.seconds(4), else: nil) { await taker.take() }
             shots = 1
+            focus = camera["focus"] as? Int
             times["taken"] = passed()
             // Nothing in it reads, or the camera never came to rest: most likely blurred (B-4491), or glared by our light
-            // (B-5788). Once more, without that light and its focus found anew, before anyone is told; not where the phone was slow already, so that the call still ends well
-            // within the page's limit.
+            // (B-5788). Once more, without that light and its focus found anew, before anyone is told; not where the
+            // phone was slow already, so that the call still ends well within the page's limit.
             var read: Int?
             if words, let first = data, passed() < 4000, mine == self.turn {
                 read = await Self.within(.seconds(1), else: nil) { await StillTaker.wordsIn(first) }
@@ -891,14 +894,19 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 // A second that fails takes nothing away: the first is handed on, and so is one that reads better.
                 if let second = await Self.within(.seconds(3), else: nil, { await taker.take() }) {
                     shots = 2
-                    let again = await Self.within(.milliseconds(500), else: nil) { await StillTaker.wordsIn(second) }
+                    let again = await Self.within(.milliseconds(800), else: nil) { await StillTaker.wordsIn(second) }
                     camera["words"] = again
-                    if (again ?? .max) >= (read ?? 0) { data = second }
+                    // One nobody could count takes the place only of one with no words: it may be a dark one.
+                    if again.map({ $0 >= (read ?? 0) }) ?? (read == 0) {
+                        data = second
+                        focus = camera["focus"] as? Int
+                        camera["kept"] = 2
+                    }
                 }
                 times["again"] = passed()
             }
         }
-        let near = (camera["focus"] as? Int).map { $0 <= StillTaker.nearest } ?? false
+        let near = focus.map { $0 <= StillTaker.nearest } ?? false
         if free { self.returns.giveBack { await taker.stop() } }
         let released = await self.returns.allBack(within: .seconds(2))
         if self.taking === taker { self.taking = nil }
