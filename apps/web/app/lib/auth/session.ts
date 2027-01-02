@@ -9,7 +9,7 @@ import { authClient } from "./auth-client";
 import { inTurn } from "./deviceTurn";
 import { forgetUserData } from "./forgetUserData";
 import { dropKeptChanges, markChangesKept, readChangesKept } from "./keptChanges";
-import { copyOwner, expireKept, OWNER_KEY, USER_KEY } from "./keptMark";
+import { copyOwner, expireKept, OWNER_KEY, readKept, USER_KEY, writeKept } from "./keptMark";
 import { localCopyFate } from "./localCopyRules";
 import {
   confirmedSessionId,
@@ -277,16 +277,27 @@ export const finishOwedWipe = async (): Promise<boolean> => {
 /**
  * A kept copy's limit: the same wipe, in the device's turn, if it's still
  * `expired` by then and nobody but its owner has signed in. Resolves whether
- * it wiped: not a copy someone else opened meanwhile. The owner's paused
- * reminders wait on for their sign-in.
+ * it wiped all of it: not a copy someone else opened meanwhile, nor one with a
+ * part left, which stays marked for the app's next start. That one tries once
+ * more, so a wipe that fails for good never holds up this one again. The owner's
+ * paused reminders wait on for their sign-in.
  */
+let wipeFailed = false;
 export const wipeKept = (expired: () => boolean): Promise<boolean> => {
   // An owner unknown isn't whoever signs in.
   const owner = readItem(OWNER_KEY);
   const since = signedInSince(owner ?? "unknown");
   return inTurn(async () => {
-    const wipes = expired() && since() === null;
-    return wipes && !(await wipe(null, since, owner ? { push: { keepFor: owner } } : {})).taken;
+    if (wipeFailed || !expired() || since() !== null) return false;
+    const keptAt = readKept();
+    // A wipe that failed before left the file `leaving` its owner.
+    const whose = copyOwner();
+    const { taken, done } = await wipe(null, since, whose ? { push: { keepFor: whose } } : {});
+    if (taken) return false;
+    wipeFailed = !done;
+    // The mark goes with the rows, before the last parts do.
+    if (!done && since() === null) writeKept(keptAt);
+    return done;
   });
 };
 

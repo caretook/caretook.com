@@ -550,6 +550,28 @@ describe("a kept copy past its limit", () => {
     expect([closed, file]).toEqual([0, USER.id]);
   });
 
+  it("stays marked while its wipe fails, tried once by each start, its owner's reminders spared", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => void vi.restoreAllMocks());
+    leaveKept();
+    items.set("caretook:push-reminders", `paused:${USER.id}`);
+    // As `clear` does when a part is left: the rows and their mark are gone by then, or not.
+    whileClosing = () => {
+      items.set(OWNER, `leaving:${USER.id}`);
+      items.delete(KEPT);
+      return Promise.reject(new Error("disk I/O error"));
+    };
+    const a = await page(null);
+    expect(await a.expire()).toBe(false);
+    expect(items.get(KEPT)).toBe("1");
+    expect(await a.expire()).toBe(false);
+    expect(closed).toBe(1);
+    whileClosing = () => Promise.resolve();
+    expect(await (await page(null)).expire()).toBe(true);
+    expect([closed, file, items.has(KEPT)]).toEqual([2, null, false]);
+    expect(items.get("caretook:push-reminders")).toBe(`paused:${USER.id}`);
+  });
+
   it("expiring in two tabs at once: both finish, wiped once", async () => {
     leaveKept();
     const [a, b] = [await page(null), await page(null)];
