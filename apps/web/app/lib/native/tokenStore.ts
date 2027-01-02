@@ -72,6 +72,8 @@ async function read(): Promise<{ token: string | null; refused?: true }> {
   // Whoever it was may have signed out offline just before they deleted the app, and the mark of that went with it.
   if (found !== null && isEarlierInstalls()) {
     if (!(await remove())) return refused(new Error("an earlier install's, and it can't be removed"));
+    // Tells a sign-out nobody asked for (storage the phone cleared, say) from an ordinary one. Never the token itself.
+    console.warn("Token store: dropped a session token found with no mark of this install");
     found = null;
   }
   markLooked();
