@@ -1,4 +1,4 @@
-import type { ScanLine, ScannedMedication, ScannedNutrition, ScanText } from "@caretook/data/domain";
+import type { ScanLine, ScannedNutrition, ScanText } from "@caretook/data/domain";
 import type { RecordedEvent, RecordedPhoto, ScanRecording } from "~/lib/scan/recording";
 
 import { FRONT, PLAIN, POWDER } from "@caretook/data/scan-nutrition";
@@ -7,7 +7,7 @@ import { labelRow } from "~/lib/medications/labelCheck";
 import { photoFile, recorder } from "~/lib/scan/recording";
 import { factsReport, hasFacts } from "~/lib/scan/replayFacts";
 import { foodRow } from "~/lib/timeline/nutritionCheck";
-import { foodTarget, playedFacts } from "./playedFacts";
+import { foodTarget, namesOf, playedFacts } from "./playedFacts";
 import { checkTarget } from "./scanCheck";
 
 // Made-up packages recorded, then played to their check: each fact against what the person left there.
@@ -126,7 +126,7 @@ it("a front shown before the panel names the food, where the recording says its 
       { values: {}, unsure: [] },
       { lines: FRONT, barcodes: [], seen: true },
     ) as ScannedNutrition,
-    new Date(),
+    new Date(`${DAY}T12:00:00`),
   ).reading.values.name;
   const recording = {
     ...panel,
@@ -141,7 +141,7 @@ it("a front shown before the panel names the food, where the recording says its 
 
 it("a supplement's photo is read by the medicines' reader, its amounts facts as any other", () => {
   const text = { lines: POWDER, barcodes: [], seen: true as const };
-  const { values } = labelRow(label.toDraft(label.read(text), text) as ScannedMedication, []).reading;
+  const { values } = labelRow(label.toDraft(label.read(text), text), []).reading;
   const amounts = Object.keys(values).filter((key) => key.startsWith("amount-"));
   expect(amounts.length).toBeGreaterThan(1);
   const recording = scan([POWDER.slice(0, 5)], { of: "medicationLabel", photos: [photo(POWDER)] }, [
@@ -152,9 +152,33 @@ it("a supplement's photo is read by the medicines' reader, its amounts facts as 
   for (const key of amounts) expect(played[key]).toBe("found");
 });
 
+it("a scan its photo ended was read with the names of its live views, or with the last told where it had none", () => {
+  const keeper = recorder({ day: DAY, fields: [], mode: "app" });
+  const names = { medicines: 7, supplements: 3 };
+  keeper.names(names);
+  keeper.note(0, "names", names);
+  const end = () => keeper.finish({ values: {}, unsure: [] }, []);
+  keeper.still({ lines: [...POWDER], barcodes: [] }, true);
+  expect(namesOf(end())).toEqual([{ at: 0, ...names }]);
+  keeper.fresh();
+  keeper.see(view(POWDER), 100);
+  keeper.readAt(200);
+  keeper.names({ medicines: 90, supplements: 3 });
+  keeper.readAt(300);
+  keeper.still({ lines: [...POWDER], barcodes: [] }, true);
+  expect(end()).not.toHaveProperty("names");
+  expect(namesOf(end())).toEqual([
+    { at: 0, ...names },
+    { at: 200, medicines: 90, supplements: 3 },
+  ]);
+});
+
 it("leaves every other recording to the older replay, and reports counts with no value unless asked", () => {
   expect(hasFacts(scan([PLAIN], { of: "medicationLabel" }, [check({ name: "x" })]))).toBe(false);
   expect(hasFacts(scan([PLAIN], OF_FOOD))).toBe(false);
+  // A printed label's code says what is right.
+  const printed = { of: "medicationLabel" as const, photos: [photo(POWDER)], code: "CT-PRINT" };
+  expect(hasFacts(scan([POWDER], printed, [check({ name: "x" })]))).toBe(false);
   const recording = scan([PLAIN], OF_FOOD, [check({ ...food(PLAIN), calories: "95" })]);
   const result = { name: "one.json", ...playedFacts(recording, label) };
   const said = factsReport([result], {

@@ -21,7 +21,7 @@ import {
   withMarks,
 } from "~/lib/scan/replay";
 import { factsReport, hasFacts, savedFacts } from "~/lib/scan/replayFacts";
-import { foodTarget, playedFacts } from "./playedFacts";
+import { foodTarget, namesOf, playedFacts } from "./playedFacts";
 import { checkTarget } from "./scanCheck";
 
 // The recordings kept on this Mac, outside the repo, run through the reading as it is here: `pnpm scan:replay`
@@ -75,10 +75,11 @@ describe("the recordings on this Mac", () => {
   const results: (Replayed & { kind: Kind })[] = [];
   const turns: { name: string; turn: TurnResult; said: string }[] = [];
   /** What the scan was read with at each time, as far as the recording says: an older one says nothing. */
-  const targetOf = ({ day, mode, header, names }: ScanRecording) => {
+  const targetOf = (recording: ScanRecording) => {
+    const { day, mode, header } = recording;
     if (!mode) return checkTarget(day);
     const language = parseLanguage(header?.language);
-    const had = (names ?? []).map(({ at, ...counts }) => ({
+    const had = namesOf(recording).map(({ at, ...counts }) => ({
       from: at,
       target: checkTarget(
         day,
@@ -101,13 +102,16 @@ describe("the recordings on this Mac", () => {
       const parsed = parseRecording(readFileSync(join(dir, name), "utf8"));
       if ("error" in parsed) throw new Error(`${name} is no recording: ${parsed.error}`);
       const recording = withMarks(parsed.recording, marks[name]);
-      if (hasFacts(recording))
+      const isFood = recording.of === "nutritionLabel";
+      // A food is read with no list of names.
+      if (hasFacts(recording) && (isFood || namesOf(recording).length))
         return void facts.push({ name, ...playedFacts(recording, targetOf(recording)) });
+      if (hasFacts(recording)) return void unnamed.push(name);
       if (recording.still) return void stills.push(name);
       // Saved before the reader had said anything: nothing to replay.
       if (!recording.frames.length) return void skipped.push(name);
       if (recording.mode && !recording.names) return void unnamed.push(name);
-      if (recording.of === "nutritionLabel") {
+      if (isFood) {
         // With no check opened, as a free record has none, the live reading is held against the marks.
         const { fields, reading, shownFirst } = replay(recording, foodTarget(recording));
         return void results.push({ name, kind: "food", fields, values: reading.values, shownFirst });

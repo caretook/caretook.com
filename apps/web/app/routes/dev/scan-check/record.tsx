@@ -29,7 +29,8 @@ import { recordSession } from "./recordSession";
 // The one screen that keeps what was read and its photos, and only in a check build. Nothing is logged or saved as a
 // medicine, and there is no group: no contacts, no med times, no medications, no foods of its own (the file says
 // so). Nor what needs a group or a second scan: a device's reading, "Done, scan another", a panel photographed
-// again, and the checks of a list, contacts, labs and papers, which end at Done.
+// again, and the checks of a list, contacts, labs and papers, which end at Done. And a photo taken before a label is in
+// hand, which Jot makes a row of its own, the scanner reads here itself.
 
 const NONE: never[] = [];
 const MODE_SAID = { app: "As the app", free: "Free record" };

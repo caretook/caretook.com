@@ -1089,9 +1089,18 @@ export function useScan<Kind extends string>({
     park({ ...text, pages: 1, pagesRead: 1 });
   };
 
-  const tellPhoto = (picture: Blob, { told, ...how }: StillHow, read: Still | StillRefusal) => {
+  /** `dropped`: the scan started over, or was left, while it was read, so nothing is made of it. */
+  const tellPhoto = (
+    picture: Blob,
+    { told, ...how }: StillHow,
+    read: Still | StillRefusal,
+    dropped: boolean,
+  ) => {
     if (!picture.type.startsWith("image/")) return;
-    const got = "text" in read ? { text: read.text } : { text: null, why: read.kind };
+    const got =
+      dropped || !("text" in read)
+        ? { text: null, why: dropped || "text" in read ? "dropped" : read.kind }
+        : { text: read.text };
     onSaw?.({ saw: "photo", picture, ...how, ...(told && { told }), ...got });
   };
   /**
@@ -1131,8 +1140,8 @@ export function useScan<Kind extends string>({
     const mine = turn.current;
     // Whatever fails on the way, the screen says so and stays as it is.
     const read = given ?? (await stillOnce(picked, canCapture));
+    if (!given) tellPhoto(picked, { live, taken, byItself, told }, read, mine !== turn.current);
     if (mine !== turn.current) return;
-    if (!given) tellPhoto(picked, { live, taken, byItself, told }, read);
     if (!("text" in read)) {
       setPhase("file");
       return setFileNote(read);
@@ -1179,8 +1188,8 @@ export function useScan<Kind extends string>({
     setMissedRows(false);
     setReadingStill(true);
     const read = await stillOnce(picked, canCapture);
+    tellPhoto(picked, how, read, mine !== turn.current);
     if (mine !== turn.current) return;
-    tellPhoto(picked, how, read);
     setReadingStill(false);
     const failed = (why: FileNote) => {
       // Nobody tapped for it: no message of what went wrong, only the button.

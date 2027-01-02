@@ -23,7 +23,7 @@ export type FactsReplayed = { facts: Record<string, Fact>; values: Record<string
 type Checked = { values: Partial<Record<string, string>>; unsure: readonly string[] };
 type Target = ScanTarget<string, unknown>;
 
-/** A check's values as the recording has them: as it opened, each correction laid in, and whether it was accepted. */
+/** A check's values as the recording has them: as it opened, each correction laid in. */
 function checkOf({ events = [] }: ScanRecording) {
   const from = events.map(({ what }) => what).lastIndexOf("check");
   const opened = events[from]?.values as Record<string, string> | undefined;
@@ -39,9 +39,11 @@ function checkOf({ events = [] }: ScanRecording) {
   return { left, corrected };
 }
 
-/** Whether a recording can be played to its check: one opened then, whose values say what is right. */
+/** Whether a recording can be played to its check: one opened then, whose values say what is right. A printed label's code does. */
 export const hasFacts = (recording: ScanRecording) =>
-  (recording.of === "nutritionLabel" || !!recording.photos?.length) && checkOf(recording) !== null;
+  !recording.code &&
+  (recording.of === "nutritionLabel" || !!recording.photos?.length) &&
+  checkOf(recording) !== null;
 
 /**
  * Plays a recording to its check. `rowOf`: what the check makes of a draft. `stateKey`: the key the person's marks
@@ -95,11 +97,16 @@ export function replayFacts(
 const against = (is: string, reads: string): FactVerdict | null =>
   !is && !reads ? null : !reads ? "missed" : said(is) === said(reads) ? "found" : "wrong";
 
-/** The draft the scan would hand its check; null where nothing was read at all. */
-function draftOf(recording: ScanRecording, targetAt: (at: number) => Target): unknown {
+/** A recording's runs, the oldest first, and which of them is the last the camera saw (-1, none). */
+export function liveRuns(recording: ScanRecording) {
   const runs: RecordedRun[] = [...(recording.before ?? []), recording];
   // A photo that ends a scan is a run of its own, with the live views laid aside before it.
-  const last = runs.map(({ frames }) => frames.length > 0).lastIndexOf(true);
+  return { runs, last: runs.map(({ frames }) => frames.length > 0).lastIndexOf(true) };
+}
+
+/** The draft the scan would hand its check; null where nothing was read at all. */
+function draftOf(recording: ScanRecording, targetAt: (at: number) => Target): unknown {
+  const { runs, last } = liveRuns(recording);
   const run = runs[last];
   const target = targetAt(Number.MAX_SAFE_INTEGER);
   // Those from before this scan started from nothing are another's. It is let go of again at Done: no start.
