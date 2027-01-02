@@ -371,6 +371,15 @@ export const wipesBegun = () => wipes.length;
 export const wipedSince = (userId: string, since: number) =>
   !wipes.slice(since).every((spares) => spares(userId));
 
+/** A file added in the same moment as the last is a moment later: they stand in the order they were added. */
+let lastAdded = 0;
+const addedNow = () => {
+  const now = Date.now();
+  // Further back than that the clock was set back, and is believed.
+  lastAdded = now <= lastAdded && lastAdded - now < 1000 ? lastAdded + 1 : now;
+  return lastAdded;
+};
+
 /**
  * Store a file added offline to upload later. False when a wipe that takes
  * `entry`'s user's waiting files began meanwhile, so it wasn't stored: since
@@ -380,7 +389,7 @@ export const wipedSince = (userId: string, since: number) =>
 export const wait = async (
   entry: WaitingFileIn,
   {
-    addedAt = Date.now(),
+    addedAt = addedNow(),
     begun,
     since = wipes.length,
     uploaded,
