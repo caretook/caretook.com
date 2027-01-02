@@ -873,9 +873,27 @@ const onlySaysWhen = (words: readonly string[]) => {
     );
   });
 };
+/** Words that say somebody gave or took something; with one of `THAT_DOSE`, the dose before ("Mom took it at 9"). */
+const GIVES = new Set([
+  ...GIVEN_WORDS,
+  "give",
+  "gives",
+  "take",
+  "takes",
+  "had",
+  "has",
+  "have",
+  "got",
+  "gets",
+  "swallowed",
+]);
+const THAT_DOSE = new Set(["it", "that", "this", "one"]);
+const tellsOfThatDose = (words: readonly string[]) =>
+  words.some((w) => GIVES.has(w)) && words.some((w) => THAT_DOSE.has(w));
 /**
  * Where what is said of a dose ends, whose own sentence ends at `from`: past each sentence that only says when it was
- * ("At 9."), or that says no time ("She is fine."), up to one with an entry or a time of its own.
+ * ("At 9."), that tells who gave it ("Mom gave it at 9."), or that says no time ("She is fine."), up to one with an
+ * entry or a time of its own.
  */
 const toldEnd = (text: string, from: number, { isMedication, isSymptom }: Reads) => {
   let end = from;
@@ -884,8 +902,9 @@ const toldEnd = (text: string, from: number, { isMedication, isSymptom }: Reads)
     const words = wordsOf(text.slice(end + 1, next)).map(({ w }) => w);
     const isEntry = (w: string, k: number) =>
       (w.length >= 3 && (isMedication(w) || isSymptom(w))) || NAMES_VITAL.has(w) || pressureAt(words, k) > 0;
-    const isOther = words.some(isEntry) || timesIn(words).size > 0 || words.some((w) => SAYS_WHEN.test(w));
-    if (isOther && !onlySaysWhen(words)) break;
+    const hasEntry = words.some(isEntry);
+    const isOther = hasEntry || timesIn(words).size > 0 || words.some((w) => SAYS_WHEN.test(w));
+    if (isOther && !onlySaysWhen(words) && (hasEntry || !tellsOfThatDose(words))) break;
     end = next;
   }
   return end;
