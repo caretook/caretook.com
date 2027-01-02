@@ -337,6 +337,13 @@ const lineDoubts = (text: string, read: Read, context: QuickEntryContext, whose:
   // Sound-alikes are asked only of a line read as doses, rounds and notes: any other reading found its own words.
   const bySound = kinds.every((kind) => kind === "dose" || kind === "note");
 
+  const whoseRun = (at: number, length: number) =>
+    whose(text.slice(words[at]!.start, words[at + length - 1]!.end).replace(/['’]s$/i, ""));
+  /** Whether a run is, or holds, a medicine the app knows that isn't said to be theirs. */
+  const isKnownRun = (at: number, length: number): boolean =>
+    ["other", "known"].includes(whoseRun(at, length) ?? "") ||
+    (length > 1 && (isKnownRun(at, length - 1) || isKnownRun(at + 1, length - 1)));
+
   const found: Found[] = [];
   for (let at = 0; at < words.length; at++) {
     for (let length = 1; length <= 3 && at + length <= words.length; length++) {
@@ -344,6 +351,7 @@ const lineDoubts = (text: string, read: Read, context: QuickEntryContext, whose:
       if (run.some((word) => known.has(word.plain) || /\d/.test(word.plain))) continue;
       const letters = run.map((word) => word.plain).join("");
       const place = { start: run[0]!.start, end: run.at(-1)!.end, words: length };
+      const is = whoseRun(at, length);
       const others = medicines.filter((medicine) => !inLine.has(medicine.name));
 
       if (length === 1 && LOOK_ALIKES.some((name) => fold(name) === letters)) {
@@ -352,12 +360,13 @@ const lineDoubts = (text: string, read: Read, context: QuickEntryContext, whose:
             medicine.letters.startsWith(letters.slice(0, 3)) &&
             distance(letters, medicine.letters) / medicine.letters.length <= LOOKS_ALIKE,
         );
+        // It may be one of theirs that no list has: nothing to ask, with no name to offer.
+        if (!alike.length && is === "known") continue;
         found.push({ ...place, names: alike.map((medicine) => medicine.name), off: 0 });
         continue;
       }
-      // A medicine the app knows, said right, is that one: no other is offered for it.
-      const is = whose(text.slice(place.start, place.end).replace(/['’]s$/i, ""));
-      if (is === "other" || is === "known") continue;
+      // A medicine the app knows, said right, is that one: no other is offered for it, nor for it and a word beside it.
+      if (isKnownRun(at, length)) continue;
       const sounds = soundsOf(letters);
       const soundAlike = (name: string) => {
         if (!bySound || !sounds) return undefined;

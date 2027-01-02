@@ -152,6 +152,25 @@ describe("a medicine the app knows", () => {
   );
 });
 
+test.each(["Gave her methotrexate at 8", "Gave metformin at 8"])(
+  "one the app knows, which may be theirs under a name no list has, is not asked about: %s",
+  (line) => {
+    const group = context({
+      medications: [
+        { id: LIP, name: "Metformn" },
+        { id: LIP, name: "Paracetamol" },
+      ],
+    });
+    const whose = (name: string) =>
+      ["methotrexate", "metformin"].includes(name.toLowerCase()) ? "known" : undefined;
+    expect(
+      heardDoubts(line, (one) => parseQuickEntry(one, group).parts, group, 0, whose).filter(
+        ({ kind }) => kind === "otherMedicine",
+      ),
+    ).toEqual([]);
+  },
+);
+
 test.each(["Gave her Lanoxin at eight", "Gave Losartan 50 mg", "Lanoxin, gave 2 tablets"])(
   "one of the group's by its other name is no one else's, a look-alike too: %s",
   (line) => {
