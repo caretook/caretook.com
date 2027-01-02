@@ -136,11 +136,15 @@ const servingsOf = (row: Placed, rows: readonly Placed[]): Placed | undefined =>
       Math.abs(middle(one) - middle(row)) < 0.6 * Math.max(one.box.height, row.box.height),
   );
 
-/** What the reader takes for other letters in a panel's small amounts: "Og" is 0 g, "2meg" is 2 mcg. */
+/**
+ * What the reader takes for other letters in a panel's small amounts: "Og" is 0 g, "2meg" is 2 mcg; and for a comma in
+ * "Includes 10g, Added Sugars", whose name is after its amount.
+ */
 const mended = (text: string) =>
   text
     .replace(/(?<![\p{L}\p{N}])[oO](?=\s*m?c?g(?![\p{L}\p{N}]))/gu, "0")
-    .replace(/(\d\s*)meg(?!\p{L})/giu, "$1mcg");
+    .replace(/(\d\s*)meg(?!\p{L})/giu, "$1mcg")
+    .replace(/(\bincl\p{L}*\.?\s*\d[\d.]*\s*g)\s*,(?=\s*added\s+sugars)/giu, "$1");
 /** The pieces of a row that prints several totals beside each other ("Calcium 260mg 20% • Iron 8mg 45%", or a comma). */
 const piecesOf = (text: string) =>
   text

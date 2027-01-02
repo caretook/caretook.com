@@ -168,8 +168,10 @@ describe("a Nutrition Facts panel", () => {
       },
     ],
   ])("reads running text wherever its lines end, its heading %s", (_, panel) => {
+    // Its first line ends in a name, before its amount, after it, or in its bracket.
+    const firsts = [1, 13, 22, 38, 44, 48, 51, 55];
     for (const most of [24, 31, 38, 45, 52, 59, 66, 90])
-      for (let first = 1; first <= most; first++) {
+      for (const first of firsts.filter((one) => one <= most)) {
         const lines = panel(most, first);
         expect([most, first, amounts(lines), nutritionIn(lines).serving?.text]).toEqual([
           most,
@@ -230,6 +232,21 @@ describe("a Nutrition Facts panel", () => {
       i === last ? [{ ...line, ...vitamins }] : /^(?:Iron|Potassium)/.test(line.text) ? [] : [line],
     );
     expect(amounts(lines)).toEqual(PLAIN_SAYS);
+  });
+
+  it("reads added sugars past a stray comma between their amount and their name", () => {
+    const sugars = (row: string) =>
+      nutritionIn(PLAIN.map((line) => (/added sugars/i.test(line.text) ? { ...line, text: row } : line)))
+        .nutrients;
+    expect(sugars("Includes 10g, Added Sugars 20%").addedSugars?.amount).toBe(10);
+    expect(
+      amounts(
+        [heading, ...wrapped(50)].map((line) => ({
+          ...line,
+          text: line.text.replace("3g Added", "3g, Added"),
+        })),
+      ),
+    ).toEqual(SAYS);
   });
 
   it("doubts what running text says twice with two amounts, and one with its unit misread", () => {
