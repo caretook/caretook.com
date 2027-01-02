@@ -123,8 +123,8 @@ export type TurnState<Key extends string = string> = {
   views: readonly BigLines[];
   /** The panel's rows have stood still, each as sure as it will be: only the front may still be wanted. */
   panelStands: boolean;
-  /** Since when words are in view that are no part of a panel; null while none are. */
-  frontFrom: number | null;
+  /** How long words that are no part of a panel have been in view since one was, pauses left out; null for none. */
+  frontSeen: { ms: number; since: number | null } | null;
   /** What every view showed of a food's package, over every turn. */
   food: FoodSeen;
   /**
@@ -161,7 +161,7 @@ export const NOT_TURNED: TurnState<never> = {
   front: NO_FRONT,
   views: [],
   panelStands: false,
-  frontFrom: null,
+  frontSeen: null,
   food: NO_FOOD,
 };
 
@@ -440,9 +440,21 @@ const factsAfter = (was: FactsSeen | null, at: number, look: TurnLook | undefine
   };
 };
 
-/** Since when a front is in view, by one look more: one with no words of its own says nothing of it. */
-const frontSince = (was: number | null, at: number, { big, facts, panel }: TurnLook) =>
-  facts || panel || big?.beside ? null : big?.lines.length ? (was ?? at) : was;
+/**
+ * A front's time in view with one moment more: a panel's view ends it, and a blank one or one with no words of its
+ * own only stops its clock, so a box turned slowly uses none of it up.
+ */
+const frontAfter = (
+  was: TurnState["frontSeen"],
+  at: number,
+  look: TurnLook | undefined,
+  blank: boolean,
+): TurnState["frontSeen"] => {
+  if (look?.facts || look?.panel || look?.big?.beside) return null;
+  const ms = (was?.ms ?? 0) + (was && was.since !== null ? Math.max(0, at - was.since) : 0);
+  if (look?.big?.lines.length) return { ms, since: at };
+  return was && { ms, since: look || blank || was.since === null ? null : at };
+};
 
 /** Whether a panel stood in view long enough for the moving camera to have read it. */
 const hadItsChance = (facts: FactsSeen | null) =>
@@ -478,7 +490,7 @@ export function turnStep<Key extends string>(
       servings: { ...was.servings, [look.serving]: (was.servings[look.serving] ?? 0) + 1 },
     }),
     ...(look?.big && { views: [...was.views, look.big] }),
-    ...(look && { frontFrom: frontSince(was.frontFrom, at, look) }),
+    frontSeen: frontAfter(was.frontSeen, at, look, blank),
     ...(look?.food && { food: foodAfter(was.food, look.food, at) }),
     ...(look && { counts: counted(spec, was, look), looks: was.looks + 1 }),
   };
@@ -554,7 +566,7 @@ export function turnAgain<Key extends string>(spec: TurnSpec<Key>, was: TurnStat
     servings: was.servings,
     front: was.front,
     views: was.views,
-    frontFrom: was.frontFrom,
+    frontSeen: was.frontSeen,
     food: was.food,
     past: { counts: sums.counts, first: sums.first, stood },
   };
@@ -592,8 +604,8 @@ export type TurnReading<Key extends string = string> = {
    * front was never read: that is all there is to ask for.
    */
   asksFront?: true;
-  /** Since when words off the panel are in view. */
-  frontFrom?: number;
+  /** How long words off the panel have been in view, up to the last moment counted. */
+  frontMs?: number;
   /** What was seen of a food's package. */
   food?: FoodSaid;
 };
@@ -721,7 +733,7 @@ export function turnReading<Key extends string>(
     }),
     ...(frontUnread && { frontUnread: true as const }),
     ...(asksFront && { asksFront: true as const }),
-    ...(state.frontFrom !== null && { frontFrom: state.frontFrom }),
+    ...(state.frontSeen && { frontMs: state.frontSeen.ms }),
     ...(food && { food }),
   };
 }

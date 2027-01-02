@@ -63,7 +63,7 @@ const sourcesOf = (providers: readonly PlaceProvider[]): PlaceSource[] =>
 
 /**
  * Whose addresses a provider gives, each on one line, by name. A place gives
- * its own; a clinician each of their places' that has
+ * its own; a clinician, or a person whose kind isn't set, each of their places' that has
  * one, else their own, unless it's a private person's (`sharesContactDetails`); a removed
  * provider gives none.
  */
@@ -74,7 +74,7 @@ export const placeSources = (
   const { type, memberId = null, emergencyRank = null } = provider;
   if (provider.deletedAt) return [];
   const offices =
-    provider.type === "clinician"
+    type === "clinician" || type === "person"
       ? groupProviders.filter((p) => !p.deletedAt && !!p.id && !!provider.placeIds?.includes(p.id))
       : [];
   const sources = sourcesOf(offices).sort((x, y) => x.name.localeCompare(y.name));

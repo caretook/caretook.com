@@ -152,6 +152,12 @@ const leading = <Value>(tally: Tally<Value> = {}): { value: Value; sure: boolean
     ? { value: first.value, sure: !others.length && first.clean === first.looks && first.looks >= SURE_LOOKS }
     : null;
 };
+/** The other values the looks gave, the one most read first. */
+const rivalsOf = <Value>(tally: Tally<Value> = {}): Value[] =>
+  Object.values(tally)
+    .sort((a, b) => b.clean - a.clean || b.looks - a.looks)
+    .slice(1)
+    .map(({ value }) => value);
 /** A serving cut short is the longer one. */
 const servingOf = (tally: FoodSeen["serving"]) => {
   const all = Object.entries(tally).sort(([a], [b]) => b.length - a.length);
@@ -159,7 +165,9 @@ const servingOf = (tally: FoodSeen["serving"]) => {
   if (!longest) return null;
   const looks = all.reduce((sum, [, one]) => sum + one.looks, 0);
   const sure = looks >= SURE_LOOKS && all.every(([text]) => longest[0].startsWith(text));
-  return { value: longest[1].value, sure };
+  // One cut short is no other serving.
+  const rivals = all.filter(([text]) => !longest[0].startsWith(text)).map(([, one]) => one.value.text);
+  return { value: longest[1].value, sure, rivals };
 };
 
 const isLess = ({ insignificant }: FoodSeen, name: Nutrient) => (insignificant[name] ?? 0) >= SURE_LOOKS;
@@ -186,6 +194,8 @@ export type FoodSaid = {
   /** The front's lines that looks agreed on. */
   lines: readonly FrontLine[];
   net?: NetContents;
+  /** The front's volumes where the looks settled on none: only ever to pick. */
+  sizes?: readonly number[];
   frontFrom?: number;
   frontMs: number;
 };
@@ -196,8 +206,10 @@ export function foodSaid(seen: FoodSeen): FoodSaid {
   const told = (key: Amount): NutritionValue | undefined => {
     const said = leading(seen.amounts[key]);
     if (!said) return seen.untold[key];
-    const { doubt: _, ...value } = said.value;
-    return { ...value, ...(!said.sure && { doubt: true as const }) };
+    const { doubt: _, rivals: __, ...value } = said.value;
+    if (said.sure) return value;
+    const rivals = rivalsOf(seen.amounts[key]).flatMap(({ amount }) => amount ?? []);
+    return { ...value, doubt: true, ...(rivals.length > 0 && { rivals }) };
   };
   const calories = told("calories");
   const nutrients = Object.fromEntries(
@@ -210,11 +222,18 @@ export function foodSaid(seen: FoodSeen): FoodSaid {
   const hasPanel = seen.heading || seen.columns || !!calories || Object.keys(nutrients).length > 0;
   const nets = Object.values(seen.nets).sort((a, b) => b.looks - a.looks);
   const [net, rival] = nets;
+  const isNet = !!net && net.looks >= SURE_LOOKS && net.looks > 2 * (rival?.looks ?? 0);
   return {
     read: !hasPanel
       ? null
       : {
-          ...(serving && { serving: { ...serving.value, ...(!serving.sure && { doubt: true as const }) } }),
+          ...(serving && {
+            serving: {
+              ...serving.value,
+              ...(!serving.sure && { doubt: true as const }),
+              ...(serving.rivals.length > 0 && { rivals: serving.rivals }),
+            },
+          }),
           ...(servings?.sure && { servingsPerContainer: servings.value }),
           ...(insignificant.length > 0 && { insignificant }),
           ...(seen.columns
@@ -224,7 +243,7 @@ export function foodSaid(seen: FoodSeen): FoodSaid {
     enough: isAllRead(seen),
     told: [serving, servings, ...Object.values(seen.amounts).map(leading)].filter((one) => one?.sure).length,
     lines: Object.values(seen.lines).filter(({ looks }) => looks >= SURE_LOOKS),
-    ...(net && net.looks >= SURE_LOOKS && net.looks > 2 * (rival?.looks ?? 0) && { net: net.value }),
+    ...(isNet ? { net: net.value } : net && { sizes: nets.map(({ value }) => value.volume) }),
     frontMs: seen.frontMs,
     ...(seen.frontFrom !== null && { frontFrom: seen.frontFrom }),
   };

@@ -5,6 +5,7 @@ import type { CheckField } from "./labelCheck";
 
 import { describe, expect, test } from "vitest";
 import {
+  amountsMeant,
   checkedInput,
   checkLines,
   checkedMedication,
@@ -231,6 +232,24 @@ describe("a box's ingredients", () => {
     expect(strengthAnswers(one)).toEqual(["500 mg", "50 mg"]);
     const sure = { ...one, lineReads: { aspirin: { amounts } } };
     expect(labelRow(sure, []).reading.unsure).not.toContain("strength");
+  });
+
+  test.each([
+    ["Aspirin 500 rng", ["500 mg"]],
+    ["Aspirin 70 meg 90%", ["70 mg", "70 mcg"]],
+    ["Aspirin 500 mg", []],
+    ["Aspirin 5 mL", []],
+    ["Aspirin 90%", []],
+  ])("of one whose unit was misread is offered with it mended: %s", (row, meant) => {
+    const one: ScannedMedication = {
+      ...box,
+      strength: null,
+      ingredients: { lines: [{ name: "aspirin" }] },
+      lineReads: { aspirin: { amounts: [], row } },
+    };
+    expect(amountsMeant(one, "aspirin")).toEqual(meant);
+    expect(strengthAnswers(one)).toEqual(meant);
+    expect(checkedMedication(one, labelRow(one, []).reading).strength).toBeNull();
   });
 
   test("of one alone keep its name with the amount given for it", () => {
