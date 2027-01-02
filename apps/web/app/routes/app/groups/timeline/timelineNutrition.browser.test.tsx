@@ -19,10 +19,16 @@ const input = (name: string) =>
 const value = (name: string) => input(name)?.value;
 const fill = async (name: string, text: string) => userEvent.fill(await found(() => input(name)), text);
 const pick = (name: string) => userEvent.click(page.getByRole("radio", { name, exact: true }));
-const suggestions = () => {
+const offered = () => {
   const id = input("title")?.getAttribute("list");
   const list = id ? document.getElementById(id) : null;
   return list ? [...list.querySelectorAll("option")].map((o) => o.value) : [];
+};
+/** The group's own, which stand before the everyday names: those begin with the list's first. */
+const suggestions = () => {
+  const all = offered();
+  const first = all.findIndex((name) => name === "Apple sauce" || name === "Almond milk");
+  return first < 0 ? [] : all.slice(0, first);
 };
 const save = async () => {
   await userEvent.click(
@@ -255,6 +261,9 @@ describe("What suggests what the group has logged", () => {
       fx.nutrition({ title: "Their stew", occurredAt: hoursAgo(1), groupId: OTHER }),
     ]);
     await expect.poll(suggestions).toEqual(["Ñoquis", "Soup", "Toast"]);
+    // One the list has too is offered once, as the group's.
+    expect(offered().filter((name) => name === "Toast")).toHaveLength(1);
+    expect(offered()).toContain("Granola bar");
     await pick("Drink");
     await expect.poll(suggestions).toEqual(["Apple juice"]);
   });

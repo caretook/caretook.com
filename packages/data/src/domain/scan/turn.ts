@@ -6,6 +6,7 @@ import {
   AMOUNT_IN,
   type CountedPart,
   hasNew,
+  isMisread,
   joinedParts,
   type LineRead,
   lineReads,
@@ -23,7 +24,9 @@ import {
   SEEN_IN,
   seenFront,
 } from "./frontName";
+import type { FoodNamer } from "./foodNamed";
 import { lettersApart } from "./gatherLines";
+import { foodAfter, type FoodLook, foodSaid, type FoodSaid, type FoodSeen, NO_FOOD } from "./nutritionSeen";
 import { scanTokens } from "./scanText";
 
 // One turn of a bottle in the hand: what each look at it says is counted, and the scan decides once, when the
@@ -43,6 +46,8 @@ export type TurnSpec<Key extends string = string> = {
   signs: readonly Key[];
   /** The lists a box's front is read by. With none, no name is looked for there. */
   lists?: FrontLists;
+  /** A food is called by what its front's words name, never by the largest of them. */
+  calls?: FoodNamer;
 };
 
 /** One row of a facts panel: an ingredient and how much of it. */
@@ -54,6 +59,8 @@ export type TurnPart = {
   untold?: true;
   /** Its printed row, as the words were read. */
   row?: string;
+  /** No list has it: the name is its printed words. */
+  unlisted?: true;
 };
 
 /** Whose facts panel it is: a medicine's, a supplement's, or a food's, whose rows are no ingredients (`parts`). */
@@ -74,6 +81,8 @@ export type TurnLook<Key extends string = string> = {
   serving?: string;
   /** The biggest words in it: a box's name (`frontName`). */
   big?: BigLines;
+  /** What it shows of a food's package. */
+  food?: FoodLook;
 };
 
 /** One value of a field: in how many looks it was read, and in how many with no doubt. */
@@ -112,6 +121,8 @@ export type TurnState<Key extends string = string> = {
   front: FrontSeen;
   /** Those of the views before a panel was seen, looked up in no list: most are a bottle's, which has no such name. */
   views: readonly BigLines[];
+  /** What every view showed of a food's package, over every turn. */
+  food: FoodSeen;
   /**
    * After "Keep scanning" (`turnAgain`): what the turns before it read. The new turn runs its own time, and what is
    * said is of all their looks. `stood`: the vital values that were sure as the person went on, which stay sure.
@@ -145,6 +156,7 @@ export const NOT_TURNED: TurnState<never> = {
   servings: {},
   front: NO_FRONT,
   views: [],
+  food: NO_FOOD,
 };
 
 /** Looks that make a value sure where they read it with no doubt, and looks that do whatever they doubted. */
@@ -383,13 +395,20 @@ function counted<Key extends string>(
 /** The ingredients with one look more. */
 const countedParts = (was: TurnState["parts"], seen: readonly TurnPart[]): TurnState["parts"] => {
   const parts = { ...was };
-  for (const { name, amount, kind, untold, row } of seen) {
+  for (const { name, amount, kind, untold, row, unlisted } of seen) {
     const had: Omit<CountedPart, "kind"> = parts[name] ?? { looks: 0, amounts: {} };
     const beside = seen.flatMap((other) => (longer(other.name, name) ? [other.name] : []));
+    const apart = seen.flatMap((other) =>
+      other.name && name && other.name !== name && (unlisted || other.unlisted) && isMisread(other.name, name)
+        ? [other.name]
+        : [],
+    );
     parts[name] = {
       ...had,
       kind,
+      ...(unlisted && { unlisted }),
       ...((had.beside || beside.length > 0) && { beside: [...new Set([...(had.beside ?? []), ...beside])] }),
+      ...((had.apart || apart.length > 0) && { apart: [...new Set([...(had.apart ?? []), ...apart])] }),
       looks: had.looks + 1,
       ...(row && { rows: { ...had.rows, [amount]: row } }),
       ...(untold
@@ -417,7 +436,7 @@ const factsAfter = (was: FactsSeen | null, at: number, look: TurnLook | undefine
 
 /** Whether a panel stood in view long enough for the moving camera to have read it. */
 const hadItsChance = (facts: FactsSeen | null) =>
-  !!facts && facts.ms >= FACTS_MS && facts.looks >= FACTS_LOOKS;
+  !!facts && facts.ms >= FACTS_MS && (facts.kind === "nutrition" || facts.looks >= FACTS_LOOKS);
 
 /**
  * The turn after one moment: `look` when the view changed, else the moment alone (a bottle held still is one look,
@@ -449,6 +468,7 @@ export function turnStep<Key extends string>(
       servings: { ...was.servings, [look.serving]: (was.servings[look.serving] ?? 0) + 1 },
     }),
     ...(look?.big && { views: [...was.views, look.big] }),
+    ...(look?.food && { food: foodAfter(was.food, look.food, at) }),
     ...(look && { counts: counted(spec, was, look), looks: was.looks + 1 }),
   };
   const { lists } = spec;
@@ -481,7 +501,7 @@ export function turnStep<Key extends string>(
   const said = ends.every((value) => value)
     ? [
         ...ends.map((value) => idOf(value!.words)),
-        ...Object.keys(state.parts),
+        ...Object.keys(state.parts).filter((name) => !state.parts[name]!.unlisted),
         ...(rows ? [JSON.stringify(panelIngredients(state.parts, state.servings, ""))] : []),
       ].join("\n")
     : null;
@@ -521,6 +541,7 @@ export function turnAgain<Key extends string>(spec: TurnSpec<Key>, was: TurnStat
     servings: was.servings,
     front: was.front,
     views: was.views,
+    food: was.food,
     past: { counts: sums.counts, first: sums.first, stood },
   };
 }
@@ -552,6 +573,8 @@ export type TurnReading<Key extends string = string> = {
   facts?: FactsCount;
   /** A facts panel was seen, and no name on the box's front yet: the name given, if any, is another word's. */
   frontUnread?: true;
+  /** What was seen of a food's package. */
+  food?: FoodSaid;
 };
 
 /** `named`: the ingredients enough looks named; `told`: those of them whose amount is sure. `front`: its name is read. */
@@ -584,8 +607,16 @@ export function turnReading<Key extends string>(
   // A box is called what its front says, and its ingredients are its lines.
   const [name] = spec.vital;
   const front = boxName(state);
-  const called = front.lines.join(" ");
-  if (called && name) {
+  const food = spec.calls && foodSaid(state.food);
+  const [foodName] = food ? spec.calls!(food.lines) : [];
+  const called = food ? (foodName?.name ?? "") : front.lines.join(" ");
+  if (food && name) {
+    if (foodName) values[name] = called;
+    // The words as they are printed, whether or not they name a food.
+    const rows = foodName && !front.lines.join(" ").includes(foodName.line) ? [foodName.line] : [];
+    if (front.lines.length || rows.length) from[name] = [...front.lines, ...rows];
+    if (foodName && !doubt.includes(name)) doubt.unshift(name);
+  } else if (called && name) {
     const read = values[name];
     values[name] = called;
     from[name] = front.lines;
@@ -604,7 +635,11 @@ export function turnReading<Key extends string>(
   const nameless = name && !called && many;
   if (nameless && !doubt.includes(name)) doubt.unshift(name);
   const reads = ingredients ? lineReads(state.parts) : undefined;
-  const lacks = lines.some((line) => line.name && (!line.strength || reads?.[line.name]?.doubt));
+  // A row no list knows calls for no photo of its own.
+  const lacks = lines.some((line) => {
+    const read = line.name ? reads?.[line.name] : undefined;
+    return !!line.name && !read?.unlisted && (!line.strength || read?.doubt);
+  });
   const named = joinedParts(state.parts) ? Object.values(lineReads(state.parts)) : [];
   const told = named.filter((one) => one.amounts.length && !one.doubt).length;
   const { facts } = state;
@@ -624,7 +659,7 @@ export function turnReading<Key extends string>(
     state.panel !== null &&
     (hadItsChance(facts) || (!!facts && state.phase === "decided")) &&
     (mostlyUnread || (!told && !elsewhere));
-  const photo = unread || (lacks && (many || state.why === "limit"));
+  const photo = (unread && !food?.enough) || (lacks && (many || state.why === "limit"));
   const absent = state.panel ? spec.signs.filter((key) => values[key] === undefined) : [];
   return {
     reading: {
@@ -648,14 +683,15 @@ export function turnReading<Key extends string>(
         ms: facts.ms,
         printed: facts.printed,
         named: named.length,
-        told,
+        told: food ? food.told : told,
         front: called !== "",
       },
     }),
-    // A food's name is no word a moving camera is sure of: its front is photographed.
     ...(state.panel &&
       spec.lists &&
-      (!called || state.panel === "nutrition") && { frontUnread: true as const }),
+      !called &&
+      !(food && front.lines.length) && { frontUnread: true as const }),
+    ...(food && { food }),
   };
 }
 

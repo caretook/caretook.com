@@ -142,6 +142,14 @@ describe("a box's name", () => {
     expect(box.read().reading.values.name).toBe("Daily Glow");
   });
 
+  it("may be no larger than the panel's heading where nothing else names the box, and is then asked about", () => {
+    const box = scan();
+    box.see(5, view(["Daily Glow", 5.8]));
+    box.see(3, PANEL, [ZINC, IRON]);
+    expect(box.read().reading.values.name).toBe("Daily Glow");
+    expect(box.read().reading.doubt).toContain("name");
+  });
+
   it("is larger than the panel's own words, and no sentence, amount or piece of a heading", () => {
     const named = (...rows: [string, number][]) => {
       const box = scan();
@@ -152,6 +160,7 @@ describe("a box's name", () => {
     expect(named(["Something behind", 5])).toBe("Examplol");
     expect(named(["Something behind", 5], ["Daily Glow", 7])).toBe("Daily Glow");
     expect(named(["Daily Glow", 7], ["for sleep", 5.6])).toBe("Daily Glow for sleep");
+    expect(named(["Daily Glow", 7], ["for sleep", 5.2])).toBe("Daily Glow for sleep");
     expect(named(["ask a made-up person before you take this", 10])).toBe("Examplol");
     expect(named(["50 MCG", 10], ["ion Facts", 9])).toBe("Examplol");
     // The panel says all of a name cut on the front.

@@ -251,6 +251,18 @@ export const readScanAs = (id: number, as: ReadAs, reading?: ScanMatch<ScanKind>
   return scans.find((one) => one.id === id);
 };
 
+/** A line's panel was photographed again from its check: its reading, photo and rows as they are now. */
+export const keepRetaken = (
+  id: number,
+  reading: ScanMatch<ScanKind>,
+  pictures: ScanFound["pictures"],
+  row: ReviewRow<string>,
+) => {
+  change(id, (one) => ({ ...one, found: one.found && { ...one.found, pictures } }));
+  readScanAs(id, reading.kind, reading);
+  keepRows(id, reading.kind, [row]);
+};
+
 /** More pages of a line's file were read in the check of this kind (`ReadOn`): its rows now, and how much they are from. */
 export const readOnIn = (
   id: number,

@@ -47,7 +47,7 @@ export {
 } from "./gatherLines";
 export { guessMedicationType, type TypeEvidence } from "./guessMedicationType";
 export { type ListedField } from "./medicationListRules";
-export type { AmountRead, LineRead } from "./factsPanel";
+export { type AmountRead, isMisread, type LineRead, type PanelSigns } from "./factsPanel";
 export { medicationListTarget, weighList } from "./medicationListTarget";
 export {
   medicationTarget,
@@ -56,11 +56,14 @@ export {
   type ScannedMedication,
   weighLabel,
 } from "./medicationTarget";
+export { type FoodName, type FoodNamer, foodNamer } from "./foodNamed";
 export { type NutritionValue, servingVolume } from "./nutritionFacts";
 export {
   isNutritionPanel,
+  joinFood,
   nutritionTarget,
   type NutritionField,
+  packageVolume,
   type ScannedNutrition,
   weighNutrition,
 } from "./nutritionTarget";

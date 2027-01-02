@@ -452,7 +452,7 @@ describe("Jot's lines", () => {
     ["no words", []],
     ["a few words nobody takes", ["Blurred"]],
   ])(
-    "a photo a box's scan asked for that gives %s is no device's: Done checks what was read before it",
+    "a photo a box's scan asked for that gives %s is no device's: Skip photo checks what was read before it",
     async (_what, photoSays) => {
       await askedPhoto(photoSays);
       await expect
@@ -461,7 +461,7 @@ describe("Jot's lines", () => {
       expect(document.querySelector("[data-scan-kept]")).toBeNull();
       // The camera runs on, and the panel's photo is still asked for.
       expect([capture.running, scanCue()]).toEqual([true, "photo"]);
-      await userEvent.click(inScan("Done"));
+      await userEvent.click(inScan("Skip photo"));
       await found(review);
       expect(review()?.textContent).toContain("Example Daily");
       expect(review()?.textContent).toContain("Manganese");
@@ -1248,16 +1248,28 @@ describe("a food's package", () => {
     const clock = scanClock();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
-    clock.eachRead((read) => void capture.turn(shown(PLAIN), read));
-    await expect.poll(scanCue).toBe("frontFirst");
-    await shoot(FRONT);
-    await expect.poll(scanCue).toBe("photoNow");
+    // A row the moving camera never reads: a photo is asked for.
+    const unread = PLAIN.filter(({ text }) => !text.startsWith("Potassium"));
+    clock.eachRead((read) => void capture.turn(shown(unread), read));
+    await expect.poll(scanCue).toBe("photo");
     await shoot(PLAIN);
+    await expect.poll(scanCue).toBe("front");
+    const front = {
+      lines: [
+        ...FRONT.slice(0, 3).map(({ text, box }) => ({ text, height: box!.height * 200 })),
+        { text: "granola bars", height: 9 },
+        { text: "NET WT 15.5 OZ", height: 4 },
+      ],
+    };
+    clock.eachRead((read) => void capture.turn(front, read));
+    await expect.poll(scanCue).toBe("enough");
+    await userEvent.click(inScan("Done"));
     await expect.poll(lines).toEqual(["nutritionLabel"]);
     await check();
-    // Each question stands over its own photo's words: the name's is the front.
-    await found(() => document.querySelector('[data-scan-ask="name"] img'));
-    await answer("name", "Oat & Honey Crunch");
+    // The front was read live: there is no photo of it to show.
+    await found(() => document.querySelector('[data-scan-ask="name"]'));
+    expect(document.querySelector('[data-scan-ask="name"] img')).toBeNull();
+    await answer("name", "Granola bar");
     await found(() => document.querySelector('[data-scan-ask="had"] img'));
     await answer("had", "2");
     await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-scan-save]")));
@@ -1267,7 +1279,7 @@ describe("a food's package", () => {
       ...(JSON.parse(details) as object),
     }));
     expect(made).toMatchObject([
-      { title: "Oat & Honey Crunch", item: "food", energy: 460, servings: 2, nutrients: { protein: 7 } },
+      { title: "Granola bar", item: "food", energy: 460, servings: 2, nutrients: { protein: 7 } },
     ]);
     await userEvent.click(await found(() => inLine("Undo").query()));
     await expect.poll(async () => (await entries(device)).length).toBe(0);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { factsNotes } from "./factsNotes";
+import { factsNotes, notePhoto } from "./factsNotes";
 
 describe("a scan's notes on a facts panel", () => {
   it("tells only numbers, when they change, and a new step at once", () => {
@@ -26,5 +26,11 @@ describe("a scan's notes on a facts panel", () => {
     note({ ...seen, step: 2, facts: { ...facts, kind: "nutrition" } }, 1300);
     expect(told.at(-1)).toMatchObject({ kind: 3 });
     expect(told.flatMap(Object.values).every(Number.isInteger)).toBe(true);
+  });
+
+  it("tells what a photo gave by the same counts", () => {
+    const told: Record<string, number>[] = [];
+    notePhoto({ kind: "supplement", count: 9, unread: 2, printed: 11 }, (counts) => told.push(counts));
+    expect(told).toEqual([{ photo: 1, kind: 2, printed: 11, named: 9, told: 7 }]);
   });
 });

@@ -5,6 +5,7 @@ import {
   drugNames,
   matchDrug,
   medicationTarget,
+  foodNamer,
   nutritionTarget,
   type ScannedNutrition,
   weighLabel,
@@ -1909,18 +1910,24 @@ describe("a food's package beside a medicine's reader", () => {
       weigh: (text) => weighLabel(medicine.read(text), 0, text),
       words,
     },
-    { kind: "food", target: nutritionTarget(), weigh: weighNutrition, words },
+    {
+      kind: "food",
+      target: nutritionTarget(foodNamer([{ name: "Crunch", item: "food" }])),
+      weigh: weighNutrition,
+      words,
+    },
   ];
   type Shown = Parameters<typeof capture.show>[0];
   const rows = (lines: readonly { text: string }[]): NonNullable<Shown> => ({
     lines: lines.map(({ text }) => ({ text })),
   });
-  const start = async (shown: NonNullable<Shown>) => {
+  const start = async (shown: NonNullable<Shown>, retakes?: "nutrition") => {
     onPhone("ios");
     const onDone = vi.fn<(found: ScanFound<"medicine" | "food">) => void>();
     await render(
       <ScanScreen
-        readers={READERS}
+        readers={retakes ? READERS.slice(1) : READERS}
+        retakes={retakes}
         words={{ title: "Scan it", sheet: "Text", how: "Hold it.", nothing: "Nothing.", loading: "Wait." }}
         onDone={onDone}
         onCancel={vi.fn()}
@@ -1940,33 +1947,93 @@ describe("a food's package beside a medicine's reader", () => {
   };
   const shownFields = () => document.querySelector("[data-scan-fields]")?.textContent ?? "";
 
-  test("the panel's heading hands the scan to the food's reader: its front, then its photo, one draft", async () => {
+  test("the panel's heading hands the scan to the food's reader: its photo, then its front read live, one draft", async () => {
     // Two rows alone, before the heading is in view, fill a medicine's name and strength.
     const { onDone, turnTo, shoot } = await start(rows([{ text: "Calcium 260mg" }, { text: "Iron 8mg" }]));
     await expect.poll(shownFields).toMatch(/260 ?mg/);
-    turnTo(rows(PLAIN));
-    await expect.poll(cue).toBe("frontFirst");
+    // A row the moving camera never reads: only a photo is sure of the rest.
+    turnTo(rows(PLAIN.filter(({ text }) => !text.startsWith("Potassium"))));
+    await expect.poll(cue).toBe("photo");
     expect(shownFields()).not.toMatch(/260|Calcium/);
     expect(shownFields()).toContain("Nutrition Facts");
+    expect(document.body.textContent).not.toContain("Looking for words");
     expect(document.querySelector("[data-scan-band]")?.textContent).toContain("Nutrition Facts");
-    // No look at the front is enough: the person takes its photo.
-    turnTo(rows(FRONT));
-    await clock.passes(10_000);
-    expect(cue()).toBe("frontFirst");
-    expect(primary()).toBe("photo");
-    await shoot(FRONT);
-    await expect.poll(cue).toBe("photoNow");
-    expect(shownFields()).toContain("OAT & HONEY CRUNCH");
     // The heading lost in the photo's glare: it is still the panel that was asked for.
     await shoot(PLAIN.slice(1));
+    await expect.poll(cue).toBe("front");
+    turnTo({ lines: FRONT.map(({ text, box }) => ({ text, height: box!.height * 200 })) });
+    await expect.poll(cue).toBe("enough");
+    expect(shownFields()).toContain("Crunch");
+    await userEvent.click(button("Done"));
     await expect.poll(() => onDone.mock.calls.length).toBe(1);
     const [first] = onDone.mock.calls[0]![0].readings;
     expect(first?.kind).toBe("food");
     expect((first as { draft: ScannedNutrition }).draft).toMatchObject({
-      name: { text: "Oat & Honey Crunch" },
+      name: { text: "Crunch", rows: ["OAT & HONEY", "CRUNCH"] },
       calories: { amount: 230 },
       nutrients: { protein: { amount: 3.5 } },
     });
+  });
+
+  const front = { lines: FRONT.map(({ text, box }) => ({ text, height: box!.height * 200 })) };
+  const draftOf = (onDone: { mock: { calls: [ScanFound<"medicine" | "food">][] } }) =>
+    (onDone.mock.calls[0]![0].readings[0] as { draft: ScannedNutrition }).draft;
+
+  test("a panel the camera reads whole takes no photo, and asks for its front alone", async () => {
+    const { onDone, turnTo } = await start(rows(PLAIN));
+    await expect.poll(cue).toBe("front");
+    expect(document.querySelector("[data-scan-band]")?.textContent).toContain("Nutrition Facts read.");
+    turnTo(front);
+    await expect.poll(cue).toBe("enough");
+    await userEvent.click(button("Done"));
+    await expect.poll(() => onDone.mock.calls.length).toBe(1);
+    const [[found] = []] = onDone.mock.calls;
+    expect(found?.pictures).toBeUndefined();
+    expect(draftOf(onDone)).toMatchObject({ name: { text: "Crunch" }, calories: { amount: 230 } });
+    expect(JSON.stringify(draftOf(onDone))).not.toContain("doubt");
+  });
+
+  test("a front shown before its panel names the food, and isn't asked for again", async () => {
+    const { onDone, turnTo } = await start(front);
+    await clock.passes(1500);
+    turnTo(rows(PLAIN));
+    await expect.poll(cue).toBe("enough");
+    await userEvent.click(button("Done"));
+    await expect.poll(() => onDone.mock.calls.length).toBe(1);
+    expect(draftOf(onDone).name?.text).toBe("Crunch");
+  });
+
+  test("a slogan on a side, seen before the panel, is no front: it is asked for still", async () => {
+    const { turnTo } = await start({ lines: [{ text: "SO GOOD YOU GRIN", height: 20 }] });
+    await clock.passes(1500);
+    turnTo(rows(PLAIN));
+    await expect.poll(cue).toBe("front");
+    turnTo(front);
+    await expect.poll(cue).toBe("enough");
+    expect(shownFields()).toContain("Crunch");
+  });
+
+  test("a panel's photo taken again with its heading lost is that panel's", async () => {
+    const { onDone, shoot } = await start(rows([]), "nutrition");
+    await expect.poll(cue).toBe("photo");
+    await shoot(PLAIN.slice(1));
+    await expect.poll(() => onDone.mock.calls.length).toBe(1);
+    expect(draftOf(onDone)).toMatchObject({ calories: { amount: 230 } });
+  });
+
+  test("a front nobody knows a name on ends its step all the same, with no name given", async () => {
+    const { onDone, turnTo } = await start(rows(PLAIN));
+    await expect.poll(cue).toBe("front");
+    turnTo({
+      lines: [
+        { text: "MADE-UP SMILES", height: 20 },
+        { text: "so good you grin", height: 8 },
+      ],
+    });
+    await expect.poll(cue).toBe("enough");
+    await userEvent.click(button("Done"));
+    await expect.poll(() => onDone.mock.calls.length).toBe(1);
+    expect(draftOf(onDone).name?.text).toBe("");
   });
 
   test("a supplement's panel that prints calories and protein stays the medicine reader's", async () => {

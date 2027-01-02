@@ -37,7 +37,14 @@ import { useMedicationReaders } from "~/components/medications/useMedicationRead
 import { ContactsReview, listedContacts } from "~/components/providers/ContactsReview";
 import { PaperFiles } from "~/components/paperwork/PaperFiles";
 import { PaperReview } from "~/components/paperwork/PaperReview";
-import { ReaderNotice, readerNoticeDue, ScanDialog, ScanScreen, useCanScan } from "~/components/scan";
+import {
+  ReaderNotice,
+  readerNoticeDue,
+  RetakeScan,
+  ScanDialog,
+  ScanScreen,
+  useCanScan,
+} from "~/components/scan";
 import { Button } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useFlag } from "~/lib/app-shell/flags";
@@ -54,6 +61,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useDrugNamesLoading } from "~/lib/medications/drugNames";
 import { SHEET_LINK_STATE } from "~/lib/timeline/timelineSheet";
 import { MEDICATION_SHEET_STATE } from "~/lib/medications/medicationSheets";
+import { type CheckField, retakenLabel } from "~/lib/medications/labelCheck";
 import { passesQuery, toPasses } from "~/lib/medications/passRows.sync";
 import { contactReaderBesideOthers } from "~/lib/providers/contactReader";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
@@ -81,6 +89,7 @@ import {
   tickPdf,
   endScan,
   keepPaper,
+  keepRetaken,
   rereadWords,
   keepRows,
   keepScan,
@@ -104,7 +113,8 @@ import { addScannedVitals } from "~/lib/timeline/addScannedVitals";
 import { labsHere } from "~/lib/timeline/labReports.sync";
 import { labReader } from "~/lib/timeline/labScan";
 // store-build:
-import { nutritionReader } from "~/lib/timeline/nutritionReader";
+import { type FoodField, retakenFood } from "~/lib/timeline/nutritionCheck";
+import { useNutritionReader } from "~/lib/timeline/nutritionReader";
 // store-build end
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
@@ -241,6 +251,9 @@ function Lines({
   // store-build: const foodScan = false;
   const foodScan = useFlag("nutritionScan");
   // store-build end
+  // store-build:
+  const nutritionReader = useNutritionReader(group.id, foodScan);
+  // store-build end
   const all = useMemo<ScreenReader<ScanKind>[]>(
     () => [
       ...(papers ? [readers.paper] : []),
@@ -252,7 +265,16 @@ function Lines({
       contactReaderBesideOthers,
       ...(labScan ? [labReader] : []),
     ],
-    [foodScan, labelScan, labScan, papers, readers],
+    [
+      foodScan,
+      labelScan,
+      labScan,
+      papers,
+      readers,
+      // store-build:
+      nutritionReader,
+      // store-build end
+    ],
   );
   // Why this phone reads no device, where saying so helps: said in the opening screen, where a device would be.
   const displayMissing = useDisplayMissing();
@@ -320,6 +342,9 @@ function Lines({
   const waits = door.count + shown.filter(opens).length;
 
   const [checking, setChecking] = useState<Checking | null>(null);
+  /** The check's panel is being photographed again: its row as the person left it. And how often one was. */
+  const [retaking, setRetaking] = useState<{ row: ReviewRow<string> } | null>(null);
+  const [retakes, setRetakes] = useState(0);
   const [walk, setWalk] = useState<Walk | null>(null);
   /** A walk come to a photo still being read: its check opens by itself once it is, for Done asked for it. */
   const [awaited, setAwaited] = useState<Walk | null>(null);
@@ -856,7 +881,7 @@ function Lines({
 
   const inCheck = checking && lines.find((one) => one.id === checking.id);
   const review = inCheck && {
-    key: `${checking.id}-${checking.kind}`,
+    key: `${checking.id}-${checking.kind}-${retakes}`,
     step: walk && walk.steps.length > 1 ? { at: walk.at + 1, of: walk.steps.length } : undefined,
     keep: (rows: readonly ReviewRow<string>[], day?: string) =>
       checking.kind !== "note" && keepRows(checking.id, checking.kind, rows, day),
@@ -1141,12 +1166,54 @@ function Lines({
           pictures={checking.pictures}
           current={checking.current}
           providers={checking.providers}
+          onRetake={canScan ? (row) => setRetaking({ row }) : undefined}
           onMore={(checked) => void more(checking.id, checked)}
           undoStays={checkIsAsked}
           onDoseSheet={(medicationId, left) => void toDoseSheet(checking.id, medicationId, left !== null)}
         />
       )}
+      {retaking && checking?.kind === "medicationLabel" && (
+        <RetakeScan
+          reader={readers.label}
+          panel={checking.scanned.panel ?? "supplement"}
+          first={!checking.pictures?.length}
+          onCancel={() => setRetaking(null)}
+          onTaken={({ readings, pictures }) => {
+            const photo = readings.find(({ kind }) => kind === checking.kind);
+            if (photo?.rows !== "one") return setRetaking(null);
+            const row = retaking.row as ReviewRow<CheckField>;
+            const { scanned, row: now } = retakenLabel(
+              checking.scanned,
+              photo.draft as ScannedMedication,
+              row,
+              checking.providers,
+            );
+            keepRetaken(checking.id, { ...photo, draft: scanned }, pictures, now);
+            setChecking({ ...checking, scanned, pictures });
+            setRetaking(null);
+            setRetakes((n) => n + 1);
+          }}
+        />
+      )}
       {/* store-build: */}
+      {retaking && checking?.kind === "nutritionLabel" && (
+        <RetakeScan
+          reader={nutritionReader}
+          panel="nutrition"
+          first={!checking.found?.pictures?.length}
+          onCancel={() => setRetaking(null)}
+          onTaken={({ readings, pictures }) => {
+            const photo = readings.find(({ kind }) => kind === checking.kind);
+            if (photo?.rows !== "one") return setRetaking(null);
+            const row = retaking.row as ReviewRow<FoodField>;
+            const { scanned, row: now } = retakenFood(checking.scanned, photo.draft as ScannedNutrition, row);
+            keepRetaken(checking.id, { ...photo, draft: scanned }, pictures, now);
+            setChecking({ ...checking, scanned, found: checking.found && { ...checking.found, pictures } });
+            setRetaking(null);
+            setRetakes((n) => n + 1);
+          }}
+        />
+      )}
       {review && checking.kind === "nutritionLabel" && (
         <NutritionLabelCheck
           {...review}
@@ -1155,6 +1222,7 @@ function Lines({
           scanned={checking.scanned}
           pictures={checking.found?.pictures}
           front={checking.found?.front}
+          onRetake={canScan ? (row) => setRetaking({ row }) : undefined}
         />
       )}
       {/* store-build end */}

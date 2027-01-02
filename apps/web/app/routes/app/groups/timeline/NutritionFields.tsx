@@ -10,6 +10,7 @@ import { ChoiceGroup, Field } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { useFoodList } from "~/lib/timeline/useFoodList";
 import { titleTyped, useNutritionTitles } from "~/lib/timeline/nutritionTitles.sync";
 import { storedAmountName } from "./entryFormData";
 import { amountIssue, issueForIn } from "./formIssues";
@@ -30,7 +31,7 @@ const ITEMS: readonly Item[] = ["food", "drink"];
  * A food's energy is what was eaten, so it follows the portion, and so do the
  * other totals an entry holds, which show under it (`StoredNutrients`).
  *
- * What suggests the group's past foods, or drinks (a native `datalist`). A
+ * What suggests the group's past foods, or drinks, then plain everyday ones (a native `datalist`). A
  * change that makes it one of them fills in the number from last time, and a
  * change that no longer does takes that number back; a typed one is left alone.
  * Switching Food and Drink looks a What typed here up again.
@@ -63,6 +64,12 @@ export function NutritionFields({
   const volume = useDrinkAmount(drink?.volume, units);
   const { id: groupId } = useGroup();
   const titles = useNutritionTitles(groupId);
+  const listed = useFoodList();
+  // One list: what the group has logged first, and a name both have once, as the group's.
+  const suggested = [
+    ...titles[item].map(({ title }) => title),
+    ...listed.flatMap(({ name, item: of }) => (of === item && !titleTyped(titles[item], name) ? [name] : [])),
+  ];
   const listId = useId();
   // What as the person last changed it; null while it's as the form opened.
   const [typed, setTyped] = useState<string | null>(null);
@@ -137,8 +144,8 @@ export function NutritionFields({
         )}
       </Field>
       <datalist id={listId}>
-        {titles[item].map(({ title }) => (
-          <option key={title} value={title} />
+        {suggested.map((name) => (
+          <option key={name} value={name} />
         ))}
       </datalist>
       <AmountField

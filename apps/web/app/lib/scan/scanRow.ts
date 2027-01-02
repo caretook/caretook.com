@@ -4,6 +4,9 @@ import type { ScanKind } from "./useScan";
 export type ScanWay =
   | "cancel"
   | "done"
+  /** "Skip photo" and "Skip": Done's work, where the scan waits for a panel's photo, or for its front. */
+  | "skipPhoto"
+  | "skip"
   /** "Done, scan another". */
   | "another"
   | "photo"
@@ -46,8 +49,8 @@ export type ScanMoment = {
   pdfFirst?: boolean;
   /** No file is read here (the devices' camera). */
   photosOnly?: boolean;
-  /** The scan asks for a photo of what it has in hand. */
-  asksPhoto?: boolean;
+  /** What the scan waits for of the panel it has in hand: its photo, its front, or another photo (one gave nothing). */
+  asks?: "photo" | "front" | "another" | null;
   /** The phone keeps every camera from the app: no photo can be taken. */
   noPhoto?: boolean;
 };
@@ -72,6 +75,12 @@ const holdOf = (now: ScanMoment, was: ScanHold): ScanHold => {
   return now.running && now.seen !== "page" && now.seen !== "device" ? was : null;
 };
 
+const ASKED = {
+  photo: ["cancel", "skipPhoto", "photo"],
+  front: ["cancel", "skip"],
+  another: ["cancel", "done", "photo"],
+} as const satisfies Record<string, readonly ScanWay[]>;
+
 /**
  * The one place that decides a scanner's buttons (B-4373, settled with the user 2026-12-27): one row, one primary,
  * the primary last at the bottom right, and no button that can't be used now. `was`: the hold it gave last.
@@ -79,7 +88,8 @@ const holdOf = (now: ScanMoment, was: ScanHold): ScanHold => {
  * - Nothing known, or a list or a device seen: Cancel, Choose File, **Take Photo**.
  * - The same with something kept already: Done stands where Cancel did.
  * - A label filling, or a photo just kept: Cancel, Done scan another, **Done**. One scan only: Cancel, **Done**.
- * - A label the scan asks a photo of: Cancel, Done, **Take Photo**.
+ * - A panel the scan asks a photo of: Cancel, Skip photo, **Take Photo**; with no camera any more Done is in Skip's
+ *   place. One it asks the front of: Cancel, Skip.
  * - While a photo is read the row stays as it was (`working`).
  */
 export const scanRow = (now: ScanMoment, was: ScanHold = null): ScanRowSet => {
@@ -87,9 +97,9 @@ export const scanRow = (now: ScanMoment, was: ScanHold = null): ScanRowSet => {
   // A photo taken away again (its x) leaves nothing in hand; where one scan is all, a photo never waits here.
   const inHand = hold === "label" || (hold === "photo" && !!now.kept && !!now.another);
   const first = now.kept ? "done" : "cancel";
-  const ways: ScanWay[] = inHand
-    ? now.asksPhoto
-      ? ["cancel", "done", "photo"]
+  const ways: readonly ScanWay[] = inHand
+    ? now.asks
+      ? ASKED[now.asks]
       : now.another
         ? ["cancel", "another", "done"]
         : ["cancel", "done"]

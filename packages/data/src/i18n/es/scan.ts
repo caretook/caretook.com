@@ -21,15 +21,16 @@ export default {
     farther: "Un poco más lejos",
     checkDoubt: "Leyó todo lo que pudo. Toca Listo y revisa el ?",
     panel: {
-      photo: "{{panel}}: es demasiado para escanear. Llena el recuadro y toma una foto.",
-      frontFirst: "Este panel {{panel}} es largo. Primero gira al frente para ver el nombre.",
-      photoNow: "Ahora el panel {{panel}}: llena el recuadro y toma una foto.",
-      front: "{{panel}} leído. Ahora gira al frente para ver el nombre.",
+      photo: "{{panel}}: llena el recuadro y no te muevas para la foto.",
+      missedRows: "A esa foto le faltan filas. Toca Tomar foto.",
+      front: "Foto tomada. Ahora gira al frente para ver el nombre.",
+      skipPhoto: "Omitir foto",
+      retake: "Repetir foto",
       // store-build:
-      foodFrontFirst: "{{panel}}: encontrado. Primero toma una foto del frente, para el nombre.",
-      foodFront: "{{panel}} leído. Ahora toma una foto del frente, para el nombre.",
       found: "Encontrado",
       photoTaken: "Foto tomada",
+      readLive: "Leído",
+      frontLive: "{{panel}} leído. Ahora gira al frente para ver el nombre.",
       // store-build end
       label: "Ingredientes",
       soFar: "{{count}} hasta ahora",
@@ -131,7 +132,7 @@ export default {
         // store-build:
         food: {
           name: "Etiqueta de alimento",
-          how: "Muestra el panel Nutrition Facts. Luego toma una foto del frente, para el nombre, y una del panel.",
+          how: "Empieza por el panel Nutrition Facts. Luego gira al frente para ver el nombre.",
         },
         // store-build end
         list: {
