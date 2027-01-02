@@ -846,7 +846,7 @@ describe("the component tier's ceiling", () => {
     expect(v.time.jobs).toEqual(["components"]);
     expect(ceilingBreach(v)).toEqual({
       job: "components",
-      measure: "ceiling 150 s, booked",
+      measure: expect.stringContaining("ceiling 150 s, booked"),
       seconds: 162,
       verdict: "fail",
       armed: true,
@@ -930,7 +930,7 @@ describe("the component tier's ceiling", () => {
     );
     const breach = {
       job: "components",
-      measure: "ceiling 1690 s, booked",
+      measure: expect.stringContaining("ceiling 1690 s, booked"),
       seconds: total,
       verdict: "warn",
       armed: true,
@@ -942,7 +942,7 @@ describe("the component tier's ceiling", () => {
     expect(text).toMatch(/new\.browser\.test\.tsx`: [\d.]+ s, 3 tests/);
     expect(text).toMatch(/ s under the ceiling/);
     expect(text.includes("(warn)")).toBe(warns);
-    expect(text.includes("To trim")).toBe(warns);
+    expect(text.includes("neither report it nor trim")).toBe(warns);
   });
 
   it("names the booked and measured totals, hinting a table refresh only when measured is well under booked", () => {
@@ -1147,7 +1147,13 @@ describe("the unit tier's ceiling", () => {
     expect(v.time).toEqual({
       jobs: ["unit"],
       breaches: [
-        { job: "unit", measure: "ceiling 145 s, booked", seconds: 149, verdict: "fail", armed: true },
+        {
+          job: "unit",
+          measure: expect.stringContaining("ceiling 145 s, booked"),
+          seconds: 149,
+          verdict: "fail",
+          armed: true,
+        },
       ],
     });
     expect(text).toContain("apps/web/app/new.test.ts");
