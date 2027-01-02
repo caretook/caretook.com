@@ -531,6 +531,14 @@ export const scan = defineNamespace("scan", {
     stopOther: "The list says {{paper}}, yours is {{was}}",
     willStop: "Will stop",
     stoppedHere: "{{name}} is already in your medications as stopped.",
+    // The same where the list has it on hold, or stops it on a day to come: nothing is done about it here.
+    holdSays:
+      "{{name}} is in your medications. This list says to hold it for now. Yours stays as it is. Change it from Medications.",
+    stopsOn:
+      "{{name}} is in your medications. This list says it stops on {{day}}. Yours stays as it is until then. Change it from Medications.",
+    stopsLater:
+      "{{name}} is in your medications. This list says it stops later. Yours stays as it is. Change it from Medications.",
+    later: "Stops later",
     asStopped: "It says this was stopped, so it is added as stopped.",
     schedule: "Schedule: {{schedule}}",
     // Only near what the directions say: the group's med time nearest to the one said, or hours that may be only while there is pain.

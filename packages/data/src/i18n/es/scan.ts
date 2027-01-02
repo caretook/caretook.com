@@ -479,6 +479,13 @@ export default {
       stopOther: "La lista dice {{paper}}, el tuyo es {{was}}",
       willStop: "Se suspenderá",
       stoppedHere: "{{name}} ya está en tus medicamentos como suspendido.",
+      holdSays:
+        "{{name}} ya está en tus medicamentos. Esta lista dice que no lo tome por ahora. El tuyo queda como está. Cámbialo desde Medicamentos.",
+      stopsOn:
+        "{{name}} ya está en tus medicamentos. Esta lista dice que se suspende el {{day}}. El tuyo queda como está hasta entonces. Cámbialo desde Medicamentos.",
+      stopsLater:
+        "{{name}} ya está en tus medicamentos. Esta lista dice que se suspende más adelante. El tuyo queda como está. Cámbialo desde Medicamentos.",
+      later: "Se suspende más adelante",
       asStopped: "Dice que se suspendió, así que se agrega como suspendido.",
       schedule: "Horario: {{schedule}}",
       scheduleNear: "Horario: {{schedule}}. Revísalo: las indicaciones podrían decir otra cosa.",

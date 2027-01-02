@@ -387,6 +387,11 @@ export type ReviewRowUpdate<Key extends string> = {
   needs?: readonly Key[];
   changes: readonly ReviewChange<Key>[];
   after?: readonly string[];
+  /**
+   * With no changes: the page says something of the entry that is to be seen all the same, though nothing can be done
+   * about it here ("On hold"). The row stands in sight under this badge, over its printed line, with nothing to tap.
+   */
+  badge?: string;
 };
 
 /** The words a kind of row gives the review. */
@@ -1275,6 +1280,10 @@ export function ScanReview<Key extends string>({
   );
   /** One the group had under a day since said wrong, and has no more: it stands under that day's question. */
   const cameBack = (row: ReviewRow<Key>) => !row.here && !!groupOf(row.id)?.here.includes(row.id);
+  /** Those with nothing to do and something to see (`ReviewRowUpdate.badge`): in sight, asking nothing. */
+  const [stays] = useState(
+    () => new Set(opened.filter((row) => !!rowUpdate(row, opened)?.badge).map(({ id }) => id)),
+  );
   // What the group had as the review opened stays folded: a row doesn't jump as it is typed in.
   // Where the kind says what a row would change, only one with nothing new folds.
   const folds = (row: ReviewRow<Key>) =>
@@ -1283,6 +1292,7 @@ export function ScanReview<Key extends string>({
     !opened[row.id]?.again &&
     (!groupOf(row.id) || (!!groupOf(row.id)?.here.includes(row.id) && !cameBack(row))) &&
     !inSight.has(row.id) &&
+    !stays.has(row.id) &&
     (!words.update || stood.get(row.id) === 0);
   /** The rows that opened as updates of what the group has: a part of their own, under those that ask. */
   const updating = one || cards ? [] : rows.filter((row) => !!stood.get(row.id));
@@ -1290,6 +1300,9 @@ export function ScanReview<Key extends string>({
   // A line that gave no row, offered as one: among the other lines, never ticked for the person.
   const missed = one || cards ? [] : rows.filter((row) => isMissed(row) && !folds(row));
   const allHere = rows.length > 0 && folded.length === rows.length;
+  /** The value a row the page calls stopped wants before it can say what it stops (`ReviewWords.needs`): asked first. */
+  const wants = (row: ReviewRow<Key>) =>
+    row.doubt === "stopped" && !row.twice ? words.needs?.(row, rows) : null;
   /** What a row still asks, in order: its values in doubt, then the row as a whole. */
   const rowAsks = (
     row: ReviewRow<Key>,
@@ -1301,6 +1314,8 @@ export function ScanReview<Key extends string>({
     // One that stands as an update asks its values in doubt under its lines; its tick is still the person's.
     if (row.here && stood.get(row.id) && row.as !== "new")
       return rowQuestions.of({ ...row, unsure: doubtsOf(row, rules) });
+    const wanted = wants(row);
+    if (wanted) return rowQuestions.of({ ...row, unsure: [wanted] });
     if (!row.again && (row.here || row.twice || row.doubt === "past" || row.doubt === "stopped")) return [];
     // The page's day is asked once, over the rows that wait for it.
     const unsure = doubtsOf(row, rules).filter((key) => key !== by && key !== day?.settles);
@@ -1414,6 +1429,7 @@ export function ScanReview<Key extends string>({
         : placed.filter(
             (row) =>
               !folds(row) &&
+              !stays.has(row.id) &&
               !groupOf(row.id)?.asked &&
               !groupOf(row.id)?.here.includes(row.id) &&
               !isMissed(row) &&
@@ -3012,9 +3028,9 @@ export function ScanReview<Key extends string>({
       </li>
     );
   };
-  /** Its question stands as a row's to add: one the group has asks so only where its tick was taken off (`again`). */
+  /** Its question stands as a row's to add: one the group has asks so only where its tick was taken off (`again`), or to say what it stops. */
   const asksAsItem = (row: ReviewRow<Key>) =>
-    (!row.here || (!!row.again && checks.includes(row.id))) && rowAsks(row).length > 0;
+    (!row.here || ((!!row.again || !!wants(row)) && checks.includes(row.id))) && rowAsks(row).length > 0;
   /** The yes to a row on its card. */
   const yesTo = (row: ReviewRow<Key>) => (canTick(row, rules) ? tickOf(row) : openRow(row.id, rules.name));
   /**
@@ -4024,6 +4040,11 @@ export function ScanReview<Key extends string>({
           {sectioned && (
             <>
               {sureRows}
+              {stays.size > 0 && (
+                <ul className="divide-base-300 border-base-300 divide-y border-t" data-scan-part="stays">
+                  {rows.filter(({ id }) => stays.has(id)).map((row) => item(row, tagOf(row), true))}
+                </ul>
+              )}
               {sayAllUnder === undefined && sayAllFirst && sayAllRow}
               {choicesAt("to-check")}
               {!whole && overList}
@@ -4629,14 +4650,23 @@ function ReviewItem<Key extends string>({
     tickable || apartFrom.includes(rules.name),
     shown.some(doubted) || !!tagDoubt,
     // That the group has it is said over a row that stands as its update, or says nothing new.
-    !!one || standing || same,
+    !!one || standing || (same && !listed.badge),
     !!aside,
     words,
     tickSays,
     false,
     t,
+  ).map((badge) =>
+    !same || !listed.badge
+      ? badge
+      : badge.id === "stopped"
+        ? { ...badge, text: listed.badge }
+        : badge.id === "here"
+          ? { ...badge, text: t("review.here") }
+          : badge,
   );
-  const hasActs = !one && !!listed && !!onAs && (row.as !== "new" || listed.changes.length > 0);
+  const hasActs =
+    !one && !!listed && !listed.badge && !!onAs && (row.as !== "new" || listed.changes.length > 0);
   const hereLine = one && row.here && one.here(row.values, row.here);
   /** What the group already has of it: under the name that heads the record, or over its values. */
   const known = update ? (

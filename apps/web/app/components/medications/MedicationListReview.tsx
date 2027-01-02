@@ -11,6 +11,7 @@ import type { RefillCurrent } from "~/lib/medications/refillUpdate";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { OnGrown, Read } from "~/components/scan";
 import type { ScanFrom } from "~/lib/scan/scanFound";
+import type { ListCheckField } from "~/lib/medications/listedStop";
 import type { ListQuestionWords } from "~/lib/medications/listQuestions";
 import type { MedicationReaders } from "./useMedicationReaders";
 
@@ -23,6 +24,7 @@ import { ReadOn, ScanReview } from "~/components/scan";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { printedFor } from "~/lib/scan/rowAsks";
 import { formatDate, isDayFirst, localTimeZone } from "~/lib/core/format";
 import { addScannedMedications, stoppedByList } from "~/lib/medications/addScannedMedications";
 import { isStoppedHere, listedStop } from "~/lib/medications/listedStop";
@@ -33,6 +35,7 @@ import {
   acceptListed,
   fitListed,
   isMedicationHere,
+  isSameName,
   listedMedicationInput,
   sameMedication,
 } from "~/lib/medications/scannedMedications";
@@ -118,7 +121,7 @@ export const listedMedications = async (
 export function MedicationListReview({ kept, keep, onGrown, ...check }: Props) {
   const { found, pages, files } = check.listed;
   return (
-    <ReadOn<ListedField>
+    <ReadOn<ListCheckField>
       kind="medicationList"
       name="name"
       apart="directions"
@@ -147,7 +150,7 @@ type Props = {
   onCancel: () => void;
   onGrown?: OnGrown;
 } & Pick<
-  ComponentProps<typeof ScanReview<ListedField>>,
+  ComponentProps<typeof ScanReview<ListCheckField>>,
   "step" | "kept" | "held" | "keep" | "onSkip" | "readAs"
 >;
 
@@ -160,7 +163,7 @@ function ListCheck({
   onSaved,
   onCancel,
   ...walk
-}: Omit<Props, "kept" | "keep" | "onGrown"> & { read: Read<ListedField> }) {
+}: Omit<Props, "kept" | "keep" | "onGrown"> & { read: Read<ListCheckField> }) {
   const t = useText(medications);
   const said = useText(scan);
   const words = useWords();
@@ -168,18 +171,19 @@ function ListCheck({
   const [today] = useState(() => dayKeyIn(new Date().toISOString(), recipient?.timeZone ?? localTimeZone()));
   const allergyTo = useAllergyWarning();
   const oneStart = useOneStart();
-  const draftOf = (values: ReviewRow<ListedField>["values"]) => {
-    const draft = readers.listTarget.toDraft({ values, unsure: [] });
+  const draftOf = (values: ReviewRow<ListCheckField>["values"]) => {
+    const { which: _, ...listedValues } = values;
+    const draft = readers.listTarget.toDraft({ values: listedValues, unsure: [] });
     return { ...draft, schedule: oneStart(draft.schedule) };
   };
   const formWords = (form: string) => labelWords({ medicationForm }, form as MedicationForm, words);
   const medicineOf = (id: string) => listed.current.find((one) => one.id === id);
   /** What a row would change in the one current medication of its name (`listedUpdate`). */
   const updateOf = (
-    row: Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "told">,
-    rows: readonly Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "told">[],
+    row: Pick<ReviewRow<ListCheckField>, "id" | "values" | "doubt" | "told">,
+    rows: readonly Pick<ReviewRow<ListCheckField>, "id" | "values" | "doubt" | "told">[],
   ) => listedUpdate(row, rows, listed.current, passes, draftOf(row.values).schedule ?? null);
-  type Listed = Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "source">;
+  type Listed = Pick<ReviewRow<ListCheckField>, "id" | "values" | "doubt" | "source">;
   /** What a line the list calls stopped says of the group's own (`listedStop`). */
   const stopOf = (row: Listed, rows: readonly Listed[]) =>
     listedStop(row, rows, listed, { today, dayFirst: isDayFirst() });
@@ -188,6 +192,15 @@ function ListCheck({
     const stop = stopOf(row, rows);
     return stop?.act === "stop" ? stop : null;
   };
+  const isPick = (row: Listed, rows: readonly Listed[]) => stopOf(row, rows)?.act === "pick";
+  /** The group's own of a line's name, each with its directions to tell it by. */
+  const whichOf = ({ name }: ReviewRow<ListCheckField>["values"]) =>
+    listed.current
+      .filter((one) => isSameName(one.name, name))
+      .map((one) => ({
+        value: one.id,
+        label: [medicationTitle(one), one.directions].filter(Boolean).join(", "),
+      }));
   type Stop = NonNullable<ReturnType<typeof stops>>;
   const otherSaid = ({ other, strength }: Stop) =>
     other && strength ? said("list.stopOther", { paper: other, was: strength }) : null;
@@ -210,7 +223,7 @@ function ListCheck({
     leaveOut: said("list.leaveOut"),
     nearName: said("review.nearName"),
   };
-  const rules: ReviewRules<ListedField> = {
+  const rules: ReviewRules<ListCheckField> = {
     name: "name",
     apart: "directions",
     isHere: (values, _, doubt) =>
@@ -230,6 +243,13 @@ function ListCheck({
       rules={rules}
       fields={[
         { key: "name", label: t("form.name"), maxLength: MEDICATION_LIMITS.name },
+        {
+          key: "which",
+          label: said("paper.which"),
+          options: whichOf,
+          // Once it was asked: what its tick stops is changed there.
+          shows: (values) => !!values.which,
+        },
         { key: "strength", label: t("form.strength"), maxLength: MEDICATION_LIMITS.strength },
         {
           key: "form",
@@ -244,14 +264,30 @@ function ListCheck({
         },
         { key: "reason", label: t("form.reason"), maxLength: MEDICATION_LIMITS.reason },
       ]}
-      accept={acceptListed}
+      accept={(key, value) => (key === "which" ? value : acceptListed(key, value))}
       rowQuestions={{
-        of: (row) => listQuestions(row, readers.nearestNames, asks),
+        of: ({ unsure, ...row }) => {
+          const own = unsure.filter((key) => key !== "which");
+          const which = {
+            key: "which" as const,
+            ask: said("paper.asks.which"),
+            label: said("paper.which"),
+            printed: printedFor(row.source, row.values.name ?? row.values.nameRead),
+            only: true as const,
+            answers: whichOf(row.values),
+          };
+          return [
+            ...(own.length < unsure.length ? [which] : []),
+            ...listQuestions({ ...row, unsure: own }, readers.nearestNames, asks),
+          ];
+        },
         pictures: listed.pictures,
         // One the group has at another strength, and nothing says which of its own it is: in sight, never put away.
-        // So is one the list says was stopped and the group still has as current.
+        // So is one the list says was stopped and the group still has as current, or has several of.
         seen: (row, rows) =>
-          (row.here === "other" && !row.doubt && !updateOf(row, rows)) || !!stops(row, rows),
+          (row.here === "other" && !row.doubt && !updateOf(row, rows)) ||
+          !!stops(row, rows) ||
+          isPick(row, rows),
         // What says it was stopped, as printed: its tick is given on that.
         shows: (row, rows) => (stops(row, rows) ? { printed: row.source, fix: "name" } : null),
         apart: {
@@ -292,11 +328,25 @@ function ListCheck({
         hereMore: (count) => said("list.hereMore", { count }),
         update: (row, rows) => {
           const stop = stopOf(row, rows);
-          if (stop && stop.act !== "stop") {
-            // Stopped already, or one of several nobody can tell apart: there is nothing to tick.
-            const name = stop.act === "here" ? medicationTitle(stop) : stop.name;
-            const note = said(stop.act === "here" ? "list.stoppedHere" : "list.stopSays", { name });
-            return { note, name, id: stop.id, changes: [] };
+          // Stopped already, or not over at all: there is nothing to tick.
+          if (stop?.act === "here") {
+            const name = medicationTitle(stop);
+            return { note: said("list.stoppedHere", { name }), name, id: stop.id, changes: [] };
+          }
+          if (stop?.act === "held") {
+            const name = medicationTitle(stop);
+            const { later } = stop;
+            return {
+              note: !later
+                ? said("list.holdSays", { name })
+                : later.day
+                  ? said("list.stopsOn", { name, day: dayOf(later.day) })
+                  : said("list.stopsLater", { name }),
+              name,
+              id: stop.id,
+              changes: [],
+              badge: later ? said("list.later") : said("paper.said.hold"),
+            };
           }
           const update = updateOf(row, rows);
           if (!update) return null;
@@ -351,6 +401,7 @@ function ListCheck({
         note: (row, rows) => {
           const stop = stops(row, rows);
           if (stop) return stopLine(stop);
+          if (isPick(row, rows)) return said("paper.pick");
           // One that is here already, or may be, is added only as a second.
           const isHere = row.as !== "new" && !!stopOf(row, rows);
           return row.doubt === "stopped" && !isHere ? said("list.asStopped") : null;
@@ -360,6 +411,7 @@ function ListCheck({
           return stop && `stop ${stop.id} ${stopLine(stop)}`;
         },
         acting: (row, rows) => (stops(row, rows) ? "stop" : null),
+        needs: (row, rows) => (isPick(row, rows) ? "which" : null),
         stops: (row, rows) => {
           const stop = stops(row, rows);
           if (!stop) return null;
