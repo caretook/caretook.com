@@ -278,6 +278,15 @@ describe("a medicine with its own status after a pause costs no dose said before
       `Gave lisinopril and metformin. Wait, lisinopril, she took it. ${more}`,
       ["1 given 2:00 PM", "0 given 2:00 PM", "1 given 2:00 PM"],
     ]),
+    // Nor what is said against it.
+    ...[
+      ["No she didn't", "skipped"],
+      ["Actually she didn't", "skipped"],
+      ["Refused", "given"],
+    ].map(([more, went]): [string, string[]] => [
+      `Gave lisinopril and metformin. Wait, lisinopril, she took it too. ${more}`,
+      ["1 given 2:00 PM", "0 given 2:00 PM", `1 ${went} 2:00 PM`],
+    ]),
     ["Gave Tylenol. Wait, Tylenol, she took it", ["2 given 2:00 PM"]],
     ["Gave Tylenol. Wait, Tylenol, and she took it. She slept well", ["2 given 2:00 PM"]],
     ["Gave Tylenol. Wait, Tylenol, she took it. At 9", ["2 given 2:00 PM", "2 given 9:00 AM"]],
