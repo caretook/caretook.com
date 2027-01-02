@@ -17,6 +17,11 @@ export type ScanSaw =
   | { saw: "read"; at: number; known: boolean; reading: Reading }
   /** A photo, a file or pasted words were read in the camera's place. A page's `reading` is empty: it has rows. */
   | { saw: "still"; text: ScanText; photo: boolean; reading: Reading }
+  /**
+   * A photo was taken or picked and read, whatever the scan then makes of it: its picture as it came, and the text
+   * off it, or why there is none. `told`: what the phone says of how its camera took it.
+   */
+  | ({ saw: "photo"; picture: Blob; text: ScanText | null; why?: string } & PhotoHow)
   /** What was read so far is dropped, and the reading starts from nothing (Start over, the app left). */
   | { saw: "fresh" }
   /** The scan stopped by itself, and why: its turn `held` or ran to its `limit`, or all was read. */
@@ -32,4 +37,6 @@ export type ScanSaw =
   | { saw: "done" }
   /** What the screen takes the thing for and the word it shows in its band now, with the fields that word names. */
   | { saw: "says"; kind: ScanKind | null; cue: ScanCue | "none" | null; lacks: readonly string[] };
+/** How a photo came: the running camera's own (`live`), taken just now (`taken`), by the scan with no tap (`byItself`). */
+export type PhotoHow = { live: boolean; taken: boolean; byItself?: boolean; told?: object };
 export type OnSaw = (seen: ScanSaw) => void;

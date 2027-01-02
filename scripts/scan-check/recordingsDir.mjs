@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { PHOTO_FILE } from "../../apps/web/app/lib/scan/recording.ts";
 import { MAC_SHEETS_FOLDER } from "../../apps/web/app/routes/dev/scan-check/sheet/sheetNames.ts";
 
 /** The setting that names another folder than `~/.caretook/scan-recordings`. */
@@ -70,6 +71,16 @@ export function recordingsDir(env = process.env, home = homedir()) {
 
 /** The recordings in the folder, by file name. */
 export const rawNames = (dir) => readdirSync(dir).filter(isRecordingName).sort();
+
+/** A photo of a recording, beside it: the recording's own name and the photo's number. */
+export const isRecordingPhoto = (name) => PHOTO_FILE.test(name);
+/** The photos of the recordings in the folder, by file name. */
+export const recordingPhotos = (dir) => readdirSync(dir).filter(isRecordingPhoto).sort();
+/** Keeps one fetched photo of a recording. */
+export function keepRecordingPhoto(dir, name, from) {
+  if (!isRecordingPhoto(name)) throw new Error("not a recording's photo");
+  keepIn(dir, name, from);
+}
 
 /**
  * Writes one recording into the folder, for its owner only: under another name first, so a write cut short (a

@@ -11,20 +11,15 @@ import { useMedicationReaders } from "./useMedicationReaders";
 export type MedicinesKind = "medicationLabel" | "medicationList";
 
 /**
- * What the scanner of medicines is given to read with, and its words: the Add medication form's scan, and the
- * label check's recorder (routes/dev/scan-check), which so records the very same one. `everyKind`: the label
- * check's alone: its build counts as production, where a kind not yet let out is off (`flags.ts`).
+ * What the scanner of medicines is given to read with, and its words: the Add medication form's scan. Jot's, which
+ * the label check's recorder records, is `jotReaders` (lib/scan).
  */
-export function useMedicationScanner(
-  passes: readonly LocalPass[],
-  providers: readonly PickableProvider[],
-  everyKind = false,
-) {
+export function useMedicationScanner(passes: readonly LocalPass[], providers: readonly PickableProvider[]) {
   const said = useText(scan);
   const readers = useMedicationReaders(passes, providers);
   // Each kind is read only where its feature is on.
-  const labelScan = useFlag("labelScan") || everyKind;
-  const listScan = useFlag("listScan") || everyKind;
+  const labelScan = useFlag("labelScan");
+  const listScan = useFlag("listScan");
   // A list is never sorted by the short list of names alone while the long one is on its way.
   const loading = useDrugNamesLoading();
   const all: ScreenReader<MedicinesKind>[] = [

@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { photoLeaks } from "./checkLeak.mjs";
-import { DISPLAY_PHOTOS_FOLDER, keepPhoto, keepSheet, photoNames } from "./recordingsDir.mjs";
+import {
+  DISPLAY_PHOTOS_FOLDER,
+  keepPhoto,
+  keepRecordingPhoto,
+  keepSheet,
+  photoNames,
+} from "./recordingsDir.mjs";
 
 // Made-up bytes stand for a photo: nothing here is a picture of anything.
 const NAME = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -75,6 +81,18 @@ describe("the display try's kept photos", () => {
     expect(() => keepSheet(dir, "../out.jpg", from)).toThrow();
     const work = repo();
     writeFileSync(join(work, "picture.bin"), Buffer.from([6, 1, 6, 1]));
+    git(work, "add", ".");
+    expect(photoLeaks(work, ["--staged"], dir)).toEqual(["picture.bin"]);
+  });
+
+  it("a recording's photo is refused as a kept photo is", () => {
+    const dir = temp();
+    const from = join(temp(), "from");
+    writeFileSync(from, Buffer.from([7, 3, 7, 3]));
+    keepRecordingPhoto(dir, `${NAME}-1.jpg`, from);
+    expect(() => keepRecordingPhoto(dir, `${NAME}.jpg`, from)).toThrow();
+    const work = repo();
+    writeFileSync(join(work, "picture.bin"), Buffer.from([7, 3, 7, 3]));
     git(work, "add", ".");
     expect(photoLeaks(work, ["--staged"], dir)).toEqual(["picture.bin"]);
   });

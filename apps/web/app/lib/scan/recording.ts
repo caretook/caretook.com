@@ -50,6 +50,33 @@ export type RecordedRun = {
   still?: { text: ScanText; photo: boolean };
 };
 
+/** What a recorded scan was read as, where the recording says: the app's own name for the kind. */
+export type RecordedKind = "medicationLabel" | "nutritionLabel";
+
+/**
+ * One photo of the scan, in the order they came: when it was read and how it came (`live`, `taken`, `byItself`; what
+ * the phone told of its light and lens, `told`), whether the light was on by then (`lit`), and the text off it, or
+ * why there was none. Its picture is a file beside the recording (`photoFile`), which `sha256` proves whole.
+ */
+export type RecordedPhoto = {
+  at: number;
+  live: boolean;
+  taken: boolean;
+  byItself?: boolean;
+  told?: object;
+  lit: boolean | null;
+  text: ScanText | null;
+  why?: string;
+  file: string;
+  bytes: number;
+  sha256: string;
+};
+const ENDINGS: Record<string, string> = { "image/png": "png", "image/webp": "webp", "image/heic": "heic" };
+/** The name of a recording's photo beside it: the recording's own, and the photo's number from 1. */
+export const photoFile = (id: string, n: number, type: string) => `${id}-${n}.${ENDINGS[type] ?? "jpg"}`;
+/** A recording's photo, by its name. */
+export const PHOTO_FILE = /^[0-9a-fA-F-]{36}-\d{1,3}\.(jpg|png|webp|heic)$/;
+
 export type ScanRecording = RecordedRun & {
   kind: typeof RECORDING_KIND;
   version: number;
@@ -64,6 +91,10 @@ export type ScanRecording = RecordedRun & {
   /** When the scan was read, on the same clock. It stands while a scan that stopped rests. */
   reads: number[];
   mode?: RecordingMode;
+  /** What `reading` and `states` are of. Left out, a medicine's label. */
+  of?: RecordedKind;
+  /** Every photo taken or picked, whatever the scan made of it, those before a start over too. */
+  photos?: RecordedPhoto[];
   /** Runs dropped before this one (Start over, the app left), the oldest first: no replay plays them. */
   before?: RecordedRun[];
   /** What the screen did and what the person did, through the review: the light, the cues, the taps, corrections. */
@@ -201,6 +232,22 @@ export function recorder({
   };
 }
 
+/** What is wrong with the photos a recording names, each to be one of its own; null when nothing is. */
+const wrongPhotos = (photos: unknown) =>
+  Array.isArray(photos) &&
+  photos.every(
+    (one) =>
+      isObject(one) &&
+      isTime(one.at) &&
+      typeof one.file === "string" &&
+      PHOTO_FILE.test(one.file) &&
+      isTime(one.bytes) &&
+      typeof one.sha256 === "string" &&
+      (one.text === null || (isObject(one.text) && wrongText(one.text) === null)),
+  )
+    ? null
+    : "a photo with no time, file or checksum, or with text of another shape";
+
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const isTime = (value: unknown) => typeof value === "number" && Number.isFinite(value);
@@ -236,17 +283,22 @@ function wrongRun(value: Record<string, unknown>): string | null {
     texts.push(frame.text);
   }
   for (const text of texts as Record<string, unknown>[]) {
-    const { lines, barcodes } = text;
-    if (!Array.isArray(lines) || !lines.every((row) => isObject(row) && typeof row.text === "string"))
-      return "a row with no text";
-    if (
-      !Array.isArray(barcodes) ||
-      !barcodes.every(
-        (code) => isObject(code) && typeof code.value === "string" && typeof code.kind === "string",
-      )
-    )
-      return "a barcode with no value or kind";
+    const wrong = wrongText(text);
+    if (wrong) return wrong;
   }
+  return null;
+}
+
+function wrongText({ lines, barcodes }: Record<string, unknown>): string | null {
+  if (!Array.isArray(lines) || !lines.every((row) => isObject(row) && typeof row.text === "string"))
+    return "a row with no text";
+  if (
+    !Array.isArray(barcodes) ||
+    !barcodes.every(
+      (code) => isObject(code) && typeof code.value === "string" && typeof code.kind === "string",
+    )
+  )
+    return "a barcode with no value or kind";
   return null;
 }
 
@@ -260,6 +312,12 @@ function wrongShape(value: unknown): string | null {
   if (run) return run;
   if (value.mode !== undefined && value.mode !== "app" && value.mode !== "free")
     return "a mode that is neither of the two";
+  if (value.of !== undefined && value.of !== "medicationLabel" && value.of !== "nutritionLabel")
+    return "a kind this reader doesn't know";
+  if (value.photos !== undefined) {
+    const wrong = wrongPhotos(value.photos);
+    if (wrong) return wrong;
+  }
   if (value.before !== undefined) {
     if (!Array.isArray(value.before)) return "runs of another shape";
     for (const one of value.before as unknown[]) {
