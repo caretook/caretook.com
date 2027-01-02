@@ -15,6 +15,7 @@ import {
 } from "./frontName";
 import {
   hasNutritionRows,
+  isDrunk,
   isNutritionFacts,
   measureVolume,
   type NetContents,
@@ -51,7 +52,7 @@ export type ScannedNutrition = Omit<NutritionRead, "serving"> & {
   net?: NetContents;
   /** The front's volumes where its looks settled on none. */
   sizes?: readonly number[];
-  /** A drink where its serving, or the package that is one serving, is a volume; else what its name is. */
+  /** A drink where its serving, or the package that is one serving, is a volume, no spoon's; else what its name is. */
   item: "food" | "drink";
   serving: NutritionServing | null;
   /** The panel itself was read, not the front alone. */
@@ -108,7 +109,7 @@ export function volumeGuesses({
 const withItem = (food: Omit<ScannedNutrition, "item">): ScannedNutrition => {
   const serving = food.serving?.text;
   const isDrink =
-    (serving !== undefined && servingVolume(serving) !== null) ||
+    (serving !== undefined && isDrunk(serving)) ||
     packageVolume(food) !== null ||
     (food.name?.item === "drink" && !(serving && servingWeighs(serving)));
   return { ...food, item: isDrink ? "drink" : "food" };
@@ -198,7 +199,7 @@ const FIELDS: readonly ScanField<NutritionField>[] = [
 ];
 
 const itemOf = (serving: string | undefined) =>
-  serving !== undefined && servingVolume(serving) !== null ? "drink" : "food";
+  serving !== undefined && isDrunk(serving) ? "drink" : "food";
 
 /** `calls`: the foods a front may name. With none, its own words alone are offered. */
 export function nutritionTarget(calls: FoodNamer = () => []): ScanTarget<NutritionField, ScannedNutrition> {

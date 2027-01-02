@@ -12,7 +12,7 @@ import type { CaptureFailure, CaptureLight, StillText } from "~/lib/native/textC
 import type { Still, StillRefusal } from "./readStill";
 import type { LiveTurn } from "./liveReading";
 import type { OneReader, PagesRead, ScanFound, ScanPicture, ScreenReader } from "./scanFound";
-import type { OnSaw, PhotoHow, PhotoUse } from "./scanSaw";
+import type { OnSaw, PanelMoment, PhotoHow, PhotoUse } from "./scanSaw";
 
 import {
   cueStep,
@@ -114,8 +114,6 @@ type StepPhoto = {
 type PanelSteps = {
   /** Since when the photo is asked for, by the scan's clock. */
   since: number;
-  /** The panel in view as it stands still, and since when; none while it isn't whole. */
-  still?: { at: number; top: ScanBox; end: ScanBox };
   /** The scan asked for the photo by itself: once, whatever came of it. After that the button is the way. */
   asked: boolean;
   /** The camera is taking one: no other is asked for, and none counts. */
@@ -150,11 +148,15 @@ const NAME_MOST_MS = 7000;
  * supplement's counts only while its words are in view (`frontMs`), a food's from its first words on (`frontFrom`).
  */
 const FRONT_MS = 4000;
-/** A whole panel that stands still this long is photographed by itself, and is asked to be held still from a part of it. */
-const STILL_MS = 1000;
-const STEADY_MS = 300;
-/** Each line of the band stands at least this long. */
-const LINE_MS = 1500;
+/**
+ * A whole panel that stands still this long is photographed by itself: the camera gets ready behind the count, in
+ * which the person holds still anyway.
+ */
+const STILL_MS = 600;
+/** With no whole panel made out for so long, the button is named as the way: its heading or end may never be read. */
+const BUTTON_MS = 8000;
+/** A facts panel in view. `stands`: whole, since when it stands still, and where. */
+type PanelView = { stands?: { at: number; top: ScanBox; end: ScanBox }; still?: true };
 const needsFront = ({ named, photos }: PanelSteps) => !named && !photos.some((one) => !one.panel);
 /** The step that waits, or null when both are done. */
 const stepOf = (long: PanelSteps): PanelStep | null =>
@@ -386,9 +388,12 @@ export function useScan<Kind extends string>({
     front?: ScanPicture;
   } | null>(null);
   const steps = useRef<PanelSteps | null>(null);
-  /** The panel stands whole and nearly still: the band asks to hold it so. Since when it says so, by the scan's clock. */
-  const [steadying, setSteadying] = useState(false);
-  const steadied = useRef(0);
+  /** The facts panel in view, from its first view on: none before one was seen. */
+  const panelView = useRef<PanelView | null>(null);
+  /** The photo comes by itself once the whole panel is in view. */
+  const [watches, setWatches] = useState(false);
+  /** While the box's front is asked for: it is in view. */
+  const [frontInView, setFrontInView] = useState(false);
   /** Rises as the scan wants the panel's photo taken, with no tap. */
   const [snaps, setSnaps] = useState(0);
   /** The photo it took by itself showed fewer rows than the camera had read, and was dropped. */
@@ -478,7 +483,9 @@ export function useScan<Kind extends string>({
     before.current = null;
     setHasBefore(false);
     steps.current = null;
-    setSteadying(false);
+    panelView.current = null;
+    setWatches(false);
+    setFrontInView(false);
     setMissedRows(false);
     setReadLive(false);
     setReadingStill(false);
@@ -517,7 +524,9 @@ export function useScan<Kind extends string>({
       by === followed ? [] : live.current.recent(),
     );
     steps.current = null;
-    setSteadying(false);
+    panelView.current = null;
+    setWatches(false);
+    setFrontInView(false);
     setMissedRows(false);
     ticks.current = 0;
     cued.current = NOT_CUED;
@@ -570,11 +579,11 @@ export function useScan<Kind extends string>({
   /** How many of the panel's rows the camera has read with their amounts: a photo that shows fewer is a poor one. */
   const liveRows = useRef(0);
   /**
-   * While the panel's photo is asked for: whether all of it is in view and stands still, and the photo with no tap once
-   * it has for long enough, once. Nobody knows that all is there where its heading, its end or its edges don't say so:
-   * then the button is the way. Answers what the view lacks, for a test build's log.
+   * Whether all of a facts panel is in view, and for how long it has stood still: counted from its first whole view,
+   * asked for or not, so that its photo waits for nothing already seen. Nobody knows that all is there where its
+   * heading, its end or its edges don't say so.
    */
-  const holdStill = (long: PanelSteps, at: number): PanelWhole => {
+  const wholeView = (at: number): PanelWhole => {
     const box = windowRef.current?.getBoundingClientRect();
     const signs =
       box && view.current
@@ -586,24 +595,25 @@ export function useScan<Kind extends string>({
           })
         : undefined;
     const place = signs?.inside ? signs.at : undefined;
-    if (!place) delete long.still;
-    else if (!long.still || hasMoved(long.still, place)) long.still = { at, ...place };
-    const still = long.still ? at - long.still.at : 0;
-    const may = takesItself && !long.asked && !long.taking && !readingStill;
-    const lasts = at - long.since >= LINE_MS;
-    const steady = may && lasts && still >= STEADY_MS;
-    if (steady && !steadying) steadied.current = at;
-    setSteadying((was) => steady || (was && may && at - steadied.current < LINE_MS));
-    if (steady && still >= STILL_MS) {
-      long.asked = true;
-      delete long.still;
-      setSnaps((n) => n + 1);
+    const tell = (moment: PanelMoment) => onSaw?.({ saw: "panel", moment });
+    if (!panelView.current) tell("known");
+    const was = (panelView.current ??= {});
+    if (!place) panelView.current = {};
+    else if (!was.stands || hasMoved(was.stands, place)) {
+      panelView.current = { stands: { at, ...place } };
+      tell("whole");
+    }
+    const { stands } = panelView.current;
+    const still = stands ? Math.round(at - stands.at) : 0;
+    if (still >= STILL_MS && !panelView.current.still) {
+      panelView.current.still = true;
+      tell("still");
     }
     return {
       head: !!signs?.head,
       end: !!signs?.end,
       inside: !!signs?.inside,
-      still: Math.round(still),
+      still,
     };
   };
 
@@ -718,7 +728,11 @@ export function useScan<Kind extends string>({
       return !!now && !!followed.target.turn?.owes?.(now.draft);
     };
     const foodFront = food && vital ? next.values[vital] : undefined;
-    if (joins && !steps.current && (said?.photo || food?.enough || said?.asksFront))
+    const whole = said?.facts && !readingStill ? wholeView(at) : null;
+    const isStill = takesItself && !!whole && whole.still >= STILL_MS;
+    // A food's panel that stands whole and still shows the moving camera nothing new: its photo is asked for at once.
+    const early = isStill && said?.facts?.kind === "nutrition";
+    if (joins && !steps.current && (said?.photo || food?.enough || said?.asksFront || early))
       steps.current = {
         ...STEPS,
         since: at,
@@ -760,7 +774,16 @@ export function useScan<Kind extends string>({
     const waits = long && said && !long.over ? stepOf(long) : null;
     /** The last step was just done: the scan is over by that, whatever its clock says. */
     const closes = !!long && !!said && !long.over && !waits;
-    const whole = long && waits === "photo" ? holdStill(long, at) : null;
+    const mayShoot =
+      waits === "photo" && takesItself && !!long && !long.asked && !long.taking && !readingStill;
+    if (mayShoot && isStill) {
+      long.asked = true;
+      panelView.current = {};
+      onSaw?.({ saw: "panel", moment: "asked" });
+      setSnaps((n) => n + 1);
+    }
+    setWatches(mayShoot && at - long.since < BUTTON_MS);
+    setFrontInView(waits === "front" && (food ? food.frontFrom !== undefined : said?.frontMs !== undefined));
     if (closes) long.over = true;
     // While a step waits no clock ends the scan, and what is read goes on counting.
     if (waits && said?.phase === "decided") {
@@ -802,7 +825,7 @@ export function useScan<Kind extends string>({
           step: waits ? PANEL_STEPS.indexOf(waits) + 1 : 0,
           known,
           ...(said.facts && { facts: said.facts }),
-          ...(whole && { whole }),
+          ...(whole && waits === "photo" && { whole }),
           ...(long && { shots: Number(long.asked) }),
         },
         at,
@@ -1390,8 +1413,10 @@ export function useScan<Kind extends string>({
     busy: readingStill || phase === "readingFile" || phase === "sorting" || holding,
     /** The step of a long panel that waits for the person, whatever the note says of a photo of it. */
     step: phase === "live" && state === "running" && isStep(cue) ? cue : null,
-    /** At the panel's photo: it stands whole and nearly still, and the photo is about to be taken. */
-    steadying: phase === "live" && steadying && cue === "photo",
+    /** At the panel's photo: it comes with no tap, once the whole panel is in view. Else the button is the way. */
+    watches: watches && cue === "photo",
+    /** At the front's step: a front is in view. */
+    frontInView: frontInView && cue === "front",
     /** Rises each time the scan wants that photo taken with no tap. */
     snaps,
     /** The camera is at a photo, or done with it. */

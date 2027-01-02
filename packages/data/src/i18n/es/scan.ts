@@ -21,7 +21,7 @@ export default {
     farther: "Un poco más lejos",
     checkDoubt: "Leyó todo lo que pudo. Toca Listo y revisa el ?",
     panel: {
-      photo: "{{panel}}: llena el recuadro y no te muevas para la foto.",
+      photo: "{{panel}}: muestra todo el panel para la foto.",
       missedRows: "A esa foto le faltan filas. Toca Tomar foto.",
       front: "Foto tomada. Ahora gira al frente para ver el nombre.",
       skipPhoto: "Omitir foto",
@@ -43,7 +43,13 @@ export default {
     inDoubt: "leído, pero con dudas",
     stillReading: "aún leyendo",
     done: "Listo",
-    still: { hold: "No te muevas…" },
+    still: { hold: "No te muevas…", taken: "Foto tomada" },
+    sign: {
+      whole: "Muestra todo el panel",
+      front: "Gira al frente",
+      tap: "Toca Tomar foto",
+      hold: "No te muevas",
+    },
     another: {
       done: "Listo, otro más",
       taken: "Leído. Toca Listo para revisarlo.",

@@ -119,6 +119,8 @@ type TextCapturePlugin = {
   addListener(event: "text", fn: (seen: Seen) => void): Promise<Handle>;
   addListener(event: "ended", fn: (end: { why: string }) => void): Promise<Handle>;
   addListener(event: "light", fn: (light: { on: boolean }) => void): Promise<Handle>;
+  /** The running camera's own photo is taken: the thing may move. An iPhone's alone. */
+  addListener(event: "shot", fn: () => void): Promise<Handle>;
   addListener(event: "weighed", fn: (weighed: LightWeighed) => void): Promise<Handle>;
   addListener(event: "page", fn: (at: { page: number }) => void): Promise<Handle>;
 };
@@ -196,6 +198,10 @@ function watch(add: Adds): () => void {
 /** Told when the light goes on by itself (`settleLight`, or the same light back), or out. Gives back its end. */
 export const watchLight = (told: (on: boolean) => void) =>
   watch((capture, live) => capture.addListener("light", ({ on }) => live() && told(on)));
+
+/** Told as the running camera has its photo (`takeStill`, which answers a moment later). Gives back its end. */
+export const watchShot = (told: () => void) =>
+  watch((capture, live) => capture.addListener("shot", () => live() && told()));
 
 /** Told how dark a scan was found, as the light is settled. Only the label check's build says it. */
 export const watchWeighed = (told: (weighed: LightWeighed) => void) =>

@@ -136,10 +136,11 @@ const servingsOf = (row: Placed, rows: readonly Placed[]): Placed | undefined =>
       Math.abs(middle(one) - middle(row)) < 0.6 * Math.max(one.box.height, row.box.height),
   );
 
-/** What the reader takes for other letters in a panel's small amounts: "Og" is 0 g, "2meg" is 2 mcg. */
+/** What the reader takes for other letters in a panel's small amounts: "Og" is 0 g, "Calories O" none, "2meg" is 2 mcg. */
 const mended = (text: string) =>
   text
     .replace(/(?<![\p{L}\p{N}])[oO](?=\s*m?c?g(?![\p{L}\p{N}]))/gu, "0")
+    .replace(/(\bcalories\W{1,3})o(?![\p{L}\p{N}])/giu, "$10")
     .replace(/(\d\s*)meg(?!\p{L})/giu, "$1mcg");
 /** A comma read in "Includes 10g, Added Sugars" parts nothing: the name is after its amount. As long as before, for the places in it. */
 const ofAdded = (text: string) =>
@@ -517,8 +518,8 @@ export function servingVolume(serving: string): number | null {
 /** What a US label takes a kitchen measure to hold, in mL. */
 const MEASURES: readonly [RegExp, number][] = [
   [/^cups?$/i, 240],
-  [/^(?:tbsp|tablespoons?)$/i, 15],
-  [/^(?:tsp|teaspoons?)$/i, 5],
+  [/^(?:tbsps?|tablespoons?|cdas?|cucharadas?)$/i, 15],
+  [/^(?:tsps?|teaspoons?|cdtas?|cditas?|cucharaditas?)$/i, 5],
 ];
 /** A serving in a kitchen measure as mL ("1 1/2 cups"), only ever a guess; null for any other. */
 export function measureVolume(serving: string): number | null {
@@ -528,6 +529,13 @@ export function measureVolume(serving: string): number | null {
   const count = plain ? Number(plain) : Number(whole ?? 0) + Number(top) / Number(under);
   return each && Number.isFinite(count) && count > 0 ? Math.round(count * each) : null;
 }
+
+/** Whether a serving is a drink's: a volume, but by the spoon, as a sauce or a dressing is ("2 tsp (10 mL)"). */
+export const isDrunk = (serving: string): boolean =>
+  servingVolume(serving) !== null &&
+  !(serving.match(/\p{L}+/gu) ?? []).some((word) =>
+    MEASURES.some(([name, mL]) => mL < 50 && name.test(word)),
+  );
 
 /** Whether a serving says what it weighs: no drink's does. */
 export const servingWeighs = (serving: string): boolean => /\d\s*(?:g|grams?|oz)(?!\p{L})/iu.test(serving);

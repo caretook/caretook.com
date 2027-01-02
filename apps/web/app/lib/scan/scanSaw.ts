@@ -34,6 +34,7 @@ export type ScanSaw =
   /** It went on after that: "Keep scanning", or by itself where nothing ends it (`endless`). */
   | { saw: "on"; at: number }
   | { saw: "camera"; state: CaptureState; reader?: CaptureReader }
+  | { saw: "panel"; moment: PanelMoment }
   /** Whether the phone's light was asked for, as the camera starts. */
   | { saw: "light"; wanted: unknown }
   /** What the phone answered to a tap on the light. What it does by itself it tells on its own (`watchLight`). */
@@ -42,6 +43,11 @@ export type ScanSaw =
   | { saw: "done" }
   /** What the screen takes the thing for and the word it shows in its band now, with the fields that word names. */
   | { saw: "says"; kind: ScanKind | null; cue: ScanCue | "none" | null; lacks: readonly string[] };
+/**
+ * On a facts panel's way to its photo: first seen; `whole` in view, again each time it moved; `still` long enough;
+ * the photo `asked` of the camera with no tap; the camera has it (`shot`, a tap's too).
+ */
+export type PanelMoment = "known" | "whole" | "still" | "asked" | "shot";
 /** How a photo came: the running camera's own (`live`), taken just now (`taken`), by the scan with no tap (`byItself`). */
 export type PhotoHow = { live: boolean; taken: boolean; byItself?: boolean; told?: object };
 /** `joined` with what the scan had, `alone` in its place, or `refused`, with what it had left as it was. */

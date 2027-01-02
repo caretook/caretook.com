@@ -773,6 +773,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// a shiny box may be lost in it. Of two the one with more words stands. `itself`: nobody
     /// tapped for it, for the log alone. The camera is waited for and never obeyed: its light may say for ever that it
     /// isn't at rest (B-5788), so a photo is always taken, and judged by what it shows.
+    /// The page is told (`shot`) as the photo is in hand, before the scanner is back: its count ends there.
     @objc func photo(_ call: CAPPluginCall) {
         let words = call.getBool("words") ?? false
         let itself = call.getBool("itself") ?? false
@@ -906,6 +907,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 times["again"] = passed()
             }
         }
+        // The photo is in hand, and no other is taken: the page says so now, not once the scanner is back.
+        if data != nil, mine == self.turn { notifyListeners("shot", data: [:]) }
         let near = focus.map { $0 <= StillTaker.nearest } ?? false
         if free { self.returns.giveBack { await taker.stop() } }
         let released = await self.returns.allBack(within: .seconds(2))

@@ -210,15 +210,15 @@ describe("a food's panel photographed again from its check", () => {
 });
 
 it("offers the front's own words as names where no list has one, and keeps them a place beside the group's", () => {
-  const front = { text: "", rows: ["CITRUS CRUNCH", "Handcrafted Since"], guesses: ["Citrus Crunch"] };
+  const front = { text: "", rows: ["ZINGO CRUNCH", "Handcrafted Est."], guesses: ["Zingo Crunch"] };
   const asked = (name: ScannedNutrition["name"]) => check({ ...CEREAL, name }).asks()[0]!;
   expect(asked(front).answers.map(({ value }) => value)).toEqual([
     "Crunch Bar",
     "Oat Crunch",
-    "Citrus Crunch",
+    "Zingo Crunch",
   ]);
-  const alone = asked({ ...front, rows: ["CITRUS TWIST"], guesses: ["Citrus Twist"] });
-  expect(alone.answers).toEqual([{ value: "Citrus Twist" }]);
+  const alone = asked({ ...front, rows: ["ZINGO SPLASH"], guesses: ["Zingo Splash"] });
+  expect(alone.answers).toEqual([{ value: "Zingo Splash" }]);
   expect(alone.typed).toBeUndefined();
   // Only ever picked.
   expect(check({ ...CEREAL, name: front }).row().values.name).toBeUndefined();

@@ -127,9 +127,9 @@ describe("a food's check", () => {
   });
 
   test("a front no list knows offers its own words to tap, and one tap answers", async () => {
-    await open({ ...CEREAL, name: { text: "", rows: ["CITRUS TWIST"], guesses: ["Citrus Twist"] } });
+    await open({ ...CEREAL, name: { text: "", rows: ["ZINGO SPLASH"], guesses: ["Zingo Splash"] } });
     expect(at('[data-scan-ask="name"] input')).toBeNull();
-    await answer("name", "Citrus Twist");
+    await answer("name", "Zingo Splash");
     await expect.poll(asked).toBe("had");
   });
 

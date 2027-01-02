@@ -1248,8 +1248,11 @@ describe("a food's package", () => {
     const clock = scanClock();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
-    // A row the moving camera never reads: a photo is asked for.
-    const unread = PLAIN.filter(({ text }) => !text.startsWith("Potassium"));
+    // Its last rows are never in view: a photo is asked for, and no whole panel takes it by itself.
+    const unread = PLAIN.slice(
+      0,
+      PLAIN.findIndex(({ text }) => text.startsWith("Potassium")),
+    );
     clock.eachRead((read) => void capture.turn(shown(unread), read));
     await expect.poll(scanCue).toBe("photo");
     await shoot(PLAIN);
