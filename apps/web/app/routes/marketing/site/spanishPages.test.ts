@@ -19,6 +19,7 @@ import { contentEs as faqEs, faqItemsEs } from "../faq/content.es";
 import { content as features } from "../features/content";
 import { contentEs as featuresEs } from "../features/content.es";
 import { homeContentEs } from "../home/content.es";
+import { contentEs as videoEs } from "../video/content.es";
 import { marketingRoutes } from "../routes";
 import { MARKETING_PAGES, pageAt, pageLanguages, pagePath, waitlistPath } from "./pages";
 import { pageMeta } from "./meta";
@@ -106,6 +107,7 @@ describe("the site's pages in Spanish", () => {
       termsEs,
       healthDataEs,
       deleteAccountEs,
+      videoEs,
     ]) {
       expect(meta.description).toMatch(/caretook/i);
       expect(meta.description.length).toBeLessThanOrEqual(200);

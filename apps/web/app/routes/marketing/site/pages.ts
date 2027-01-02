@@ -20,6 +20,8 @@ export type MarketingPage = {
   area: MarketingArea;
   /** Shown in the header's nav (and the phone menu). */
   header?: boolean;
+  /** Nothing on the site links to it, nor the sitemap: only its own Share button hands out its address. */
+  unlinked?: boolean;
   /** The languages besides English the page is written in. */
   translations?: readonly Language[];
 };
@@ -48,6 +50,7 @@ export const MARKETING_PAGES = [
   },
   { id: "accessibility", path: "/accessibility", label: "Accessibility", area: "site", translations: ["es"] },
   { id: "support", path: "/support", label: "Support us", area: "site", translations: ["es"] },
+  { id: "video", path: "/video", label: "Video", area: "site", unlinked: true, translations: ["es"] },
 ] as const satisfies readonly MarketingPage[];
 
 export type MarketingPageId = (typeof MARKETING_PAGES)[number]["id"];
@@ -85,6 +88,11 @@ export const translatedRouteId = (id: MarketingPageId, language: Language) => `$
 /** Every page in every language it's written in, English first within a page. */
 export const SITE_ADDRESSES = MARKETING_PAGES.flatMap((page) =>
   pageLanguages(page.id).map((language) => ({ id: page.id, language, path: pagePath(page.id, language) })),
+);
+
+/** The addresses of the pages nothing links to. */
+export const UNLINKED_PATHS: readonly string[] = SITE_ADDRESSES.filter(({ id }) => pageOf(id).unlinked).map(
+  ({ path }) => path,
 );
 
 /** The page at an address (a trailing slash allowed), with its language, or null off the site. */

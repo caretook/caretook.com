@@ -17,7 +17,11 @@ const player = () => document.querySelector("video");
 const asked = () =>
   performance.getEntriesByType("resource").filter(({ name }) => name.includes("made-up-film")).length;
 
-afterEach(() => void vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  // What `offer` put over the browser's own.
+  for (const key of ["share", "canShare", "clipboard"] as const) Reflect.deleteProperty(navigator, key);
+});
 
 test("nothing of the film loads or plays until it is asked for; the press starts it and hands the keyboard to the player", async () => {
   const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
@@ -95,8 +99,8 @@ test("the film's words are out of sight but not out of reach: shown on focus, an
   expect(summary.closest("[aria-hidden], [inert]")).toBeNull();
   expect(inSight()).toBe(false);
 
-  await userEvent.tab();
-  await userEvent.tab();
+  // Past Play and Share.
+  for (let stop = 0; stop < 3; stop++) await userEvent.tab();
   expect(document.activeElement).toBe(summary);
   expect(inSight()).toBe(true);
   await userEvent.keyboard("{Enter}");
@@ -105,6 +109,44 @@ test("the film's words are out of sight but not out of reach: shown on focus, an
   expect(inSight()).toBe(true);
   summary.click();
   await expect.poll(inSight).toBe(false);
+});
+
+/** What the browser offers to share with, for one test. */
+const offer = (own: Partial<Record<"share" | "canShare" | "clipboard", unknown>>) => {
+  for (const key of ["share", "canShare", "clipboard"] as const)
+    Object.defineProperty(navigator, key, { value: own[key], configurable: true });
+};
+const PAGE = () => `${location.origin}/video`;
+const shareButton = () => page.getByRole("button", { name: words.share.label, exact: true });
+
+test("Share hands the share sheet the video page's own address, and says nothing when it is dismissed", async () => {
+  const share = vi.fn().mockRejectedValue(new DOMException("dismissed", "AbortError"));
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  offer({ share, clipboard: { writeText } });
+  await open(FILM);
+  await userEvent.click(shareButton());
+  expect(share).toHaveBeenCalledExactlyOnceWith({ title: words.label, url: PAGE() });
+  await expect.element(page.getByRole("status")).toBeEmptyDOMElement();
+  expect(writeText).not.toHaveBeenCalled();
+});
+
+test("with no share sheet, Share copies the address and says so for a moment, aloud too", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  offer({ clipboard: { writeText } });
+  await open(FILM);
+  await userEvent.click(shareButton());
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(PAGE());
+  await expect.element(page.getByRole("button", { name: words.share.copied })).toBeVisible();
+  await expect.element(page.getByRole("status")).toHaveTextContent(words.share.copied);
+  await expect.element(shareButton()).toBeVisible();
+  await expect.element(page.getByRole("status")).toBeEmptyDOMElement();
+});
+
+test("where the copy is refused, the address is shown to copy by hand", async () => {
+  offer({ clipboard: { writeText: vi.fn().mockRejectedValue(new DOMException("no", "NotAllowedError")) } });
+  await open(FILM);
+  await userEvent.click(shareButton());
+  await expect.element(page.getByText(PAGE())).toBeVisible();
 });
 
 test("with no film uploaded, its still stands alone, with nothing to press", async () => {

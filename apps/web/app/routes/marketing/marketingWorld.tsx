@@ -18,6 +18,7 @@ import * as privacy from "./privacy/route";
 import { MARKETING_LINKS } from "./site/pages";
 import * as support from "./support/route";
 import * as terms from "./terms/route";
+import * as video from "./video/route";
 
 // The marketing site on the test device: the real layout (skip link, header,
 // footer) around each page, as routes/marketing/routes.ts nests them. The
@@ -36,6 +37,7 @@ const PAGES: [string, RouteModule][] = [
   ["/health-data-privacy", healthDataPrivacy],
   ["/delete-account", deleteAccount],
   ["/support", support],
+  ["/video", video],
 ];
 
 /** The translated pages, each its own module again at its Spanish address, under an id naming the language (routes.ts). */
@@ -51,6 +53,7 @@ const SPANISH: [string, string, RouteModule][] = [
   ["health-data-privacy", "/es/health-data-privacy", healthDataPrivacy],
   ["delete-account", "/es/delete-account", deleteAccount],
   ["support", "/es/support", support],
+  ["video", "/es/video", video],
 ];
 
 /** Where the site's links leave it (sign-in, access codes): a stand-in page each, so `location()` follows. */
