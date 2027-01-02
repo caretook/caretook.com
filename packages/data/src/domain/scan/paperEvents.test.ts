@@ -1173,14 +1173,19 @@ describe("what is no visit, and what is one", () => {
   });
 
   it("is none under a follow-up heading either, called off or only paid till", () => {
-    expect(
-      next("Your appointment on January 9, 2027 at 9:20 AM replaces the one cancelled last week."),
-    ).toHaveLength(1);
+    for (const line of [
+      "Your appointment on January 9, 2027 at 9:20 AM replaces the one cancelled last week.",
+      "Appointment January 9, 2027 at 9:20 AM to replace your cancelled visit.",
+      "Your visit on January 9, 2027 at 9:20 AM will replace the cancelled one.",
+      "This is a replacement for your cancelled visit: January 9, 2027 at 9:20 AM with Dr. Fenn.",
+    ])
+      expect(next(line), line).toHaveLength(1);
     for (const line of [
       "Your appointment on January 9, 2027 at 9:20 AM will be cancelled.",
       "Your insurance covers visits through January 9, 2027.",
       "Therapy visits through January 9, 2027",
       "Your knee replacement on January 9, 2027 at 9:20 AM has been cancelled.",
+      "Your surgery to replace your knee on January 9, 2027 at 9:20 AM has been cancelled.",
     ])
       expect(next(line), line).toEqual([]);
   });
@@ -1204,6 +1209,9 @@ describe("what is no visit, and what is one", () => {
     expect(next("Patient was seen 11/3/2030 for knee pain", "3/9/2031 Cast check")).toMatchObject([
       { name: "Cast check", when: "2031-03-09" },
     ]);
+    expect(
+      next("Patient was seen 11/3/2030 for knee pain.", "Next appointment: 3/9/2031 Cast check"),
+    ).toMatchObject([{ name: "Cast check", when: "2031-03-09" }]);
     expect(next("Patient has an appointment 11/3/2030", "3/9/2031 Cast check")).toHaveLength(2);
   });
 
