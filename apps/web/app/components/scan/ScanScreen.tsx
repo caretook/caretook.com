@@ -16,7 +16,7 @@ import { ScanExamples, useExampleNow } from "~/components/display-scan/ScanExamp
 import { useText } from "~/lib/i18n/useText";
 import { nativePlatform } from "~/lib/native/platform";
 import { MarksOver } from "~/lib/native/systemBars";
-import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
+import { buzz, openPhoneSettings, takeStill, watchShot } from "~/lib/native/textCapture";
 import { FILE_ACCEPT, PDF_ACCEPT, PICTURE_ACCEPT } from "~/lib/scan/readStill";
 import { pagesSaid } from "~/lib/scan/scanFound";
 import type { ScanHold, ScanMoment, ScanWay } from "~/lib/scan/scanRow";
@@ -30,6 +30,7 @@ import { ScanFoot } from "./ScanFoot";
 import { dropKeptLight, lightAtOpen } from "~/lib/scan/scanLight";
 import { ScanLight, useHasLight } from "./ScanLight";
 import { ScanOutline } from "./ScanOutline";
+import { ScanCount, ScanSign } from "./ScanSign";
 import type { NotOnPhoneWhy } from "~/components/ui";
 import type { GuideKind } from "./ScanStartGuide";
 import { ScanStartGuide } from "./ScanStartGuide";
@@ -384,6 +385,7 @@ function Screen<Kind extends string>({
       return byItself ? undefined : scan.pick(photo.current);
     }
     setShooting(true);
+    setShot(null);
     setAgain(false);
     const mine = ++turn.current;
     inShoot.current = mine;
@@ -408,6 +410,22 @@ function Screen<Kind extends string>({
     }
     take(still.picture, { live: true, taken: true, byItself, near: !!still.near, told: still.told });
   };
+  /** The phone says when it has the photo, so a count can lead up to it. */
+  const counts = nativePlatform() === "ios";
+  /** The photo is in hand: said for a moment (`now`), though the camera may be at it a little longer. */
+  const [shot, setShot] = useState<"now" | "past" | null>(null);
+  const caught = useEffectEvent(() => {
+    if (!inShoot.current) return;
+    onSaw?.({ saw: "panel", moment: "shot" });
+    void buzz();
+    setShot("now");
+  });
+  useEffect(() => (counts ? watchShot(() => caught()) : undefined), [counts]);
+  useEffect(() => {
+    if (shot !== "now") return;
+    const timer = setTimeout(() => setShot("past"), SHOT_MS);
+    return () => clearTimeout(timer);
+  }, [shot]);
   const snap = useEffectEvent(() => void (!busy && shoot(true)));
   useEffect(() => {
     // After this render is done with: it sets the screen's state.
@@ -786,7 +804,7 @@ function Screen<Kind extends string>({
   // A page is a photo's: nothing the live scan said of a label holds for it. A photo on its way, or one that
   // didn't come, is said before anything the scan says.
   const cue =
-    shooting || again || scan.steadying || scan.kind === "page"
+    shooting || again || scan.kind === "page"
       ? null
       : scan.step
         ? scan.step
@@ -796,6 +814,23 @@ function Screen<Kind extends string>({
             ? "none"
             : null;
   const lacks = (note.kind === "read" && note.lacks) || [];
+  /** What the scan waits for the person to do, in the middle of the picture: never while it reads by itself. */
+  const sign: "whole" | "front" | "tap" | "far" | null =
+    busy || !running || scan.resting || picking
+      ? null
+      : cue === "photo"
+        ? scan.watches
+          ? "whole"
+          : "tap"
+        : cue === "front"
+          ? scan.frontInView
+            ? null
+            : "front"
+          : cue === "far"
+            ? "far"
+            : scan.asksPhoto || (scan.seesDevice && row.hold !== "photo") || again
+              ? "tap"
+              : null;
   const tellSays = useEffectEvent(() => onSaw?.({ saw: "says", kind: scan.kind ?? null, cue, lacks }));
   const lacking = lacks.join();
   useEffect(() => tellSays(), [scan.kind, cue, lacking]);
@@ -923,7 +958,12 @@ function Screen<Kind extends string>({
                   size={scan.kind === "page" || asks === "photo" || asks === "another" ? "page" : "small"}
                   ahead={showsExamples && example === "list" ? photoHint : 0}
                 >
-                  {showsExamples && (
+                  {shot === "now" || (shooting && !shot) ? (
+                    <ScanCount counts={counts} shot={shot !== null} />
+                  ) : (
+                    sign && <ScanSign>{t(sign === "far" ? "farther" : `sign.${sign}`)}</ScanSign>
+                  )}
+                  {showsExamples && !sign && !shooting && (
                     <ScanExamples
                       kinds={drawn}
                       onShow={(kind) => {
@@ -1012,7 +1052,7 @@ function Screen<Kind extends string>({
                 )}
                 <ScanBand
                   how={
-                    shooting || scan.steadying
+                    shooting
                       ? t("still.hold")
                       : again
                         ? t("display.noPhoto")
@@ -1022,6 +1062,8 @@ function Screen<Kind extends string>({
                           : how
                   }
                   cue={cue}
+                  // A panel's next line says of itself that the photo is taken.
+                  said={shooting && !shot ? t("still.hold") : shot && !scan.step ? t("still.taken") : ""}
                   lacks={lacks}
                   panel={scan.panel?.kind ?? "supplement"}
                   missed={scan.missedRows}
@@ -1327,6 +1369,8 @@ const STANDS: readonly ScanCue[] = ["enough", "check", "either", "ready", "photo
 const PANELS = { drug: "Drug Facts", supplement: "Supplement Facts", nutrition: "Nutrition Facts" } as const;
 /** The ways that hand the scan over as it is. */
 const HANDS_OVER: readonly ScanWay[] = ["done", "skipPhoto", "skip"];
+/** "Photo taken" stands in the picture this long: about one beat of the count. */
+const SHOT_MS = 600;
 /** The band names this many of the fields still empty: more would be a list to read, and the fields show below. */
 const LACKS_NAMED = 2;
 
@@ -1339,6 +1383,7 @@ const LACKS_NAMED = 2;
 function ScanBand({
   how,
   cue,
+  said,
   lacks,
   panel,
   missed,
@@ -1347,6 +1392,8 @@ function ScanBand({
 }: {
   how: string;
   cue: ScanCue | "none" | null;
+  /** With no cue, what a screen reader is told of a photo on its way. */
+  said: string;
   lacks: readonly string[];
   panel: PanelKind;
   missed: boolean;
@@ -1385,7 +1432,7 @@ function ScanBand({
       })}
       {/* Said once as it comes: a face that only shows itself isn't. */}
       <p className="sr-only" aria-live="polite">
-        {cue && says(cue)}
+        {cue ? says(cue) : said}
       </p>
     </div>
   );

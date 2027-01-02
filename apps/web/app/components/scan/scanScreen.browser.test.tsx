@@ -1960,8 +1960,15 @@ describe("a food's package beside a medicine's reader", () => {
     // Two rows alone, before the heading is in view, fill a medicine's name and strength.
     const { onDone, turnTo, shoot } = await start(rows([{ text: "Calcium 260mg" }, { text: "Iron 8mg" }]));
     await expect.poll(shownFields).toMatch(/260 ?mg/);
-    // A row the moving camera never reads: only a photo is sure of the rest.
-    turnTo(rows(PLAIN.filter(({ text }) => !text.startsWith("Potassium"))));
+    // Its last rows are never in view: only a photo is sure of the rest, and no whole panel takes it by itself.
+    turnTo(
+      rows(
+        PLAIN.slice(
+          0,
+          PLAIN.findIndex(({ text }) => text.startsWith("Potassium")),
+        ),
+      ),
+    );
     await expect.poll(cue).toBe("photo");
     expect(shownFields()).not.toMatch(/260|Calcium/);
     expect(shownFields()).toContain("Nutrition Facts");
@@ -2000,6 +2007,34 @@ describe("a food's package beside a medicine's reader", () => {
     expect(found?.pictures).toBeUndefined();
     expect(draftOf(onDone)).toMatchObject({ name: { text: "Crunch" }, calories: { amount: 230 } });
     expect(JSON.stringify(draftOf(onDone))).not.toContain("doubt");
+  });
+
+  test("a whole panel held still is photographed at once: the box says what to do, counts to the photo, and says it is taken", async () => {
+    const sign = () => document.querySelector("[data-scan-sign]")?.textContent;
+    const count = () => document.querySelector("[data-scan-count]")?.getAttribute("data-scan-count");
+    const canvas = Object.assign(document.createElement("canvas"), { width: 40, height: 40 });
+    canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+    capture.photo = canvas.toDataURL("image/jpeg").split(",")[1]!;
+    capture.still = { lines: [...PLAIN], barcodes: [], pages: 1, pagesRead: 1 };
+    let answer = () => {};
+    capture.photoWait = new Promise((resolve) => (answer = resolve));
+    // Rows the moving camera never reads, and the panel's end out of view.
+    const unread = PLAIN.slice(0, 9);
+    const { turnTo } = await start(rows(unread));
+    await expect.poll(sign).toBe("Show the whole panel");
+    expect(capture.photos).toBe(0);
+    turnTo(rows([...unread, { text: "Ingredients: made-up oats, honey" }, { text: "made-up words" }]));
+    await expect.poll(() => capture.photos).toBe(1);
+    await expect.poll(count).toBe("1");
+    expect(sign()).toBeUndefined();
+    const buzzes = capture.buzzes;
+    capture.shoots();
+    await expect.poll(count).toBe("shot");
+    expect(capture.buzzes).toBe(buzzes + 1);
+    answer();
+    await expect.poll(sign).toBe("Turn to the front");
+    turnTo(front);
+    await expect.poll(sign).toBeUndefined();
   });
 
   test("a front shown before its panel names the food, and isn't asked for again", async () => {

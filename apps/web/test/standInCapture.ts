@@ -142,6 +142,8 @@ export const capture = {
     tell("light", { on: (capture.light = false) });
     tell("light", { on: (capture.light = true) });
   },
+  /** An iPhone has the photo it was asked for, a moment before it answers. */
+  shoots: () => tell("shot", undefined),
   /** The camera ends by itself. */
   end: (why: CaptureFailure) => {
     capture.running = capture.held = capture.light = false;

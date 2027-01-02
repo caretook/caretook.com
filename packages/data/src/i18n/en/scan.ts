@@ -27,7 +27,7 @@ export const scan = defineNamespace("scan", {
   // A box's facts panel, with more in it than a moving camera reads: one photo does.
   panel: {
     // `panel`: its heading as printed, in English on every box.
-    photo: "{{panel}}: fill the box and hold still for a photo.",
+    photo: "{{panel}}: show the whole panel for a photo.",
     missedRows: "That photo missed some rows. Tap Take Photo.",
     front: "Photo taken. Now turn to the front for the name.",
     skipPhoto: "Skip photo",
@@ -50,7 +50,15 @@ export const scan = defineNamespace("scan", {
   done: "Done",
   // Where one scan follows another (Jot): beside Done, over the camera once the last one is handed on, and
   // how many wait.
-  still: { hold: "Hold still…" },
+  still: { hold: "Hold still…", taken: "Photo taken" },
+  // In the middle of the picture, where the eye is: a few words of the line under it, while the scan waits for the
+  // person. `tap` holds the button's own name.
+  sign: {
+    whole: "Show the whole panel",
+    front: "Turn to the front",
+    tap: "Tap Take Photo",
+    hold: "Hold still",
+  },
   another: {
     done: "Done, scan another",
     taken: "Read. Tap Done to check it.",

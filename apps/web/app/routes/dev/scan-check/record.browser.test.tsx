@@ -205,7 +205,7 @@ const rows = (lines: readonly ScanLine[]) => ({ lines: lines.map(({ text }) => (
 
 test("records a food as Jot scans it: its panel's photo, its front, its check, and what was changed there", async () => {
   onPhone();
-  // The camera never reads one row: only a photo is sure of the panel, so the scan asks for one.
+  // The camera never reads one row: only a photo is sure of the panel, which the scan takes as it stands whole and still.
   let side: Parameters<typeof capture.turn>[0] = rows(
     PLAIN.filter(({ text }) => !text.startsWith("Potassium")),
   );
@@ -213,10 +213,8 @@ test("records a food as Jot scans it: its panel's photo, its front, its check, a
   photographs(PLAIN);
   await opens();
   await button("Start").click();
-  await expect.poll(scanCue).toBe("photo");
   // As in Jot: no words to paste.
   await expect.element(button("Paste text")).not.toBeInTheDocument();
-  await button("Take Photo").click();
   await expect.poll(scanCue).toBe("front");
   side = { lines: FRONT.map(({ text, box }) => ({ text, height: box!.height * 200 })) };
   await expect.poll(scanCue).toBe("enough");
@@ -248,6 +246,9 @@ test("records a food as Jot scans it: its panel's photo, its front, its check, a
   expect(first).toMatchObject({ of: "nutritionLabel", mode: "app", header: { ownFoods: "none" } });
   expect(first?.states).toMatchObject({ calories: "right", protein: "wrong", totalFat: "right" });
   expect(first?.states).not.toHaveProperty("had");
+  // How long its photo took, moment by moment.
+  const moments = first?.events?.flatMap(({ what, moment }) => (what === "panel" ? [moment] : []));
+  expect([...new Set(moments)].slice(0, 4)).toEqual(["known", "whole", "still", "asked"]);
   expect(first?.reading?.values).toMatchObject({ calories: "230", sodium: "1160 mg" });
   expect(whats(first)).toEqual(expect.arrayContaining(["photo", "check", "corrected", "left"]));
   const check = first?.events?.find(({ what }) => what === "check");
