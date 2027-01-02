@@ -8436,6 +8436,10 @@ const OWN_SUBJECT = new RegExp(
   "iu",
 );
 
+/** … and one that opens with who it is about: "Mom slept well.", not "Mom too." */
+const OWN_PERSON =
+  /^(?:mom|mum|mommy|mama|dad|daddy|papa|grandma|grandpa)\s+(?!(?:and|or|too|also|only|again)(?![\p{L}\p{N}]))\p{L}/iu;
+
 /** What a part's best reading logs: its kind, the medication, pass, vitals or providers it names, its status and time. */
 const entryOf = (part: QuickEntryPart) => {
   const { kind, actions } = best(part);
@@ -8476,6 +8480,8 @@ const mayJoin = (
   read.every(addsNothing) &&
   (run.every(addsNothing) ||
     (!OWN_SUBJECT.test(sentence.chunk) &&
+      // After one not given it may be why: "Skipped metformin. Mom was asleep."
+      !(OWN_PERSON.test(sentence.chunk) && run.length > 0 && doseStatusOf(run.at(-1)!) === "given") &&
       !saysDose(sentence.chunk, context) &&
       !(opensNegated(sentence) && mentionsMedication(sentence, context)) &&
       tokenize(sentence.chunk).length <= DETAIL_WORDS));

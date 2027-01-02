@@ -370,6 +370,16 @@ describe("the same words that take nothing back", () => {
       ["dose 0 1 tablet 2:00 PM", "note", "dose 1 1 tablet 2:00 PM"],
     ],
     [
+  test("a sentence about Mom is a note of its own after a dose given, and why one wasn't stays with it", () => {
+    const notes = (line: string) =>
+      parseQuickEntry(line, context).parts.map((part) => {
+        const action = part.readings[0]!.actions[0]!;
+        return action.type === "logDose" ? action.note : action.type;
+      });
+    expect(notes("Gave metformin. Mom slept well")).toEqual([null, "addNote"]);
+    expect(notes("Skipped metformin. Mom was asleep")).toEqual(["Mom was asleep"]);
+  });
+
       "Gave metformin. Hold on, gave lisinopril",
       ["dose 0 1 tablet 2:00 PM", "note", "dose 1 1 tablet 2:00 PM"],
     ],
