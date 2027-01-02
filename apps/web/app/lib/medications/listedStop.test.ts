@@ -1,11 +1,12 @@
 import { expect, test } from "vitest";
+import type { ListCheckField } from "./listedStop";
 import { isStoppedHere, listedStop } from "./listedStop";
 
 const NOW = { today: "2026-12-20", dayFirst: false };
 const one = (id: string, name: string, strength: string | null) => ({ id, name, strength });
 const row = (id: number, name: string, strength = "", doubt: "stopped" | null = "stopped", said = "") => ({
   id,
-  values: { name, ...(strength && { strength }) },
+  values: { name, ...(strength && { strength }) } as Partial<Record<ListCheckField, string>>,
   doubt,
   source: `${name} ${strength} ${said || (doubt ? "Discontinued" : "Active")}`,
 });
