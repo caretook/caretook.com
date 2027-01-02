@@ -73,6 +73,7 @@ import {
   toLocalTimestamp,
   toTimelineEntry,
 } from "../timeline/timeline.sync";
+import { keptStopDay } from "../medications/scannedMedications";
 
 // A read paper's save on this device, and its Undo. One save is one local transaction, so the group never
 // has half a paper: the new contacts, the new medications (each before its "started" entry), the changes and
@@ -308,10 +309,9 @@ export const savePaper = async (
     if (!before) return { ...medicationGone, row };
     // A paper dated before the day the medication says it started (the day it was added, often) can't stop it
     // on its own day: it is stopped on a day nobody knows.
-    const patch =
-      asked.stoppedOn && before.startedOn && asked.stoppedOn < before.startedOn
-        ? { ...asked, stoppedOn: null }
-        : asked;
+    const patch = asked.stoppedOn
+      ? { ...asked, stoppedOn: keptStopDay(asked.stoppedOn, before.startedOn) }
+      : asked;
     // Each write is planned from the medication as it is now: a second one of the same would not see the first.
     if (changed.has(id)) return { ...changedTwice, row };
     if (!asJudged(before, judged)) return { ...changedSince, row };

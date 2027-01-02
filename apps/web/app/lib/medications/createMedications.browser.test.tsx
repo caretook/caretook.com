@@ -12,7 +12,7 @@ import { describe, expect, test, vi } from "vitest";
 import { openDevice } from "../../../test/device";
 import { GROUP, LISINOPRIL, world } from "../../routes/app/groups/medications/medicationWorld";
 import type { RecentAction } from "../app-shell/recentActions";
-import { addScannedMedications } from "./addScannedMedications";
+import { addScannedMedications, stoppedByList } from "./addScannedMedications";
 import { entriesQuery, readRows } from "../timeline/timeline.sync";
 import { medicationList } from "./medicationList";
 import { tagNewRecords } from "../tags/tags.sync";
@@ -247,6 +247,31 @@ describe("addScannedMedications with updates", () => {
       update: 0,
     });
     expect(await stored(db, LISINOPRIL.id)).toMatchObject({ strength: "10 mg", dose: "2 tablets" });
+  });
+
+  test("a stop keeps the day a list prints, is refused over a changed medication, and its Undo leaves one somebody wrote on since", async () => {
+    const { db } = await device();
+    const { id, name, strength, startedOn } = await stored(db, LISINOPRIL.id);
+    const day = startedOn ?? "2026-03-02";
+    const stop = { id, name, strength, ...stoppedByList(day) };
+    expect((await addScannedMedications(db, GROUP, [], shown, [stop])).ok).toBe(true);
+    expect(await stored(db, id)).toMatchObject({
+      status: "discontinued",
+      stopReason: "other",
+      stoppedOn: day,
+    });
+    expect(await undoOf()).toEqual({ ok: true });
+    expect(await stored(db, id)).toMatchObject({ status: "current", stopReason: null, stoppedOn: null });
+
+    expect((await addScannedMedications(db, GROUP, [], shown, [stop])).ok).toBe(true);
+    // Stopped already, so it is no more the current one the row showed.
+    expect(await addScannedMedications(db, GROUP, [], undefined, [stop])).toMatchObject({
+      ok: false,
+      update: 0,
+    });
+    await db.powersync.execute("UPDATE medication SET stop_note = 'It made her dizzy' WHERE id = ?", [id]);
+    expect((await undoOf()).ok).toBe(false);
+    expect(await stored(db, id)).toMatchObject({ status: "discontinued", stopNote: "It made her dizzy" });
   });
 
   test("a change that lands between the Undo's check and its write is left, and said", async () => {

@@ -23,11 +23,25 @@ import {
   planMedicationUpdate,
   removeMedications,
 } from "./medications.sync";
+import { keptStopDay } from "./scannedMedications";
 
-/** What a list's row writes to the medication the group has: its strength, directions and dose times, no more. */
-type ScannedPatch = Pick<MedicationUpdateInput, "strength" | "directions"> & {
-  schedule?: MedicationSchedule;
-};
+/**
+ * What a list's row writes to the medication the group has: its strength, directions and dose times, or that it was
+ * stopped (`stoppedByList`), no more.
+ */
+type ScannedPatch = Pick<
+  MedicationUpdateInput,
+  "strength" | "directions" | "status" | "stopReason" | "stoppedOn" | "stopNote"
+> & { schedule?: MedicationSchedule };
+
+/**
+ * A medication stopped because a list says so, and since when where it does: why, no list tells. Its Undo clears all
+ * of it, so a note somebody wrote since (`stopNote`) leaves it stopped.
+ */
+export const stoppedByList = (day: string | null): Pick<ScannedUpdate, "patch" | "before"> => ({
+  patch: { status: "discontinued", stopReason: "other", stoppedOn: day, stopNote: null },
+  before: { status: "current" },
+});
 
 /**
  * A list's row as an update of a medication the group has (`listedUpdate`): what it writes, and the same keys'
@@ -158,8 +172,12 @@ export async function addScannedMedications(
   const added = await planMedications(db, groupId, inputs);
   if (!added.ok) return added;
   const writes: ((tx: SyncTx) => Promise<void>)[] = [added.write];
-  for (const [update, { id, patch }] of updates.entries()) {
-    const planned = await planMedicationUpdate(db, id, patch);
+  const patches = updates.map(({ patch }, update) => {
+    if (!patch.stoppedOn) return patch;
+    return { ...patch, stoppedOn: keptStopDay(patch.stoppedOn, checked[update]!.startedOn) };
+  });
+  for (const [update, { id }] of updates.entries()) {
+    const planned = await planMedicationUpdate(db, id, patches[update]!);
     if (!planned.ok) return { ...planned, update };
     if (planned.write) writes.push(planned.write);
   }
@@ -179,7 +197,8 @@ export async function addScannedMedications(
 
   const { medications, entries } = added;
   // A strength goes back as the ingredients it was made from: its text alone would lose what the amounts are for.
-  const written = updates.map(({ id, patch, before }, update): WrittenUpdate => {
+  const written = updates.map(({ id, before }, update): WrittenUpdate => {
+    const patch = patches[update]!;
     if (patch.strength === undefined) return { id, patch, before };
     const { ingredients } = checked[update]!;
     // Not the text too: made from them, it may be longer than a typed strength may be, and be refused.

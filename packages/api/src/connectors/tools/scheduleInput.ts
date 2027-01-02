@@ -24,7 +24,7 @@ import type { ToolContext } from "../registry";
 
 /** What the tools tell an assistant about an unknown schedule. */
 export const UNKNOWN_SCHEDULE_TEXT =
-  "unknown when the source doesn't say when it's taken: never guess times. It never makes a due or missed dose.";
+  "unknown when the source doesn't say when it's taken: never guess times. No dose of it is ever due or listed as not recorded.";
 
 const text = (max: number, what: string) => z.string().trim().max(max).optional().describe(what);
 

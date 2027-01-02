@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { paperConditions } from "./paperConditions";
 import { paperParts } from "./paperParts";
-import { h, p, paper, title } from "./papers.fixture";
+import { h, p, paper, t, title } from "./papers.fixture";
 
 // The conditions a made-up paper lists. Nobody here is real.
 
@@ -217,5 +217,29 @@ describe("a paper's conditions", () => {
         "You came in with a fever and pain in your side and were treated with fluids and antibiotics for three days",
       ),
     ).toEqual([]);
+  });
+
+  it("are without the person another column names beside them, wrapped first name and all", () => {
+    const table = paperParts({
+      lines: paper([
+        [
+          title("After Visit Summary"),
+          h("Problems"),
+          t(
+            ["Gallstone (K80.20) (574.20)", "Ostrow, Delia"],
+            ["Gout (M10.9)", "Vega Salinas,\nRosa"],
+            ["Asthma", "Halden, ARNP\nMarit"],
+          ),
+          p("Shingles"),
+        ],
+      ]),
+      barcodes: [],
+    });
+    expect(paperConditions(table).map(({ reading }) => reading.values.name)).toEqual([
+      "Gallstone",
+      "Gout",
+      "Asthma",
+      "Shingles",
+    ]);
   });
 });

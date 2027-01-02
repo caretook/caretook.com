@@ -503,6 +503,33 @@ describe("a paper's check", () => {
     ).toEqual([{ title: "Cardiology", all_day: 1 }]);
   });
 
+  test("two ticked visits with no day are both marked at Save, and the second stays so once the first has its day", async () => {
+    const device = await open();
+    await pick("pdf", [
+      typed("visit.pdf", [
+        "Discharge Instructions",
+        "Discharged: 12/21/2026",
+        "Follow-up appointments",
+        "See Cardiology in 1 to 2 weeks.",
+        "See Podiatry in 3 weeks.",
+      ]),
+    ]);
+    await tick("Cardiology", NEXT);
+    await tick("Podiatry", NEXT);
+    await userEvent.click(page.elementLocator(await saveButton()));
+    const box = await found(() =>
+      document.querySelector<HTMLInputElement>('[data-scan-open] [data-scan-box="when"]'),
+    );
+    expect(box.closest("[data-scan-open]")?.textContent).toContain("in 1 to 2 weeks");
+    const second = async () => (await row("Podiatry", NEXT)).textContent;
+    await expect.poll(second).toContain("Pick the day first");
+    await userEvent.fill(page.elementLocator(box), "2027-01-04");
+    await userEvent.click(getByCss("[data-scan-done]"));
+    expect((await row("Cardiology", NEXT)).textContent).not.toContain("Pick the day first");
+    expect(await second()).toContain("Pick the day first");
+    expect(await papers(device)).toHaveLength(0);
+  });
+
   test("a medicine on hold says so on the one the group has, and a save changes nothing of it", async () => {
     const device = await open();
     await pick("pdf", [

@@ -1,0 +1,35 @@
+import { expect, test } from "vitest";
+import { stopPrinted } from "./stopPrinted";
+
+const TODAY = "2026-12-20";
+
+test.each([
+  ["Warfarin 5 mg DISCONTINUED 03/02/2026", "2026-03-02"],
+  ["Warfarin 5 mg (stopped 3/2/26)", "2026-03-02"],
+  ["Warfarin 5 mg tablet\tStopped on: Mar 2, 2026", "2026-03-02"],
+  ["Warfarina 5 mg suspendido el 2 de marzo de 2026", "2026-03-02"],
+  ["Warfarin 5 mg\nEnd date: 2026-03-02", "2026-03-02"],
+  // A day that isn't the stop's own, a month alone, two days: none is the day it stopped.
+  ["Warfarin 5 mg started 03/02/2026 Discontinued", undefined],
+  ["Warfarin 5 mg (stopped 3/2026)", undefined],
+  ["Warfarin 5 mg stopped 03/02/2026, discontinued 04/02/2026", undefined],
+  ["Warfarin 5 mg Discontinued", undefined],
+])("%s: stopped on %s", (source, day) => {
+  expect(stopPrinted(source, TODAY)).toEqual(day ? { day } : {});
+});
+
+test("a day that reads two ways where days may come first is no day", () => {
+  expect(stopPrinted("Warfarin 5 mg stopped 03/02/2026", TODAY, true)).toEqual({});
+  expect(stopPrinted("Warfarin 5 mg stopped 25/02/2026", TODAY, true)).toEqual({ day: "2026-02-25" });
+});
+
+test("one on hold, or stopped only later, isn't over", () => {
+  for (const source of [
+    "Lisinopril 10 mg - ON HOLD",
+    "Lisinopril 10 mg (hold until seen)",
+    "Lisinopril 10 mg End date: 01/15/2027",
+  ])
+    expect(stopPrinted(source, TODAY)).toBeNull();
+  // Held first and stopped since.
+  expect(stopPrinted("Lisinopril 10 mg held, then stopped 03/02/2026", TODAY)).toEqual({ day: "2026-03-02" });
+});

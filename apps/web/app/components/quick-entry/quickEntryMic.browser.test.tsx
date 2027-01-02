@@ -7,11 +7,13 @@ import { cleanup } from "vitest-browser-react";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { applyLanguage } from "~/lib/i18n/language";
+import spanish from "../../../../../packages/data/src/i18n/es/jot";
 import { renderWithDevice } from "../../../test/device";
 import { fx, TEST_GROUP } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
 import { capture, dictation as phone, onPhone } from "../../../test/standInCapture";
 import * as timeline from "../../routes/app/groups/timeline/timelineWithBox";
+import { chooseEasyMode } from "../../routes/app/groups/timeline/timelineWorld";
 
 // The box's own microphone, with the phone stood in for: where the button shows, a take from tap to the words
 // in the box, the questions about a heard line, and that nothing is saved by voice. Everything said is made up.
@@ -227,31 +229,44 @@ describe("Jot's microphone", () => {
     expect(document.querySelector("[data-quick-doubt]")?.textContent).toContain("metforman");
   });
 
-  test("in Spanish, which Jot doesn't read: the phone listens in Spanish, and the words save as one plain note, nothing asked", async () => {
-    await applyLanguage("es");
-    const device = await open();
-    const mic = (state: string) =>
-      found(() => document.querySelector<HTMLElement>(`[data-quick-mic="${state}"]`));
-    const field = await found(() =>
-      document.querySelector<HTMLTextAreaElement>("[data-quick-entry] textarea"),
-    );
-    const said = "Mamá tomó la metformina a las ocho, presión 130 sobre 85";
-    phone.says = { text: said, floor: -44 };
-    await userEvent.click(await mic("idle"));
-    await userEvent.click(await mic("listening"));
-    await expect.poll(() => field.value).toBe(said);
-    expect(phone.languages).toEqual(["es"]);
-    expect(doubts()).toEqual([]);
-    expect(cards()).toEqual([]);
-    expect(await device.query(ENTRIES)).toEqual([]);
+  test.each([
+    ["the usual view", false],
+    ["the easy view", true],
+  ])(
+    "in Spanish, which Jot doesn't read, in %s: the phone listens in Spanish, and the words save as one plain note, nothing asked",
+    async (_, easy) => {
+      await applyLanguage("es");
+      if (easy) chooseEasyMode();
+      const device = await open();
+      const mic = (state: string) =>
+        found(() => document.querySelector<HTMLElement>(`[data-quick-mic="${state}"]`));
+      const field = await found(() =>
+        document.querySelector<HTMLTextAreaElement>("[data-quick-entry] textarea"),
+      );
+      expect(!!document.querySelector("[data-easy-timeline]")).toBe(easy);
+      const shown = () => document.querySelector("[data-quick-entry]")?.textContent;
+      await mic("idle");
+      // The help speaks of this microphone, never the keyboard's.
+      expect(shown()).toContain(spanish.text.plainBox.helpSpoken);
+      expect(shown()).not.toContain(spanish.text.box.dictationHint);
+      const said = "Mamá tomó la metformina a las ocho, presión 130 sobre 85";
+      phone.says = { text: said, floor: -44 };
+      await userEvent.click(await mic("idle"));
+      await userEvent.click(await mic("listening"));
+      await expect.poll(() => field.value).toBe(said);
+      expect(phone.languages).toEqual(["es"]);
+      expect(doubts()).toEqual([]);
+      expect(cards()).toEqual([]);
+      expect(await device.query(ENTRIES)).toEqual([]);
 
-    await userEvent.click(
-      await found(() => document.querySelector("[data-quick-entry] button[type=submit]")),
-    );
-    await expect
-      .poll(() => device.query("SELECT kind, title FROM timeline_entry"))
-      .toEqual([{ kind: "note", title: said }]);
-  });
+      await userEvent.click(
+        await found(() => document.querySelector("[data-quick-entry] button[type=submit]")),
+      );
+      await expect
+        .poll(() => device.query("SELECT kind, title FROM timeline_entry"))
+        .toEqual([{ kind: "note", title: said }]);
+    },
+  );
 
   test("a refusal says so and offers the phone's settings; a take the phone ends puts the button back; closing the box ends a take", async () => {
     await open();

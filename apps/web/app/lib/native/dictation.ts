@@ -37,7 +37,12 @@ type Handle = { remove(): Promise<void> };
 type Ended = { take: string; text?: string; floor?: number; why?: string };
 type DictationPlugin = {
   available(options: { language: Language }): Promise<{ able: boolean }>;
-  start(options: { take: string; names: string[]; language: Language }): Promise<void>;
+  /** `spare`, Android's: the region it listens in where the phone's own isn't there. */
+  start(options: {
+    take: string;
+    names: string[];
+    language: Language;
+  }): Promise<{ spare?: string } | undefined>;
   stop(options: { take: string }): Promise<{ text: string; floor: number }>;
   cancel(options: { take: string }): Promise<void>;
   addListener(event: "preview", fn: (said: { take: string; text: string }) => void): Promise<Handle>;
@@ -140,12 +145,13 @@ export async function listen({
     dropListeners();
     listeners = added;
     // A start can wait long (the permission, the phone's speech files): whoever asked may give it up meanwhile.
-    const givenUp = new Promise<true>((resolve) => {
-      if (signal?.aborted) resolve(true);
-      signal?.addEventListener("abort", () => resolve(true));
+    const givenUp = new Promise<"given up">((resolve) => {
+      if (signal?.aborted) resolve("given up");
+      signal?.addEventListener("abort", () => resolve("given up"));
     });
     const starting = Dictation.start({ take, names: [...names], language });
-    if (await Promise.race([starting, givenUp])) {
+    const started = await Promise.race([starting, givenUp]);
+    if (started === "given up") {
       // `failed` is how the phone answers a start it was told to drop, so it is silent. It also says so when the
       // microphone itself won't open: that fault, in a start nobody waits for any more, leaves no trace either.
       starting.catch((error: unknown) => {
@@ -153,6 +159,8 @@ export async function listen({
           console.warn("A given-up take didn't start", errorKind(error));
       });
       if (live()) end();
+    } else if (started?.spare) {
+      console.warn("The phone's own region of the language isn't there: listening in", started.spare);
     }
     if (!live()) {
       // Nobody holds this take any more: its microphone closes.

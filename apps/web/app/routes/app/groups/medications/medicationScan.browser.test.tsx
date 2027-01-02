@@ -1959,6 +1959,83 @@ describe("a whole list", () => {
       .toBe("Take 1 tablet by mouth daily");
   });
 
+  /** A pasted table like `listOf`'s, each row with its own word of state. */
+  const statesOf = (...rows: [name: string, strength: string, state: string][]) => ({
+    ...listOf(),
+    lines: [
+      { text: "Medication\tDose\tInstructions\tStatus" },
+      ...rows.map(([name, strength, state]) => ({
+        text: `${name} ${strength} tablet\t${strength}\tTake 1 tablet by mouth daily\t${state}`,
+      })),
+    ],
+  });
+  const stopsOf = (device: Awaited<ReturnType<typeof open>>, name: string) =>
+    device.query<{ id: string; status: string; stop_reason: string | null; stopped_on: string | null }>(
+      "SELECT id, status, stop_reason, stopped_on FROM medication WHERE deleted_at IS NULL AND name = ?",
+      [name],
+    );
+
+  test("a line that says a medicine here was stopped stops that one once said yes to, adds no second, and Undo puts it back", async () => {
+    const device = await open();
+    const was = await stopsOf(device, "Lisinopril");
+    expect(was).toMatchObject([{ status: "current" }]);
+    await userEvent.click(scanButton());
+    capture.still = statesOf(
+      ["Lisinopril", "20 mg", "Discontinued 03/02/2020"],
+      ["Aspirin", "81 mg", "Active"],
+    );
+    await pickPhoto();
+    await userEvent.click(await directionsAnswer("Aspirin", "yes"));
+    // In sight, not among the lines left out, and not ticked for the person.
+    const card = await found(() => document.querySelector<HTMLElement>('[data-scan-act="stop"]'));
+    expect(card.textContent).toMatch(/20\smg.*10\smg/);
+    await expect.element(page.getByRole("button", { name: /^Add 1 / })).toBeVisible();
+    await yesTo("Lisinopril");
+    await expect.element(page.getByRole("checkbox", { name: /^Stop Lisinopril/ })).toBeChecked();
+    await userEvent.click(page.getByRole("button", { name: "Add 1, stop 1" }));
+
+    // Listed as started later than the day printed: stopped on a day nobody knows.
+    await expect
+      .poll(() => stopsOf(device, "Lisinopril"))
+      .toEqual([{ id: was[0]!.id, status: "discontinued", stop_reason: "other", stopped_on: null }]);
+    const toast = await found(() => document.querySelector<HTMLElement>("[data-medications-updated]"));
+    await userEvent.click(page.elementLocator(toast).getByRole("button", { name: "Undo" }));
+    await expect.poll(() => stopsOf(device, "Lisinopril")).toEqual(was);
+    expect(await live(device)).toEqual([]);
+  });
+
+  test("a stopped line left unticked changes nothing; one the group has as stopped already has nothing to tick", async () => {
+    const device = await open({
+      fixtures: [
+        world(),
+        fx.medication({
+          name: "Warfarin",
+          strength: "5 mg",
+          status: "discontinued",
+          stopReason: "other",
+          schedule: { type: "unknown" },
+        }),
+      ],
+    });
+    const was = [await stopsOf(device, "Lisinopril"), await stopsOf(device, "Warfarin")];
+    await userEvent.click(scanButton());
+    capture.still = statesOf(
+      ["Lisinopril", "10 mg", "Discontinued"],
+      ["Warfarin", "5 mg", "Discontinued"],
+      ["Aspirin", "81 mg", "Active"],
+    );
+    await pickPhoto();
+    await userEvent.click(await directionsAnswer("Aspirin", "yes"));
+    const fold = await found(() => document.querySelector<HTMLElement>("[data-scan-here]"));
+    expect(fold.textContent).toContain("Warfarin");
+    expect(fold.querySelector('input[type="checkbox"]')).toBeNull();
+    // Nor does it say that it is added.
+    expect(fold.querySelector("[data-scan-note]")).toBeNull();
+    await userEvent.click(page.getByRole("button", { name: /^Add 1 / }));
+    await expect.poll(async () => (await live(device)).map((one) => one.name)).toContain("Aspirin");
+    expect([await stopsOf(device, "Lisinopril"), await stopsOf(device, "Warfarin")]).toEqual(was);
+  });
+
   test("a row's directions corrected to ones whose times are only near wait for a look", async () => {
     await open();
     await userEvent.click(scanButton());

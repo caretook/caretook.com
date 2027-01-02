@@ -935,14 +935,12 @@ export function PaperReview({
     if (further) return { failed: t("paper.pages.still") };
     if (unfinishedDay(aboutRef.current) || noDay.current) return { failed: t("review.pickDay") };
     // A stay or a visit with its day taken out would write nothing.
-    const dayless = rows.findIndex(({ values }) => {
+    const [dayless, ...more] = rows.flatMap(({ values }, row) => {
       const part = partOf(values);
-      return (part === "stay" && !values.from) || (part === "visit" && !values.when);
+      if (part === "stay" && !values.from) return { row, field: "from" };
+      return part === "visit" && !values.when ? { row, field: "when" } : [];
     });
-    if (dayless >= 0) {
-      const field = partOf(rows[dayless]!.values) === "stay" ? "from" : "when";
-      return { failed: t("review.pickDay"), row: dayless, field };
-    }
+    if (dayless) return { failed: t("review.pickDay"), ...dayless, more };
     const db = getSync();
     const at: FindClock = { timeZone, now: new Date() };
     // Written only as it was shown: where the group's medications have changed since the paper was read and

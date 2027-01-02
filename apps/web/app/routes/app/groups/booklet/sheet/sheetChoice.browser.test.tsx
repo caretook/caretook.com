@@ -216,6 +216,34 @@ describe("the ticks", () => {
       await expect.poll(ticked).toEqual(["sleep"]);
     });
 
+    test("the server is asked less and less often, then no more until the next tick", async () => {
+      const read = vi.fn(() => ({ pain: false, symptoms: [], vitals: ["weight" as const] }));
+      const { device, saves } = await open({ choice: { vitals: ["sleep"] }, read });
+      slow();
+      await tick("weight");
+      await expect.poll(() => saves.length).toBe(1);
+      await device.settle();
+      await vi.advanceTimersByTimeAsync(31_000);
+      await expect.poll(() => read.mock.calls.length).toBe(1);
+      await device.settle();
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(read).toHaveBeenCalledTimes(1);
+      for (const asked of [2, 3, 4, 5]) {
+        await vi.advanceTimersByTimeAsync(15 * 60_000);
+        await expect.poll(() => read.mock.calls.length).toBe(asked);
+        await device.settle();
+      }
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      await device.settle();
+      expect(read).toHaveBeenCalledTimes(5);
+      expect(ticked()).toEqual(["weight"]);
+      await tick("heartRate");
+      await expect.poll(() => saves.length).toBe(2);
+      await device.settle();
+      await vi.advanceTimersByTimeAsync(31_000);
+      await expect.poll(() => read.mock.calls.length).toBe(6);
+    });
+
     test("a tick taken back doesn't show again when its save comes through late", async () => {
       const { device, saves } = await open({ choice: { vitals: ["sleep"] } });
       slow();
@@ -250,6 +278,20 @@ describe("the ticks", () => {
     await tick("heartRate");
     await expect.element(page.getByRole("alert")).toBeVisible();
     expect(ticked()).toEqual(["weight", "sleep"]);
+  });
+
+  test("a save that went through with its answer lost shows as soon as the copy brings it", async () => {
+    const save = vi.fn<Save>(() => ({}));
+    const { device, saves } = await open({ choice: { vitals: ["sleep"] }, save });
+    await tick("weight");
+    await expect.poll(() => saves.length).toBe(1);
+    await device.settle();
+    save.mockImplementation(() => new Response("", { status: 502 }));
+    await tick("heartRate");
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    expect(ticked()).toEqual(["weight", "sleep"]);
+    await device.sync(sheetChoice(saves[1] ?? {}, { id: ROW_ID }));
+    await expect.poll(ticked).toEqual(["heartRate", "weight", "sleep"]);
   });
 
   test("without a connection they show what is chosen, and can't be changed", async () => {

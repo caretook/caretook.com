@@ -54,6 +54,10 @@ const withoutCodes = (line: string) => {
 const MONTH_ALONE =
   /^(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec|ene|abr|ago|set|dic)\p{L}*\.?[-\s/]+\d{4}$/iu;
 const hasCode = (line: string) => withoutCodes(line).text !== line;
+/** A provider column's cell with no letters: "Okafor, Lena", or with the first name wrapped under it, "Okafor Varga,". */
+const PROVIDER_CELL = /^\p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}'’-]+)?,(?: (\p{Lu}[\p{L}'’-]+)(?: \p{Lu}\.?)?)?$/u;
+/** One with the letters of a title, and the first name to come: "Ostrow, ARNP". */
+const LETTERED_CELL = /^\p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}'’-]+)?, ?(?:\p{Lu}[\p{Lu}.-]{1,7}|PhD|PharmD)$/u;
 const MARK = /^\s*(?:\d{1,2}[.)]|[-–•*·▪◦])\s*/u;
 /** A line that ends in the middle of a phrase goes on in the next. */
 const JOINS =
@@ -82,9 +86,29 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
     if (part.kind !== "diagnoses") continue;
     const empty = new Set(part.empty);
     let open = false;
+    /** Where a provider's cell stands whose first name is to come, wrapped under it. */
+    let wrapped: number | undefined;
     for (const row of pageRows(part.text)) {
       const own = row.text.trim();
-      for (const [at, { ticked, text: said }] of byBox(own).entries()) {
+      const [left, right, ...more] = row.cells;
+      if (
+        wrapped !== undefined &&
+        !right &&
+        left?.box &&
+        left.box.x >= wrapped &&
+        /^\p{Lu}[\p{L}'’.-]+$/u.test(own)
+      ) {
+        wrapped = undefined;
+        continue;
+      }
+      // Beside a condition with its code, another column's "Okafor, Lena" is who wrote it down.
+      const provider =
+        left && right && !more.length && hasCode(left.text) ? PROVIDER_CELL.exec(right.text.trim()) : null;
+      const isLettered = !!left && !!right && !more.length && LETTERED_CELL.test(right.text.trim());
+      if (provider || isLettered)
+        wrapped = provider?.[1] && !isLettered ? undefined : right?.box && right.box.x - right.box.height;
+      const line = provider ? left!.text.trim() : own;
+      for (const [at, { ticked, text: said }] of byBox(line).entries()) {
         const { text, first, unsure: signed } = withoutSigner(said.trim());
         if (first) firsts.add(first);
         if (!text || isStamp(said) || MONTH_ALONE.test(text)) continue;
