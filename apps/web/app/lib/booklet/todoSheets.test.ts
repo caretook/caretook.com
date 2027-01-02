@@ -1,13 +1,17 @@
 import type { TodoSheetRowIn } from "./todoSheets";
 
+import { formatDate } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
 import {
   linesOf,
   NEW_TODOS_HEIGHT,
+  TODO_COLUMNS,
   TODO_FOOT,
   TODO_HEAD,
+  TODO_PAD,
   TODO_ROW,
   TODO_TOP,
+  TODO_TYPE,
   todoSheets,
 } from "./todoSheets";
 
@@ -71,11 +75,23 @@ describe("todoSheets", () => {
   it("who it's for follows the title on its line, and goes under it only when it doesn't fit there", () => {
     const below = (title: string) => sheetsOf([row(1, { title, assignee: "Ana Alder" })])[0]!.rows[0]!.below;
     expect(below("Book the eye exam")).toBe(false);
-    expect(below("w".repeat(44))).toBe(true);
+    expect(below("w".repeat(40))).toBe(true);
   });
 });
 
 describe("linesOf", () => {
+  it("has an overdue date on one line of its column, in English and Spanish", () => {
+    const lines = (text: string) => linesOf(text, TODO_COLUMNS.due - 2 * TODO_PAD, typeUnits(TODO_TYPE.due));
+    for (const [locale, late] of [
+      ["en", "Overdue"],
+      ["es", "Vencida"],
+    ] as const)
+      for (let month = 0; month < 12; month += 1)
+        expect(
+          lines(`${late} · ${formatDate(`2027-${String(month + 1).padStart(2, "0")}-20`, locale)}`),
+        ).toBe(1);
+  });
+
   it("keeps words whole, and breaks one longer than a line over as many as it needs", () => {
     expect(linesOf("", 100, 10)).toBe(1);
     expect(linesOf("aaaa aaaa aaaa", 60, 10)).toBe(2);

@@ -27,6 +27,24 @@ describe("a symptom's name on the sheet", () => {
     expect(two[1]).toContain("right");
   });
 
+  it("tells four alike apart, two by two, by words the others lack", () => {
+    const four = read(
+      ...["left", "right"].flatMap((side) =>
+        ["inner", "outer"].map((part) => `Numbness in ${side} hand ${part} fingers`),
+      ),
+    );
+    expect(new Set(four).size).toBe(4);
+    for (const [i, side, part] of [
+      [0, "left", "inner"],
+      [1, "left", "outer"],
+      [2, "right", "inner"],
+      [3, "right", "outer"],
+    ] as const) {
+      expect(four[i]).toContain(side);
+      expect(four[i]).toContain(part);
+    }
+  });
+
   it("breaks one very long word between letters, and never runs past its room", () => {
     const names = [
       "Pseudohypoparathyroidism",

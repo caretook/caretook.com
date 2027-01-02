@@ -4,7 +4,8 @@ import { MM_PER_POINT, ownWidth, scaleOf, SHEET_MM, SHEET_ROOM_MM, wrappedLines 
 
 // The Medication list prints larger than the other pages, over as many sheets as it needs, so its steps and where its
 // sheets end are worked out here, by counting lines from the data: each sheet then has its own column headings (Safari
-// repeats none), and a medicine or a kind's heading is never parted from its own. Pure.
+// repeats none), and a medicine or a kind's heading is never parted from its own, nor a kind's last medicine
+// from the one before it. Pure.
 
 /** The paper a list is printed on: the booklet's landscape sheet, or the list's own upright one. In millimeters. */
 export type ListPaper = {
@@ -95,9 +96,21 @@ const laidOut = (
       const height = rowHeight(cells, paper, scale);
       const begun = sheets.length > 1 || sheets[0]!.length > 0;
       if (height + (part ? 0 : kind) > left && (begun || opening > left)) {
+        const sheet = sheets.at(-1)!;
         sheets.push([]);
         left = begun ? fresh : opening;
-        part = null;
+        // A kind's one last row takes the one before it over, unless that is all its sheet has.
+        const before: number =
+          part && i === rows.length - 1 && (part.to - part.from > 1 || sheet.length > 1)
+            ? rowHeight(rows[i - 1]!, paper, scale)
+            : Infinity;
+        if (part && kind + before + height <= left) {
+          part.to -= 1;
+          if (part.to === part.from) sheet.pop();
+          part = { group, from: i - 1, to: i };
+          sheets.at(-1)!.push(part);
+          left -= kind + before;
+        } else part = null;
       }
       if (!part) {
         part = { group, from: i, to: i };

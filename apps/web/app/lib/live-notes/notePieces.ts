@@ -3,18 +3,17 @@ import type { NoteBlock, NoteInline } from "./noteRichText";
 
 import { itemOf, lineOf } from "~/lib/booklet/typeStep";
 
-// A note parted into what may go over to a next column or sheet of paper between them: its blocks, a list's items each,
-// a long paragraph between two of its words. And how high each stands, by counting lines. Pure.
+// A note parted into what may go over to a next column or sheet of paper between them: its blocks, a list's items and a
+// quote's blocks each, a long item as its own blocks, a long paragraph between two of its words. And how high each stands, by counting lines. Pure.
 
-/** A piece of a note: a block with only its part of it, and which of the note's blocks that is. */
-export type NotePiece = { at: number; block: NoteBlock };
+/** A piece of a note: a block with only its part of it, which of the note's blocks that is, and which child at each level in it. */
+export type NotePiece = { at: number; path: readonly number[]; block: NoteBlock };
 
 type Words = Extract<NoteBlock, { kind: "paragraph" | "codeBlock" }>;
-type List = Extract<NoteBlock, { children: NoteBlock[] }>;
+type Holder = Extract<NoteBlock, { children: NoteBlock[] }>;
 const isWords = (block: NoteBlock): block is Words =>
   block.kind === "paragraph" || block.kind === "codeBlock";
-const isList = (block: NoteBlock): block is List =>
-  block.kind === "bulletList" || block.kind === "orderedList";
+const isHolder = (block: NoteBlock): block is Holder => "children" in block;
 
 /** A paragraph's content in parts of about `most` letters, each ending at a space or a line's break. */
 const contentParts = (content: readonly NoteInline[], most: number): NoteInline[][] => {
@@ -45,21 +44,58 @@ const contentParts = (content: readonly NoteInline[], most: number): NoteInline[
   return parts.filter((part, i) => part.length || !i);
 };
 
-/** A note's pieces, in order; a paragraph past `most` letters is in several. */
-export const notePieces = (blocks: readonly NoteBlock[], most = 400): NotePiece[] =>
-  blocks.flatMap((block, at): NotePiece[] => {
-    if (isWords(block))
-      return contentParts(block.content, most).map((content) => ({ at, block: { ...block, content } }));
-    if (!isList(block)) return [{ at, block }];
-    return block.children.map((child, i) => ({
-      at,
+/** The least letters a block counts for: many short lines are as high as one long text. */
+const LEAST = 40;
+/** How long a block is, in letters; one with a photo in it is as long as any. */
+const lengthOf = (block: NoteBlock): number => {
+  if (isHolder(block)) return block.children.reduce((sum, child) => sum + lengthOf(child), 0);
+  if (block.kind === "photo") return Infinity;
+  return Math.max(LEAST, "content" in block ? textOf(block.content).length : 0);
+};
+
+const piecesOf = (block: NoteBlock, most: number): Omit<NotePiece, "at">[] => {
+  if (isWords(block))
+    return contentParts(block.content, most).map((content) => ({ path: [], block: { ...block, content } }));
+  if (!isHolder(block)) return [{ path: [], block }];
+  return block.children.flatMap((child, i) => {
+    const pieces =
+      child.kind === "listItem" && lengthOf(child) <= most
+        ? [{ path: [], block: child }]
+        : piecesOf(child, most);
+    return pieces.map((piece, n) => ({
+      path: [i, ...piece.path],
       block: {
         ...block,
         ...(block.kind === "orderedList" && { start: block.start + i }),
-        children: [child],
+        children: [
+          n && piece.block.kind === "listItem" ? { ...piece.block, continued: true as const } : piece.block,
+        ],
       },
     }));
   });
+};
+
+/** A note's pieces, in order; a paragraph or a list's item past `most` letters is in several. */
+export const notePieces = (blocks: readonly NoteBlock[], most = 400): NotePiece[] =>
+  blocks.flatMap((block, at) => piecesOf(block, most).map((piece) => ({ at, ...piece })));
+
+/** Two parts of one block as one: `path` leads to the end of the first, `next` to the start of the second. */
+const joinBlocks = (
+  block: NoteBlock,
+  path: readonly number[],
+  more: NoteBlock,
+  next: readonly number[],
+): NoteBlock => {
+  if (isWords(block) && isWords(more)) return { ...block, content: [...block.content, ...more.content] };
+  if (!isHolder(block) || !isHolder(more)) return block;
+  const last = block.children.at(-1);
+  const [first, ...rest] = more.children;
+  const children =
+    last && first && path[0] === next[0]
+      ? [...block.children.slice(0, -1), joinBlocks(last, path.slice(1), first, next.slice(1)), ...rest]
+      : [...block.children, ...more.children];
+  return { ...block, children };
+};
 
 /** Pieces standing together as the blocks they are parts of. */
 export const joinNotePieces = (pieces: readonly NotePiece[]): NoteBlock[] => {
@@ -67,10 +103,11 @@ export const joinNotePieces = (pieces: readonly NotePiece[]): NoteBlock[] => {
   for (const piece of pieces) {
     const last = joined.at(-1);
     if (last?.at !== piece.at) joined.push(piece);
-    else if (isWords(last.block) && isWords(piece.block))
-      last.block = { ...last.block, content: [...last.block.content, ...piece.block.content] };
-    else if (isList(last.block) && isList(piece.block))
-      last.block = { ...last.block, children: [...last.block.children, ...piece.block.children] };
+    else
+      joined[joined.length - 1] = {
+        ...piece,
+        block: joinBlocks(last.block, last.path, piece.block, piece.path),
+      };
   }
   return joined.map(({ block }) => block);
 };
@@ -113,6 +150,10 @@ const blockLines = (block: NoteBlock, indent: number, gaps: number[], photo: Pho
   }
 };
 
+/** What a piece ends in, inside the lists and quotes round it. */
+const innermost = (block: NoteBlock): NoteBlock =>
+  isHolder(block) && block.children.length ? innermost(block.children.at(-1)!) : block;
+
 /** A photo's height on paper in millimeters, or null for one that prints as a line. */
 export type PhotoHeight = (id: string | null) => number | null;
 
@@ -130,6 +171,6 @@ export const notePieceLoad = (
       [opens && BETWEEN, ...lines],
       gaps.reduce((sum, gap) => sum + gap, 0),
     ),
-    ...(block.kind === "heading" && { heading: true }),
+    ...(innermost(block).kind === "heading" && { heading: true }),
   };
 };

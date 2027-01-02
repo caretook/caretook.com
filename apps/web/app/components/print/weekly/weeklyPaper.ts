@@ -3,7 +3,8 @@ import { MM_PER_POINT, SHEET_MM, wrappedLines } from "../../../lib/booklet/typeS
 
 // Where the weekly chart's sheets of paper end, worked out from the data by counting lines: each sheet is a table of
 // its own with the day headings (Safari repeats none), a group that no longer fits runs on over the next when a few of
-// its rows fit, else starts there, and no medicine or group heading is parted from its rows. One size: a row is as high as its boxes. Pure.
+// its rows fit, else starts there, no medicine or group heading is parted from its rows, and a group's last medicine
+// of a row or two goes over with the one before it. One size: a row is as high as its boxes. Pure.
 
 /** A medicine's rows: how many, what kind, and its words, a line of the first column each (`title` stands larger). */
 export type WeeklyBlock = { kind: WeeklyLine; rows: number; title: string; lines: readonly string[] };
@@ -62,6 +63,27 @@ const rowsIn = (blocks: readonly WeeklyBlock[], room: number, fresh: number) => 
   return rows;
 };
 
+const rowsOf = (pieces: readonly WeeklyPiece[]) => pieces.reduce((sum, { from, to }) => sum + to - from, 0);
+const heightOf = (pieces: readonly WeeklyPiece[], blocks: readonly WeeklyBlock[]) =>
+  pieces.reduce((mm, { block, from, to }) => mm + blockHeight(blocks[block]!, to - from), 0);
+/**
+ * Takes off `part`, the last on `sheet`, what goes over with the group's last medicine: the one before it, or all
+ * of a part that only starts there and would keep too few. Nothing when it doesn't fit `room`, or is all on its sheet.
+ */
+const takenOver = (
+  part: WeeklyPart,
+  blocks: readonly WeeklyBlock[],
+  sheet: readonly WeeklyPart[],
+  room: number,
+): WeeklyPiece[] => {
+  const few = !part.continued && rowsOf(part.pieces.slice(0, -1)) < FEWEST;
+  const count = few && sheet.length > 1 ? part.pieces.length : 1;
+  const over = part.pieces.slice(-count);
+  if ((count === part.pieces.length && sheet.length === 1) || heightOf(over, blocks) > room) return [];
+  part.pieces = part.pieces.slice(0, -count);
+  return over;
+};
+
 /** The chart's sheets; `who`: the line that says whose chart it is; `goesOn`: the one over each next sheet. */
 export const weeklyPaper = (
   groups: readonly (readonly WeeklyBlock[])[],
@@ -96,11 +118,27 @@ export const weeklyPaper = (
           const fits = Math.floor(room / ROW[block.kind]);
           const cut = rest > fresh - GROUP || !sheet.length;
           if (sheet.length && (!cut || fits < 1 || blockHeight(block, fits) > room)) {
+            const last = index === blocks.length - 1 && !from && rows < FEWEST;
+            const over: WeeklyPiece[] =
+              last && part ? takenOver(part, blocks, sheet, fresh - GROUP - rest) : [];
+            // All of it goes over: it starts there.
+            if (part && !part.pieces.length) {
+              sheet.pop();
+              begun = false;
+            }
             turn();
             part = null;
+            if (over.length) {
+              part = { group, continued: begun, pieces: over };
+              begun = true;
+              sheet.push(part);
+              left -= GROUP + heightOf(over, blocks);
+            }
             continue;
           }
           rows = Math.min(rows, Math.max(1, fits));
+          // Never its one last row alone over the next sheet.
+          if (index === blocks.length - 1 && rows > 1 && block.rows - from - rows === 1) rows -= 1;
         }
         if (!part) {
           part = { group, continued: begun, pieces: [] };

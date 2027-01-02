@@ -88,7 +88,7 @@ const toSlot = (slot: DoseSlot, timeZone: string, who: Map<string, string | null
 
 const STATUS_WORD = { given: "Given", skipped: "Skipped", refused: "Refused" } as const;
 
-/** A slot's state as the text reads it: "Given by Sam at 8:12", "Missed", "Due". */
+/** A slot's state as the text reads it: "Given by Sam at 8:12", "Not recorded", "Due". */
 const stateLine = (slot: DoseSlot, loggedBy: string | null, timeZone: string) =>
   slot.dose
     ? `${STATUS_WORD[slot.dose.details.status]}${loggedBy ? ` by ${loggedBy}` : ""} at ${clockAt(slot.dose.occurredAt, timeZone)}`

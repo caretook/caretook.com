@@ -1173,7 +1173,7 @@ describe("read tools", { timeout: 60_000 }, () => {
         "Monday 2030-06-10:\n  Morning (08:00): Metformin 500 mg, 1 tablet: Given by caretaker at 8:12",
       );
       expect(text).toContain("  Morning (08:00): Metformin 500 mg, 1 tablet: Skipped by owner at 8:20");
-      expect(text).toContain("  Vitamin D (13:00): Vitamin D, 1 capsule: Missed");
+      expect(text).toContain("  Vitamin D (13:00): Vitamin D, 1 capsule: Not recorded");
       expect(JSON.stringify(result)).not.toContain("Elsewhere");
     });
 
@@ -2642,9 +2642,9 @@ describe("read tools: ids and cursors in the text", { timeout: 60_000 }, () => {
     expect(today).toContain(`  - Zinc, 2 capsules: Overdue (medication id ${zinc.id})`);
     expect(today).toContain(`As needed: Ibuprofen 0 of 3 in the last 24 hours. (medication id ${pain.id})`);
     // Yesterday's: one medication a time, each named as the line's words are.
-    const missed = today.find((l) => l.startsWith("Missed yesterday: "))!;
+    const missed = today.find((l) => l.startsWith("Not recorded yesterday: "))!;
     const [words] = missed.split(" (");
-    expect(words).toMatch(/^Missed yesterday: [^()]*Aspirin at 08:00[^()]*\.$/);
+    expect(words).toMatch(/^Not recorded yesterday: [^()]*Aspirin at 08:00[^()]*\.$/);
     expect(missed).toContain(` (medication Aspirin at 08:00, id ${aspirin.id})`);
     expect(missed).toContain(` (medication Aspirin at 20:00, id ${aspirin.id})`);
     expect(missed).toContain(` (medication Zinc at 08:00, id ${zinc.id})`);

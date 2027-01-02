@@ -57,7 +57,7 @@ export const medicationText = defineNamespace("medicationText", {
     later: "Later",
     due: "Due",
     overdue: "Overdue",
-    missed: "Missed",
+    missed: "Not recorded",
     done: "Done",
     dueSlot: "{{medication}} · {{time}} dose",
     lastToday: "Last dose: today at {{time}}",
@@ -79,7 +79,7 @@ export const medicationText = defineNamespace("medicationText", {
     overMaxOnce: "Given once in the last 24 hours (most {{max}}): {{at}}",
     overMaxTwice: "Given twice in the last 24 hours (most {{max}}): {{at}}",
     overMax: "Given {{times}} times in the last 24 hours (most {{max}}): {{at}}",
-    missedYesterday: "Missed yesterday: {{doses}}",
+    missedYesterday: "Not recorded yesterday: {{doses}}",
     missedAt: "{{medication}} at {{time}}",
   },
   asNeeded: {

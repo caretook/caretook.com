@@ -278,13 +278,13 @@ describe("on the appointment's page", () => {
       "Heart rate: 1 reading, 78 bpm, average 78 bpm",
       "Fell in the hallway",
       "Lisinopril 10 mg · 1 tablet",
-      "Missed doses",
+      "Doses not recorded",
       "Sodium 131 mmol/L",
       "138 mmol/L",
     ])
       expect(preview).toContain(text);
     // The window's missed-dose count (the slot rules of what's due, over the window).
-    expect(preview).toMatch(/Lisinopril 10 mg: \d+ missed, 1 refused \(of \d+\)/);
+    expect(preview).toMatch(/Lisinopril 10 mg: \d+ not recorded, 1 refused \(of \d+\)/);
     // The cancelled visit, the last visit itself, and what came before it are left out; so is an empty section.
     for (const text of [
       "Cough",
