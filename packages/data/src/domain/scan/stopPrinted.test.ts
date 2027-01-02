@@ -53,6 +53,8 @@ test.each([
   ["Lisinopril 10 mg Discontinued 03/02/2026 01/15/2027", "2026-03-02"],
   ["Lisinopril 10 mg Discontinued, last fill good to 01/15/2027", undefined],
   ["Lisinopril 10 mg Expires 01/15/2027 Discontinued", undefined],
+  ["Lisinopril 10 mg once daily Refill by 01/15/2027 Discontinued", undefined],
+  ["Lisinopril 10 mg at bedtime\tExpires 01/15/2027\tDiscontinued", undefined],
   ["Lisinopril 10 mg suspendido, vence el 15 de enero de 2027", undefined],
 ])("%s: over, whatever else has a day to come", (source, day) => {
   expect(stopPrinted(source, TODAY)).toEqual(day ? { day } : {});

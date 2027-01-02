@@ -1324,7 +1324,9 @@ const ASKS =
   /\b(?:call|phone|tell|contact|notify|message|ask|talk|speak|let|seek|go to|llame|avise|hable|consulte|digan?os|vaya)\b(?! (?:you|him|her|them)\b)/;
 /** A clause of its own, whose condition is no stop's: who does what, or when to come back or to take it again. */
 const ITS_OWN =
-  /\b(?:i|you|we|he|she|it|they|can|may|will|should|is|are|was|were|says?|tells|knows?|decides?|see|go|come|return|resume|restart|puede|debe|es|esta|fue|reanude|vuelva|regrese)\b/;
+  /\b(?:i|you|we|he|she|it|they|can|may|will|should|is|are|was|were|says?|tells|knows?|decides?|see|go|come|return|resume|restart|report|check|watch|get|start|begin|take|use|continue|keep|bring|measure|weigh|avoid|increase|decrease|change|hold|puede|debe|es|esta|fue|empiece|tome|use|siga|reanude|vuelva|regrese|evite)\b/;
+/** What a condition may have to do with the medicine once it is stopped: "but if it goes over 160 start it again". */
+const TAKE_AGAIN = /\b(?:restart|resume)\b|\b(?:start|take|begin)\b.*\bagain\b/;
 /**
  * Whether the stop a sentence says of the medicine named at `name` only may come: "stop it if you get a rash". Only a
  * condition of the stop's own leaves it open, never one of another clause ("Stop lisinopril and call us if you feel
@@ -1375,7 +1377,7 @@ function stopMayCome(sentence: string, name: number): boolean {
     if (ITS_OWN.test(head) || ASKS.test(head)) return false;
     if (!one) continue;
     const rest = [one.rest, ...later.slice(i + 1).map((more) => more.words)].join(" ");
-    return /^(?:unless|salvo)$/.test(one.word) || !ASKS.test(rest);
+    return /^(?:unless|salvo)$/.test(one.word) || !(ASKS.test(rest) || TAKE_AGAIN.test(rest));
   }
   return false;
 }
@@ -1383,6 +1385,8 @@ function stopMayCome(sentence: string, name: number): boolean {
 const JOINS = String.raw`(?:[,;/&+]|(?<!\p{L})(?:and|y|e|or|o|nor|ni))\s*(?:(?:and|y|also|both|your|the|tambi[eé]n|su|el|la)\s+)*$`;
 const JOINED = new RegExp(JOINS, "iu");
 const ONLY_JOINED = new RegExp(String.raw`^\s*${JOINS}`, "iu");
+/** What is said of more than one: "… were stopped", "… are on hold". */
+const SAID_OF_SEVERAL = /^(?:(?:\S+ ){0,6}?(?:were|are|have been|should be|fueron|estan|han sido)|on hold)\b/;
 /** An order told as done, which under a heading of changes is one still: "we started losartan". */
 const TOLD_DONE =
   /\b(?:started|restarted|resumed|continued|increased|decreased|lowered|raised|reduced|changed)(?: (?:on|taking|you|your|the|to|dose|of))*$/;
@@ -1432,16 +1436,20 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists, changes = f
         const lead = foldHead(ahead);
         const isEnded = (words: string) =>
           STOPPED_AFTER.test(foldHead(words)) && !CONTINUE_WORDS.test(foldHead(words));
-        // "Lisinopril and metformin were stopped": what is said after the last name is said of each.
+        // "Lisinopril and metformin were stopped": a word of several behind the last name is said of each.
         let last = i;
         while (
           mentions[last + 1] &&
           ONLY_JOINED.test(source.slice(mentions[last]!.to, mentions[last + 1]!.from).replace(STRENGTH, " "))
         )
           last++;
+        const behindAll = source.slice(mentions[last]!.to, mentions[last + 1]?.from);
         const ended =
           isEnded(after) ||
-          (last > i && !saidBy(ahead) && isEnded(source.slice(mentions[last]!.to, mentions[last + 1]?.from)));
+          (last > i &&
+            /^(?:(?:and|y|also|both|your|the|sus?|el|la|los)(?: |$))*$/.test(lead) &&
+            SAID_OF_SEVERAL.test(foldHead(behindAll)) &&
+            isEnded(behindAll));
         const own = ended
           ? ("stop" as const)
           : (saidBy(ahead) ?? (PRESCRIBED.test(lead) ? ("new" as const) : undefined));

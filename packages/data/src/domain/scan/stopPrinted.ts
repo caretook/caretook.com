@@ -21,7 +21,7 @@ const MONTH_DAY = String.raw`\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}|\p{L}{3,10}\.?\s+\d
  * end. Not one the stop itself waits for: "stop after your appointment on 01/15/2027".
  */
 const ANOTHERS_DAY = new RegExp(
-  String.raw`(?<!(?<!\p{L})(?:at|after|when|once|until|till|before|hasta|cuando|al|despu[eé]s de)\s+(?:\p{L}+\s+){0,2})(?<!\p{L})(?:(?:re)?fill(?:s|ed)?|good|expir(?:es?|ation|y|ed)|exp|valid|use by|discard|due|appointment|appt|visit|follow[- ]?up|see|vence|caduca|resurtir|cita|v[aá]lid[oa])(?!\p{L})[^\d;,\n]{0,25}?(?:${MONTH_DAY})`,
+  String.raw`(?<!(?<!\p{L})(?:${STOPPED_PLAINLY}|stop)\s+(?:taking\s+)?(?:it\s+)?(?:at|after|when|once|until|till|before|hasta|cuando|al|despu[eé]s de)\s+(?:\p{L}+\s+){0,2})(?<!\p{L})(?:(?:re)?fill(?:s|ed)?|good|expir(?:es?|ation|y|ed)|exp|valid|use by|discard|due|appointment|appt|visit|follow[- ]?up|see|vence|caduca|resurtir|cita|v[aá]lid[oa])(?!\p{L})[^\d;,\n]{0,25}?(?:${MONTH_DAY})`,
   "giu",
 );
 

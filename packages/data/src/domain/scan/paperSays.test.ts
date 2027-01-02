@@ -160,6 +160,9 @@ describe("somebody else's medicine", () => {
     "Stop lisinopril until we tell you when to restart.",
     "Stop lisinopril and do not restart it unless your doctor says so.",
     "You get dizzy when you stand, so stop lisinopril.",
+    "Stop lisinopril and check your blood pressure when you wake up.",
+    "Stop lisinopril and get help if you feel dizzy.",
+    "Stop lisinopril, but if your pressure goes over 160 start it again.",
   ])("is stopped where the condition is another clause's: %s", (line) => {
     expect(changes(line)).toMatchObject([{ name: "Lisinopril", said: "stop", doubt: "stopped" }]);
   });
@@ -218,6 +221,13 @@ describe("somebody else's medicine", () => {
         ["Lisinopril", "stop"],
         ["Metformin", "stop"],
       ]);
+    // One verb for one medicine: never of the one before it.
+    for (const line of [
+      "You are now on losartan and lisinopril was stopped.",
+      "Take losartan, lisinopril was stopped.",
+      "Losartan 50 mg and lisinopril was stopped.",
+    ])
+      expect(of(line), line).not.toContainEqual(["Losartan", "stop"]);
     expect(of("Lisinopril was stopped and you were started on losartan 50 mg daily.")).toEqual([
       ["Lisinopril", "stop"],
       ["Losartan", "new"],

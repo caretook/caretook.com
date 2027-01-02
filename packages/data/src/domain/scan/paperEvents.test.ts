@@ -1180,6 +1180,7 @@ describe("what is no visit, and what is one", () => {
       "Your appointment on January 9, 2027 at 9:20 AM will be cancelled.",
       "Your insurance covers visits through January 9, 2027.",
       "Therapy visits through January 9, 2027",
+      "Your knee replacement on January 9, 2027 at 9:20 AM has been cancelled.",
     ])
       expect(next(line), line).toEqual([]);
   });
