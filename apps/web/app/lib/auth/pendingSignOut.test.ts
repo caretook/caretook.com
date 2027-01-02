@@ -54,6 +54,14 @@ describe("a sign-out owed on a phone whose keychain refuses the token", () => {
     expect(items.has(PENDING)).toBe(true);
   });
 
+  it("stays owed, token and all, while the device isn't wiped", async () => {
+    vi.doMock("./session", () => ({ finishOwedWipe: () => Promise.resolve(false) }));
+    items.set(PENDING, JSON.stringify({ at: 1, session: "s-old", user: "u1", wipe: true }));
+    expect(await finishForSignIn()).toBe("pending");
+    expect(keychain.remove).not.toHaveBeenCalled();
+    expect(items.has(PENDING)).toBe(true);
+  });
+
   it("stays owed, at every try, while the token can't be removed either", async () => {
     keychain.remove.mockRejectedValue(REFUSED);
     expect(await finishForSignIn()).toBe("pending");

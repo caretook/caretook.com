@@ -1,8 +1,7 @@
 import { tokenStore } from "../native/tokenStore";
 import { authClient } from "./auth-client";
 import { NETWORK_ANSWER_MS, sessionOutcome, withTimeout } from "./sessionRules";
-import { PENDING_KEY, signOutPending } from "./signOutMarks";
-import { writeItem } from "./storedItem";
+import { owedSignOut, writeOwed } from "./signOutMarks";
 
 // A sign-out the server hasn't heard about yet (B-290).
 // Sign out wipes the device first and then tells the server. A marker is left
@@ -10,7 +9,9 @@ import { writeItem } from "./storedItem";
 // app quit meanwhile (B-5389), it stays, and the app finishes the sign-out the next
 // time it reaches the server, before any session check (`requireSession`,
 // and the sign-in page's loader and action): until then the session cookie
-// could still open the app. Light: the sign-in page imports it; the session
+// could still open the app. The marker says too whether the device is still to be
+// wiped (B-5599): cut short or failed, the wipe is done again before anything else
+// (`finishOwedWipe`), and until it is, nobody is signed in. Light: the sign-in page imports it; the session
 // check loads it only when a sign-out is owed (signOutMarks.ts says).
 //
 // The marker names the session being signed out (B-730): each confirmed
@@ -26,29 +27,6 @@ import { writeItem } from "./storedItem";
 
 export { confirmedSessionId } from "./signOutMarks";
 
-/** Whose sign-out it is: the session and the user, each null when unknown. */
-type Whose = { sessionId: string | null; userId: string | null };
-
-const known = (id: unknown) => (typeof id === "string" && id !== "" ? id : null);
-
-/** Who the pending sign-out is for (a marker may name neither). */
-const pendingFor = (): Whose => {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(PENDING_KEY) ?? "null");
-    const marker = parsed as { session?: unknown; user?: unknown } | null;
-    return { sessionId: known(marker?.session), userId: known(marker?.user) };
-  } catch {
-    return { sessionId: null, userId: null };
-  }
-};
-
-/** Leave the marker; `false` removes it. */
-const setPending = (pending: false | Whose) =>
-  writeItem(
-    PENDING_KEY,
-    pending ? JSON.stringify({ at: Date.now(), session: pending.sessionId, user: pending.userId }) : null,
-  );
-
 /**
  * A sign-out is on its way: the marker `signOutOnServer` leaves, before the device is wiped, so an app quit
  * meanwhile opens signed out too. One that names nobody waits for `signOutOnServer`: finished from another tab
@@ -57,8 +35,8 @@ const setPending = (pending: false | Whose) =>
 export const oweSignOut = (sessionId: string | null, userId: string | null) => {
   // Nothing set, nothing to take back: a marker there is an earlier sign-out's, still owed.
   if (sessionId === null && userId === null) return () => undefined;
-  setPending({ sessionId, userId });
-  return () => setPending(false);
+  writeOwed({ sessionId, userId, wipe: true });
+  return () => writeOwed(null);
 };
 
 /**
@@ -106,13 +84,15 @@ const askServer = async (
  * Sign-out's server half: leave the marker, tell the server, and clear it on the answer; without one it is finished
  * later, naming `sessionId` (`confirmedSessionId()`, read before the wipe) and
  * the user, when known. Someone else's session is left alone, and nothing is owed.
+ * Not `wiped` (the device's wipe failed), it stays owed whatever the server says.
  */
 export const signOutOnServer = async (
   sessionId: string | null,
   userId: string | null = null,
+  wiped = true,
 ): Promise<void> => {
-  setPending({ sessionId, userId });
-  if ((await tellServer(userId)) !== "unreached") setPending(false);
+  writeOwed({ sessionId, userId, wipe: !wiped });
+  if ((await tellServer(userId)) !== "unreached" && wiped) writeOwed(null);
 };
 
 /** Whose session the cookie holds now: `{ id, userId, email }` (each `null` for none), or `unknown` with no answer (or a phone's token that can't be read). */
@@ -138,7 +118,7 @@ export const cookieSession = async (): Promise<
 /**
  * What finishing a pending sign-out came to:
  * - `none`: nothing was pending.
- * - `pending`: still owed (the server couldn't be reached): the caller treats
+ * - `pending`: still owed (the server couldn't be reached, or the device wiped): the caller treats
  *   the device as signed out without asking who is signed in.
  * - `signedOut`: the session is ended (or the cookie holds none): signed out.
  * - `kept`: the cookie holds a newer session than the one being signed out
@@ -147,27 +127,41 @@ export const cookieSession = async (): Promise<
  */
 export type PendingSignOut = "none" | "pending" | "signedOut" | "kept";
 
+/** The device's wipe, where it's still owed. Its code is loaded only then, and can't be had is not done. */
+const wipeOwed = async () => {
+  if (!owedSignOut()?.wipe) return true;
+  try {
+    return await (await import("./session")).finishOwedWipe();
+  } catch (e) {
+    console.error("Couldn't finish a sign-out's wipe", e);
+    return false;
+  }
+};
+
 /**
- * Finish a pending sign-out, if there is one. With the session it's for on
+ * Finish a pending sign-out, if there is one: the device's wipe first, then the server's half. With the session it's for on
  * record, first asks whose session the cookie holds: the same one is signed
  * out, another is kept, none needs nothing more. A marker naming no session
  * signs out whatever the cookie holds, bar anyone else's when it names the user. The marker is cleared once that's
  * settled, never offline.
  */
 export const finishPendingSignOut = async (): Promise<PendingSignOut> => {
-  if (!signOutPending()) return "none";
-  const { sessionId, userId } = pendingFor();
+  if (!(await wipeOwed())) return "pending";
+  // Read after the wipe: another tab may have finished it all meanwhile.
+  const owed = owedSignOut();
+  if (!owed) return "none";
+  const { sessionId, userId } = owed;
   if (sessionId !== null) {
     const holding = await cookieSession();
     if (holding === "unknown") return "pending";
     if (holding.id !== sessionId) {
-      setPending(false);
+      writeOwed(null);
       return holding.id === null ? "signedOut" : "kept";
     }
   }
   const told = await tellServer(userId);
   if (told === "unreached") return "pending";
-  setPending(false);
+  writeOwed(null);
   return told === "kept" ? "kept" : "signedOut";
 };
 
@@ -177,12 +171,12 @@ export const finishPendingSignOut = async (): Promise<PendingSignOut> => {
  * would be owed for ever, with every sign-in refused: the token is given up
  * instead, and nothing is owed. Its session is left to run out on the server,
  * with no one holding its token. One that can't be removed either stays owed:
- * read again later, it would open the app as the person who signed out.
+ * read again later, it would open the app as the person who signed out. So does a device not wiped yet.
  */
 export const finishForSignIn = async (): Promise<PendingSignOut> => {
   const finished = await finishPendingSignOut();
-  if (finished !== "pending" || (await tokenStore.readable()) || !(await tokenStore.discard()))
-    return finished;
-  setPending(false);
+  if (finished !== "pending" || owedSignOut()?.wipe) return finished;
+  if ((await tokenStore.readable()) || !(await tokenStore.discard())) return finished;
+  writeOwed(null);
   return "signedOut";
 };
