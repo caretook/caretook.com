@@ -947,11 +947,18 @@ const isBareDoses = (run: Run, reads: Reads) => {
  * said between them ("she threw it up"), and the new one isn't one more, nor said to be for the old one's sake: the words
  * of each, for the new ones to take the old ones' place. Null otherwise, for both to stay: a dose too many is seen,
  * one lost isn't. `dose`: the clause after the pause that names it; `how`: that and, past a comma, how it went;
- * `own`: its whole sentence; `sentence`: that and those that only go on about it, for when it was; `rest`: all that follows the pause.
+ * `own`: its whole sentence, from the value on; `told`: that from the pause on; `sentence`: that and those that only go on about it, for when it was; `rest`: all that follows the pause.
  */
 const sameDoseAgain = (
   before: Run,
-  { dose, how, own, sentence, rest }: { dose: Run; how: Run; own: Run; sentence: Run; rest: Run },
+  {
+    dose,
+    how,
+    own,
+    told,
+    sentence,
+    rest,
+  }: Record<"dose" | "how" | "own" | "told" | "sentence" | "rest", Run>,
   { isMedication, isSymptom }: Reads,
 ) => {
   const isName = (w: string) => w.length >= 3 && isMedication(w);
@@ -975,9 +982,10 @@ const sameDoseAgain = (
     let to = parts.at(-1)?.to ?? 0;
     const at = run.words.findIndex(isName);
     // "two tablets of Tylenol", "one caplet of her Tylenol".
-    if (at >= to && run.words.slice(to, at).every((w) => OF_A_DOSE.has(w))) to = at + 1;
+    const isOf = at >= to && run.words.slice(to, at).every((w) => OF_A_DOSE.has(w));
+    if (isOf) to = at + 1;
     if (at < from || at >= to || clauseEndOf(run, from) < to) return null;
-    return { from, to, amount: parts.some((v) => v.kind === "amount" || v.kind === "number") };
+    return { from, to, isOf, amount: parts.some((v) => v.kind === "amount" || v.kind === "number") };
   };
   const was = spanOf(before);
   const now = spanOf(dose);
@@ -985,6 +993,9 @@ const sameDoseAgain = (
   const wasSaid = saidOfDose(before, was.to, isSymptom);
   const nowSaid = saidOfDose(own, now.to, isSymptom);
   if (before.words.slice(wasSaid.to).some((w) => !FILLERS.has(w))) return null;
+  // Said in more words ("two tablets of", a reason past a comma), whoever only the new one names may be somebody else.
+  const isStrict = was.isOf || now.isOf || wasSaid.isFar || nowSaid.isFar;
+  if (isForAnother(before, told, isStrict, { isMedication, isSymptom })) return null;
   // "to mom, wait, … to dad": somebody else's dose; "to mom for her headache, wait, … to mom" is the same one's.
   // "to her, wait, … to her husband" isn't.
   const [longer, shorter] =
@@ -1011,8 +1022,63 @@ const sameDoseAgain = (
   };
 };
 
+const WOMEN = new Set(
+  "her she mom mum mommy mama mother wife gran granny grandma nana sister daughter aunt".split(" "),
+);
+const MEN = new Set("him he his dad daddy papa father husband grandpa brother son uncle".split(" "));
+/** Words beside a dose that tell nobody and nothing apart. */
+const TELLS_NOTHING = new Set("to for and & then i we she he her his him my the a an it also".split(" "));
+/**
+ * Whether what is said around two doses of one medicine may make them two people's, or for two reasons, wherever it
+ * stands: "gave mom two tablets, wait, gave dad one tablet", "… to mom, wait, … tablet, um, to dad".
+ */
+const isForAnother = (before: Run, told: Run, isStrict: boolean, { isMedication, isSymptom }: Reads) => {
+  const isPerson = (w = "") => WOMEN.has(w) || MEN.has(w) || THEIR_PEOPLE.includes(w);
+  const isName = (w: string) => w.length >= 3 && isMedication(w);
+  const besides = (run: Run) => {
+    const values = valuesIn(run, isMedication, isSymptom).filter((v) => v.kind !== "symptom");
+    return run.words.filter(
+      (w, k) => !isName(w) && !DOSE_FORMS.has(w) && !values.some((v) => v.from <= k && k < v.to),
+    );
+  };
+  // Up to a clause that tells something else ("and metformin", "she is fine"), not "and to dad", "and nausea", "to mom
+  // and dad".
+  const name = told.words.findIndex(isName);
+  const end = told.words.findIndex((w, k) => {
+    if (k <= name) return false;
+    if (/^(?:she|he|i|we|they)$/.test(w)) return true;
+    const more = told.words[k + 1] ?? "";
+    return (
+      BREAKS.includes(w) &&
+      !/^(?:to|for)$/.test(more) &&
+      !isSymptom(more) &&
+      !(isPerson(more) && told.words.slice(name, k).some((one) => /^(?:to|for)$/.test(one)))
+    );
+  });
+  const old = besides(before);
+  const now = besides(end < 0 ? told : { words: told.words.slice(0, end), stops: told.stops });
+  // "gave her two, wait, gave him one"
+  const [oldSexes, nowSexes] = [old, now].map((words) =>
+    [WOMEN, MEN].map((set) => words.some((w) => set.has(w))),
+  );
+  const isSaid = (sexes: readonly boolean[]) => sexes.some(Boolean);
+  if (isSaid(oldSexes!) && isSaid(nowSexes!) && !oldSexes!.some((is, n) => is && nowSexes![n])) return true;
+  const only = (words: readonly string[], others: readonly string[]) =>
+    words.filter((w) => !TELLS_NOTHING.has(w) && !FILLERS.has(w) && !others.includes(w));
+  const [oldOnly, nowOnly] = [only(old, now), only(now, old)];
+  if (old.some(isPerson) && nowOnly.some((w) => isPerson(w))) return true;
+  if (isStrict && nowOnly.some((w) => !isSymptom(w))) return true;
+  // Whom it was for in the one and why in the other go together: "for her headache, wait, gave mom one".
+  const goTogether = (whom: readonly string[], why: readonly string[]) =>
+    whom.every(isPerson) && why.every(isSymptom);
+  return (
+    oldOnly.length > 0 && nowOnly.length > 0 && !goTogether(oldOnly, nowOnly) && !goTogether(nowOnly, oldOnly)
+  );
+};
+
 /** What may stand between how much and the name: "two tablets of her Tylenol". */
-const OF_A_DOSE = new Set([...UNITS, "caplet", "caplets", "of", "her", "his", "the"]);
+const DOSE_FORMS = new Set([...UNITS, "caplet", "caplets", "of", "the"]);
+const OF_A_DOSE = new Set([...DOSE_FORMS, "her", "his"]);
 
 /** What is said of a dose right after it, from word `from`: its form ("tablets"), then whom or what it was for ("to mom", "for her headache"). */
 const saidOfDose = (run: Run, from: number, isSymptom: Reads["isSymptom"]) => {
@@ -1022,12 +1088,13 @@ const saidOfDose = (run: Run, from: number, isSymptom: Reads["isSymptom"]) => {
   // "for her headache and nausea"
   if (["and", "&"].includes(run.words[end] ?? "") && opensAim(from) && isSymptom(run.words[end + 1] ?? ""))
     end += 2;
+  const isFar = end > from && (run.stops.has(from - 1) || ["and", "&"].includes(run.words[end - 2] ?? ""));
   let form = from;
   while (form < end && OF_A_DOSE.has(run.words[form]!)) form++;
   const isAim =
     opensAim(form) && end - form <= MAX_AIM && !run.words.slice(form, end).some((w) => OPENS_A_CLAUSE.has(w));
   const to = isAim ? end : form;
-  return { form, to, aim: run.words.slice(form, to).join(" "), isLong: opensAim(form) && !isAim };
+  return { form, to, aim: run.words.slice(form, to).join(" "), isLong: opensAim(form) && !isAim, isFar };
 };
 /** The most words that say whom or what a dose was for ("to mom for her headache"); more are a clause of their own. */
 const MAX_AIM = 5;
@@ -1458,12 +1525,19 @@ const correctAt = (
     if (own || (saysHow(next) && !next.some(isName) && !putRight)) {
       const from = value.from;
       const upTo = (to?: number) => runOf(text, after.slice(from, to));
+      // "… Tylenol. To dad." goes on to whom it was for.
+      const goesOnTo = after[sentence.length];
+      const ownTo =
+        goesOnTo && /^(?:to|for)$/.test(goesOnTo.w)
+          ? after.filter((w) => w.end <= sentenceEnd(text, goesOnTo.end)).length
+          : sentence.length;
       const again = sameDoseAgain(
         beforeRun,
         {
           dose: upTo(doseEnd),
           how: upTo(own ? doseEnd : nextEnd),
-          own: upTo(sentence.length),
+          own: upTo(ownTo),
+          told: runOf(text, after.slice(0, ownTo)),
           sentence: upTo(after.filter((w) => w.end <= toldEnd(text, ownEnd, reads)).length),
           rest: upTo(),
         },
