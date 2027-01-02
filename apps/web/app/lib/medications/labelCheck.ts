@@ -5,7 +5,7 @@ import type { ProviderRole } from "./medicationProviders";
 import type { SuggestedProvider } from "./scanFill";
 import type { ReviewRow } from "../scan/reviewRows";
 
-import { fitsContact, guessMedicationType, isMisread, PANEL_TYPES } from "@caretook/data/domain";
+import { fitsContact, guessMedicationType, pairedLines, PANEL_TYPES } from "@caretook/data/domain";
 import {
   hasNamedLines,
   INGREDIENT_LIMITS,
@@ -524,18 +524,20 @@ export function retakenLabel(
   if (!seen.length) return { scanned: was, row };
   const keyOf = (i: number, of: readonly unknown[]): CheckField =>
     of.length > 1 ? `amount-${i}` : "strength";
-  // Each new row's old one: of its own name first, else one misread, which no other new row is. What was answered of
-  // one ingredient is never another's.
+  // Each new row's old one, paired as a photo is with the live scan. What was answered of one ingredient is never
+  // another's.
   const sameAs = (name: string) => old.findIndex((one) => one.name.toLowerCase() === name.toLowerCase());
-  const olds = new Map(seen.map(({ name }) => [name, sameAs(name)]));
-  for (const [name, at] of olds)
-    if (at < 0) {
-      const taken = new Set(olds.values());
-      olds.set(
-        name,
-        old.findIndex((one, i) => !taken.has(i) && isMisread(one.name, name)),
-      );
-    }
+  const pairs = pairedLines(
+    old,
+    seen,
+    ({ name }) => !!was.lineReads?.[name]?.unlisted || !!photo.lineReads?.[name]?.unlisted,
+  );
+  const olds = new Map(
+    seen.map((line) => {
+      const one = pairs.get(line);
+      return [line.name, one ? old.indexOf(one) : -1];
+    }),
+  );
   const before = (name: string) => olds.get(name) ?? sameAs(name);
   const answered = [...(row.byHand ?? []), ...(row.settled ?? [])];
   const found = new Set(seen.map(({ name }) => before(name)));
