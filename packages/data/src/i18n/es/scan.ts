@@ -556,6 +556,7 @@ export default {
       askWhen: "¿Cuándo se tomó la muestra?",
       askSameDay: "¿Se tomaron el mismo día que los resultados con fecha?",
       askSaidDay: "Dice «{{value}}». ¿Se tomaron ese día?",
+      reading: "Leyendo…",
       checking: "Comprobando qué resultados ya están aquí…",
       unchecked:
         "No se pudo comprobar qué resultados ya están aquí: busca los que ya tienes antes de agregarlos.",
@@ -753,6 +754,8 @@ export default {
       notReadOff_one: "{{count}} archivo no dio palabras.",
       notReadOff_other: "{{count}} archivos no dieron palabras.",
       notReadOff_many: "{{count}} archivos no dieron palabras.",
+      notReadAgain: "No se pudieron leer los archivos de nuevo. Lo de abajo es de antes de tu cambio.",
+      readAgain: "Intentar de nuevo",
       name: "Título",
       day: "Fecha",
       dayToday: "No se leyó ninguna fecha: se puso la de hoy.",

@@ -32,7 +32,7 @@ import { PROVIDER_TYPE_ICONS } from "~/components/providers";
 import { type ReviewField, ScanReview, useCanScan } from "~/components/scan";
 import { KeepDocument } from "~/components/scan/KeepDocument";
 import { ChangeLines, changesInLine } from "~/components/scan/ReviewUpdates";
-import { Badge, CheckField as Check, Field, toast, unfinishedDay } from "~/components/ui";
+import { Badge, Button, CheckField as Check, Field, toast, unfinishedDay } from "~/components/ui";
 import { DayField, InlineCalendars } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
 import { periodName, periodTypeMeta, periodTypeText } from "~/lib/care-periods/periodDisplay";
@@ -663,6 +663,8 @@ export function PaperReview({
   /** The files' other pages being read, what stops them, and that they couldn't be. */
   const [further, setFurther] = useState<ReadingOn | null>(null);
   const [furtherFailed, setFurtherFailed] = useState(false);
+  /** The files as they are now couldn't be read: the rows are those of the files before. */
+  const [againFailed, setAgainFailed] = useState(false);
   const enough = useRef<AbortController>(null);
   /** The reading of other pages in hand: a file added or taken out waits for its end. */
   const readingOn = useRef<Promise<void>>(undefined);
@@ -726,6 +728,7 @@ export function PaperReview({
     // A file taken out takes its rows along; its Undo brings them back as the person left them.
     gone.current = goneRows(before, fresh, kept);
     readFrom.current = files.current;
+    setAgainFailed(false);
     rereads.current = true;
     setNow(({ version }) => ({ checked: again, kept, version: version + 1, on, stray }));
     setHead(filled);
@@ -782,6 +785,7 @@ export function PaperReview({
     left.current = new AbortController();
     setFurther(null);
     setFurtherFailed(false);
+    setAgainFailed(false);
     setReading(true);
     void (async () => {
       try {
@@ -790,6 +794,7 @@ export function PaperReview({
       } catch (error) {
         // The rows stand as they were read before; the file is kept with the paper all the same.
         console.error("Couldn't read a paper's files again", error);
+        if (turn === asked.current) setAgainFailed(true);
       } finally {
         if (turn === asked.current) setReading(false);
       }
@@ -849,6 +854,7 @@ export function PaperReview({
         <p role="status" className="text-muted text-sm empty:hidden" data-paper-status="">
           {[
             reading && t("paper.reading"),
+            !reading && againFailed && t("paper.notReadAgain"),
             !reading && checked.unread > 0 && t(unreadWords(head.keep), { count: checked.unread }),
             !reading &&
               checked.failed > 0 &&
@@ -857,6 +863,11 @@ export function PaperReview({
             .filter(Boolean)
             .join(" ")}
         </p>
+        {!reading && againFailed && (
+          <Button size="sm" data-paper-again="" onClick={() => change((now) => [...now])}>
+            {t("paper.readAgain")}
+          </Button>
+        )}
       </section>
       {canWrite && head.keep && (
         <PaperLinks

@@ -9,7 +9,7 @@ const keychain = vi.hoisted(() => ({ get: vi.fn(), remove: vi.fn(), set: vi.fn()
 vi.mock("capacitor-secure-storage-plugin", () => ({ SecureStoragePlugin: keychain }));
 
 import { resetTokenCache, tokenStore } from "../native/tokenStore";
-import { finishForSignIn, finishPendingSignOut } from "./pendingSignOut";
+import { finishForSignIn, finishPendingSignOut, oweSignOut } from "./pendingSignOut";
 
 const PENDING = "caretook:sign-out-pending";
 const REFUSED = new Error("Keychain error -26275: Unable to decode the provided data.");
@@ -60,4 +60,14 @@ describe("a sign-out owed on a phone whose keychain refuses the token", () => {
     expect(await finishForSignIn()).toBe("pending");
     expect(items.has(PENDING)).toBe(true);
   });
+});
+
+it("a sign-out that names nobody owes nothing, and takes back no earlier one's mark", () => {
+  const earlier = items.get(PENDING);
+  oweSignOut(null, null)();
+  expect(items.get(PENDING)).toBe(earlier);
+  const takeBack = oweSignOut("s-new", null);
+  expect(JSON.parse(items.get(PENDING)!)).toMatchObject({ session: "s-new", user: null });
+  takeBack();
+  expect(items.has(PENDING)).toBe(false);
 });

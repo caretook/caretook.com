@@ -44,6 +44,8 @@ const further = vi.hoisted(() => ({
   until: null as number | null,
   blank: false,
   fails: false,
+  /** What the group has can't be read for the check. */
+  readsFail: false,
   /** A medicine the paper's readers give no more, though its line is printed. */
   lost: null as string | null,
 }));
@@ -69,6 +71,12 @@ vi.mock("~/lib/scan/webPdf", async (original) => {
     return read;
   };
   return { ...real, readWebPdf };
+});
+vi.mock("~/lib/paperwork/paperFinds.sync", async (original) => {
+  const real = await original<{ paperGroup: (...args: unknown[]) => Promise<unknown> }>();
+  const paperGroup = (...args: unknown[]) =>
+    further.readsFail ? Promise.reject(new Error("The database is closed")) : real.paperGroup(...args);
+  return { ...real, paperGroup };
 });
 // A long paper is sorted here, not in its worker (that is sortPaper's own test): unbuilt, a worker loads every module
 // anew for each paper, which on a busy machine outlasts any wait.
@@ -1253,6 +1261,23 @@ describe("a paper's check", () => {
     expect(await ticked("Ceftriaxone", GIVEN)).toBe(false);
     expect(await ticked("Ondansetron", GIVEN)).toBe(true);
     expect(await ticked("Lisinopril", HOME)).toBe(true);
+  });
+
+  test("files that can't be read again after a change say so, and Try again reads them", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await open();
+    await pick("pdf", [pdf([0])]);
+    await yes("Lisinopril");
+    further.readsFail = true;
+    onTestFinished(() => void (further.readsFail = false));
+    await pick("pdf", [pdf([1, 2])], await found(review));
+    const again = await found(() => document.querySelector<HTMLElement>("[data-paper-again]"));
+    expect(await ticked("Lisinopril", HOME)).toBe(true);
+    expect(document.querySelector(`[data-scan-group="${GIVEN}"]`)).toBeNull();
+    further.readsFail = false;
+    await userEvent.click(page.elementLocator(again));
+    await row("Ceftriaxone", GIVEN);
+    expect(document.querySelector("[data-paper-again]")).toBeNull();
   });
 
   test("what is typed in a question's Other box outlives a page added in the check", async () => {

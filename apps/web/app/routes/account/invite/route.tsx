@@ -8,6 +8,7 @@ import { useLayoutEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation, useRevalidator } from "react-router";
 import { Button, CheckField, Field, LINK } from "~/components/ui/plain";
 import { FOR_NOBODY } from "~/lib/auth/forNobody";
+import { answerOf } from "~/lib/auth/signInLimit";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
@@ -20,7 +21,6 @@ import {
   MIN_PASSWORD_LENGTH,
   newPasswordProblem,
   requestFailure,
-  unreached,
 } from "~/lib/auth/authMessages";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
@@ -260,13 +260,15 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
       // them in and brings them back here to ask to join. (An address that
       // already had an account gets the same page, and no new account.)
       const here = accountUrls.invite(token);
-      await authClient.sendVerificationEmail({ email, callbackURL: here }).catch(() => undefined);
+      await answerOf((fetchOptions) =>
+        authClient.sendVerificationEmail({ email, callbackURL: here, fetchOptions }),
+      ).catch(() => undefined);
       throw redirect(accountUrls.verifyEmail(email, here));
     }
     // An email invite's account is verified already, so this signs straight in.
-    const { error } = await authClient.signIn
-      .email({ email, password, fetchOptions: FOR_NOBODY })
-      .catch(unreached);
+    const { error } = await answerOf((fetchOptions) =>
+      authClient.signIn.email({ email, password, fetchOptions: { ...FOR_NOBODY, ...fetchOptions } }),
+    );
     if (error) {
       accountMade.add(token);
       // Whoever is signed in now, someone else or (an answer lost) the new account, the next check asks.
