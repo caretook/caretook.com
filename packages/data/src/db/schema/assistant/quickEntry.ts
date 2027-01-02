@@ -8128,7 +8128,7 @@ const AFTER_OTHER =
 
 /** Words of what is left or on its way, not of what was given: "tylenol now out of stock". */
 const OF_STOCK =
-  /\b(?:out of|stock|(?:re)?order\w*|refill\w*|(?:ran|runs?|running)\s+(?:\w+\s+)?(?:out|low)|pharmacy)\b/i;
+  /\b(?:out of|stock|(?:re)?order\w*|refill\w*|(?:ran|runs?|running)\s+(?:\w+\s+)?(?:out|low)|from the pharmacy|pharmacy (?:has|had|is|was|called|says|said))\b/i;
 /** What was done before or after it says when it was given, whatever its words: "tylenol before running errands". */
 const BEFORE_OR_AFTER = /\b(?:before|after)\b.*/is;
 
