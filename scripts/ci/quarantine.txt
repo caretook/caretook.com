@@ -53,3 +53,4 @@ apps/web/app/routes/app/groups/todos/todos.browser.test.tsx	the todo list three 
 apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check its stay, condition and visits stand by kind, a past visit apart; one Save adds them and Undo takes them back	B-5804
 apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check a visit with no day, once ticked, opens at Save on its empty day, which says so, and is saved with the one given	B-5807
 apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check two ticked visits with no day are both marked at Save, and the second stays so once the first has its day	B-5815
+apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check a medicine on hold says so on the one the group has, and a save changes nothing of it	B-5839
