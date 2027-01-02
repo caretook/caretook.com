@@ -3,7 +3,7 @@ import type { RowPiece } from "./useRowStrips";
 
 import { scan as scanText } from "@caretook/data/i18n";
 import { Check } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button, Field } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { PhotoFull } from "./PhotoFull";
@@ -61,6 +61,8 @@ export type StripAsk = {
   leaveOut?: string;
   /** The keys the box asks for. */
   inputMode?: "decimal";
+  /** What the box suggests as one types, as the form's own does (a native `datalist`). */
+  suggests?: readonly string[];
 };
 
 /** A number a device showed, on its line in a card. */
@@ -153,7 +155,7 @@ export function PieceImage({
       {address && (
         <button
           type="button"
-          className="relative block min-h-11 w-full cursor-zoom-in"
+          className={`relative block min-h-11 cursor-zoom-in ${size ? "w-full" : "w-fit max-w-full min-w-11"}`}
           aria-label={`${t("review.enlarge")}: ${printed}`}
           data-scan-enlarge=""
           onClick={() => setFull(true)}
@@ -327,6 +329,7 @@ export function StripQuestion({
   const row = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLInputElement>(null);
+  const suggestsId = useId();
   const resting = asked.typed ? (asked.read ?? "") : null;
   const [other, setOther] = useState<string | null>(held || resting);
   const typing = other !== null;
@@ -558,6 +561,7 @@ export function StripQuestion({
                 maxLength={asked.maxLength}
                 enterKeyHint="done"
                 inputMode={asked.inputMode}
+                {...(asked.suggests && { list: suggestsId, autoComplete: "off" })}
                 // What is typed during a Save would show and not be in it.
                 disabled={disabled}
                 value={other}
@@ -579,6 +583,13 @@ export function StripQuestion({
               />
             )}
           </BoxFrame>
+          {asked.suggests && (
+            <datalist id={suggestsId}>
+              {asked.suggests.map((one) => (
+                <option key={one} value={one} />
+              ))}
+            </datalist>
+          )}
           <div className={`flex justify-end gap-2 ${above ? "shrink-0" : ""}`}>
             {asked.typed && leave}
             {!asked.typed && (

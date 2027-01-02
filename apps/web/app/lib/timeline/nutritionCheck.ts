@@ -1,4 +1,4 @@
-import type { ScannedNutrition, ScanRow } from "@caretook/data/domain";
+import type { FoodName, ScannedNutrition, ScanRow } from "@caretook/data/domain";
 import type { Words } from "@caretook/data/i18n";
 import type { Nutrient, NutritionDetails, UnitChoices } from "@caretook/data/schema";
 import type { StripAnswer, StripAsk } from "~/components/scan";
@@ -15,6 +15,7 @@ import {
   TIMELINE_LIMITS,
 } from "@caretook/data/schema";
 import { retakenRow } from "../scan/retaken";
+import { suggestedTitles } from "./nutritionTitles.sync";
 import { foldName } from "./timelineFilterQuery.sync";
 
 // One scanned food or drink on its way through its quick check (`NutritionLabelCheck`): its reading as the shared
@@ -215,13 +216,15 @@ export const hadWord = (had: string, words: Words = ENGLISH): string => {
 export type FoodAsk = StripAsk & { key: FoodField; needed?: true };
 type Around = {
   titles: Record<"food" | "drink", readonly NutritionTitle[]>;
+  /** The plain foods and drinks the name's box suggests after the group's own. */
+  listed?: readonly FoodName[];
   units: UnitChoices;
   words?: Words;
 };
 
 /** What one value is asked by: in its card, or in its line of the table. */
 export function foodAsk(scanned: Scanned, row: Row, key: FoodField, around: Around): FoodAsk {
-  const { titles, units, words = ENGLISH } = around;
+  const { titles, listed = [], units, words = ENGLISH } = around;
   const t = words.of(scan);
   const printed = printedFood(scanned).find((one) => one.key === key)?.printed;
   const from = { from: t("check.from"), ...(printed && { printed }) };
@@ -248,6 +251,7 @@ export function foodAsk(scanned: Scanned, row: Row, key: FoodField, around: Arou
       ...(rows ? { from: t("check.from"), printed: rows } : { says: t("food.noFront") }),
       ...(!front && !near.length && { typed: true as const }),
       maxLength: TIMELINE_LIMITS.title,
+      suggests: suggestedTitles(titles[item], listed, item),
     };
   }
   if (key === "had") {
