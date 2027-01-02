@@ -52,3 +52,4 @@ apps/web/app/routes/app/groups/providers/providerSheets.browser.test.tsx	adding 
 apps/web/app/routes/app/groups/todos/todos.browser.test.tsx	the todo list three quick ticks share one toast, “Done: 3 to-dos”, whose Undo reopens all three; a reopened todo leaves the toast's count, with the parent it reopens; the last one out closes it	B-5763
 apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check its stay, condition and visits stand by kind, a past visit apart; one Save adds them and Undo takes them back	B-5804
 apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check a visit with no day, once ticked, opens at Save on its empty day, which says so, and is saved with the one given	B-5807
+apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check two ticked visits with no day are both marked at Save, and the second stays so once the first has its day	B-5815
