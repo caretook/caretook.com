@@ -56,11 +56,14 @@ export {
   type ScannedMedication,
   weighLabel,
 } from "./medicationTarget";
+export { type FoodName, type FoodNamer, foodNamer } from "./foodNamed";
 export { type NutritionValue, servingVolume } from "./nutritionFacts";
 export {
   isNutritionPanel,
+  joinFood,
   nutritionTarget,
   type NutritionField,
+  packageVolume,
   type ScannedNutrition,
   weighNutrition,
 } from "./nutritionTarget";

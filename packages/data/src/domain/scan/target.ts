@@ -103,6 +103,8 @@ export type ScanTarget<Key extends string = string, Draft = unknown> = {
     look(text: ScanText, reading: Reading<Key>): TurnLook<Key>;
     /** Whether a view shows its facts panel whole, in `frame`, the picture in the lines' own places: for a photo by itself. */
     whole?(lines: readonly ScanLine[], frame: ScanBox): PanelSigns;
+    /** Whether the front may still say something its name isn't: a drink's size, where its panel says none. */
+    owes?(draft: Draft): boolean;
   };
   /**
    * `text`: what the reading was read from, where the draft says which printed row each value came from. `turned`:

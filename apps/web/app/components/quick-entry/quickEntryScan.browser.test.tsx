@@ -1248,11 +1248,19 @@ describe("a food's package", () => {
     const clock = scanClock();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
-    clock.eachRead((read) => void capture.turn(shown(PLAIN), read));
+    // A row the moving camera never reads: a photo is asked for.
+    const unread = PLAIN.filter(({ text }) => !text.startsWith("Potassium"));
+    clock.eachRead((read) => void capture.turn(shown(unread), read));
     await expect.poll(scanCue).toBe("photo");
     await shoot(PLAIN);
     await expect.poll(scanCue).toBe("front");
-    const front = { lines: FRONT.map(({ text, box }) => ({ text, height: box!.height * 200 })) };
+    const front = {
+      lines: [
+        ...FRONT.slice(0, 3).map(({ text, box }) => ({ text, height: box!.height * 200 })),
+        { text: "granola bars", height: 9 },
+        { text: "NET WT 15.5 OZ", height: 4 },
+      ],
+    };
     clock.eachRead((read) => void capture.turn(front, read));
     await expect.poll(scanCue).toBe("enough");
     await userEvent.click(inScan("Done"));
@@ -1261,7 +1269,7 @@ describe("a food's package", () => {
     // The front was read live: there is no photo of it to show.
     await found(() => document.querySelector('[data-scan-ask="name"]'));
     expect(document.querySelector('[data-scan-ask="name"] img')).toBeNull();
-    await answer("name", "Oat & Honey Crunch");
+    await answer("name", "Granola bar");
     await found(() => document.querySelector('[data-scan-ask="had"] img'));
     await answer("had", "2");
     await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-scan-save]")));
@@ -1271,7 +1279,7 @@ describe("a food's package", () => {
       ...(JSON.parse(details) as object),
     }));
     expect(made).toMatchObject([
-      { title: "Oat & Honey Crunch", item: "food", energy: 460, servings: 2, nutrients: { protein: 7 } },
+      { title: "Granola bar", item: "food", energy: 460, servings: 2, nutrients: { protein: 7 } },
     ]);
     await userEvent.click(await found(() => inLine("Undo").query()));
     await expect.poll(async () => (await entries(device)).length).toBe(0);

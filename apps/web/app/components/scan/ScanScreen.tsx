@@ -440,7 +440,9 @@ function Screen<Kind extends string>({
         <ScanFieldRow
           wide
           label={PANELS.nutrition}
-          value={t(scan.panel.count ? "panel.photoTaken" : "panel.found")}
+          value={t(
+            scan.panel.count ? (scan.readLive ? "panel.readLive" : "panel.photoTaken") : "panel.found",
+          )}
           doubt={false}
           settling={!scan.panel.count}
         />
@@ -475,7 +477,7 @@ function Screen<Kind extends string>({
         words={words}
         given={given}
         near={near}
-        besides={(isPanel ? 1 : 0) - (nameHides ? 1 : 0)}
+        besides={(isPanel || (isFood && scan.panel?.count) ? 1 : 0) - (nameHides ? 1 : 0)}
       />
     );
   // Where the camera may see a label or a page (`scan.kind` is told), nothing says which until one is known, and
@@ -1015,6 +1017,7 @@ function Screen<Kind extends string>({
                   lacks={lacks}
                   panel={scan.panel?.kind ?? "supplement"}
                   missed={scan.missedRows}
+                  readLive={scan.readLive}
                   label={(key) => shown?.words.label(key) ?? ""}
                 />
               </div>
@@ -1323,7 +1326,7 @@ const LACKS_NAMED = 2;
  * The band at the foot of the camera's picture, where the eye is: how to hold what is scanned, or what the scan
  * says of how far it is. All its faces stand on one another with one showing, so it is as tall as the tallest
  * whatever it says. `lacks`: the fields still empty, whose names (`label`) it says to turn for. `missed`: the panel's
- * photo showed fewer rows than the camera had read, and another is asked for.
+ * photo showed fewer rows than the camera had read, and another is asked for. `readLive`: no photo was taken of it.
  */
 function ScanBand({
   how,
@@ -1331,6 +1334,7 @@ function ScanBand({
   lacks,
   panel,
   missed,
+  readLive,
   label,
 }: {
   how: string;
@@ -1338,6 +1342,7 @@ function ScanBand({
   lacks: readonly string[];
   panel: PanelKind;
   missed: boolean;
+  readLive: boolean;
   label: (key: string) => string;
 }) {
   const t = useText(scanText);
@@ -1347,7 +1352,9 @@ function ScanBand({
       ? t(CUES[key].words, { fields })
       : key === "photo"
         ? t(missed ? "panel.missedRows" : "panel.photo", { panel: PANELS[panel] })
-        : t(CUES[key].words);
+        : key === "front" && readLive
+          ? t("panel.frontLive", { panel: PANELS[panel] })
+          : t(CUES[key].words);
   return (
     <div
       data-scan-band=""

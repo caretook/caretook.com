@@ -208,3 +208,22 @@ describe("a food's panel photographed again from its check", () => {
     expect(now.row.unsure).toEqual(["iron"]);
   });
 });
+
+it("a can's size off its front is its amount, asked of nobody; a name no list has is typed, over the words read", () => {
+  const net = { volume: 355, row: "12 FL OZ (355 mL)" };
+  const drink: ScannedNutrition = {
+    ...CAN,
+    name: { text: "", rows: ["MADE-UP SMILES"] },
+    item: "drink",
+    servingsPerContainer: 1,
+    net,
+  };
+  const can = check(drink);
+  expect(can.open()).toEqual(["name", "had"]);
+  const [name] = can.asks();
+  expect(name).toMatchObject({ answers: [], typed: true, printed: "MADE-UP SMILES" });
+  can.say("name", "Fizz");
+  can.say("had", "1");
+  expect(can.saved()?.details).toMatchObject({ item: "drink", volume: 355 });
+  expect(check({ ...drink, servingsPerContainer: 12 }).open()).toContain("volume");
+});

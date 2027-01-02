@@ -114,7 +114,7 @@ import { labsHere } from "~/lib/timeline/labReports.sync";
 import { labReader } from "~/lib/timeline/labScan";
 // store-build:
 import { type FoodField, retakenFood } from "~/lib/timeline/nutritionCheck";
-import { nutritionReader } from "~/lib/timeline/nutritionReader";
+import { useNutritionReader } from "~/lib/timeline/nutritionReader";
 // store-build end
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
@@ -251,6 +251,9 @@ function Lines({
   // store-build: const foodScan = false;
   const foodScan = useFlag("nutritionScan");
   // store-build end
+  // store-build:
+  const nutritionReader = useNutritionReader(group.id, foodScan);
+  // store-build end
   const all = useMemo<ScreenReader<ScanKind>[]>(
     () => [
       ...(papers ? [readers.paper] : []),
@@ -262,7 +265,16 @@ function Lines({
       contactReaderBesideOthers,
       ...(labScan ? [labReader] : []),
     ],
-    [foodScan, labelScan, labScan, papers, readers],
+    [
+      foodScan,
+      labelScan,
+      labScan,
+      papers,
+      readers,
+      // store-build:
+      nutritionReader,
+      // store-build end
+    ],
   );
   // Why this phone reads no device, where saying so helps: said in the opening screen, where a device would be.
   const displayMissing = useDisplayMissing();

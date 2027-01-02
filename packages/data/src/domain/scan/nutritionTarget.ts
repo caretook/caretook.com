@@ -2,6 +2,7 @@ import type { Nutrient } from "../../db/schema/timeline/nutrition";
 import type { ScanLine, ScanText } from "./scanText";
 import type { Reading, ScanField, ScanTarget } from "./target";
 
+import type { FoodNamer, FrontLine } from "./foodNamed";
 import { FACTS_PANEL } from "./factsPanel";
 import {
   type BigLines,
@@ -12,28 +13,33 @@ import {
   SEEN_IN,
   seenFront,
 } from "./frontName";
-import { nameCase } from "./medicationTarget";
 import {
   hasNutritionRows,
   isNutritionFacts,
+  type NetContents,
+  netContentsIn,
   NUTRIENT_UNITS,
   nutritionIn,
   nutritionSigns,
   type NutritionRead,
   type NutritionValue,
   servingVolume,
+  servingWeighs,
 } from "./nutritionFacts";
+import { foodLook, frontLines } from "./nutritionSeen";
 
-// A package's food or drink, one a scan: its panel's numbers off a photo, its name off the front. The moving camera
-// only sees that the panel is there, and asks for the two photos.
+// A package's food or drink, one a scan: its panel's numbers, read live where all of them are sure and else off a
+// photo, and its name and a drink's size off the front.
 
 export type NutritionField = "name" | "item" | "serving" | "servingsPerContainer" | "calories" | Nutrient;
 
 /** What a food's check starts from: everything as printed, for one serving. Nothing of it is stored before the check. */
 export type ScannedNutrition = Omit<NutritionRead, "serving"> & {
-  /** The large words on the front, always to be asked, and the printed rows they are. */
-  name: { text: string; rows: readonly string[] } | null;
-  /** A drink where its serving is a volume. */
+  /** What the front's words name, always to be asked ("": no food we know), and those words as printed. */
+  name: { text: string; rows: readonly string[]; item?: "food" | "drink" } | null;
+  /** How much the front says is in the package: a drink's amount where the panel gives none (`packageVolume`). */
+  net?: NetContents;
+  /** A drink where its serving, or the package that is one serving, is a volume; else what its name is. */
   item: "food" | "drink";
   serving: { text: string; row?: string; doubt?: true } | null;
   /** The panel itself was read, not the front alone. */
@@ -51,6 +57,37 @@ const NO_NAME: BigLines = { beside: true, lines: [] };
  */
 export const isNutritionPanel = (lines: readonly ScanLine[]): boolean =>
   isNutritionFacts(lines) || (!lines.some(({ text }) => FACTS_PANEL.test(text)) && hasNutritionRows(lines));
+
+/** The package is one serving, and that says neither a volume nor a weight ("1 can"): its front says how much it is. */
+const wantsVolume = ({ serving, servingsPerContainer }: NutritionRead) =>
+  !!serving &&
+  servingsPerContainer === 1 &&
+  servingVolume(serving.text) === null &&
+  !servingWeighs(serving.text);
+/** What one serving of a drink holds by the front of its package, in mL: null where the panel says, or nothing does. */
+export const packageVolume = (food: Pick<ScannedNutrition, "net" | "serving" | "servingsPerContainer">) =>
+  food.net && wantsVolume({ nutrients: {}, ...food, serving: food.serving ?? undefined })
+    ? food.net.volume
+    : null;
+const withItem = (food: Omit<ScannedNutrition, "item">): ScannedNutrition => {
+  const serving = food.serving?.text;
+  const isDrink =
+    (serving !== undefined && servingVolume(serving) !== null) ||
+    packageVolume(food) !== null ||
+    (food.name?.item === "drink" && !(serving && servingWeighs(serving)));
+  return { ...food, item: isDrink ? "drink" : "food" };
+};
+
+/**
+ * What was read of a package with one photo more. The panel's numbers are its photo's, whole: never a part of one
+ * reading beside a part of another.
+ */
+export function joinFood(live: ScannedNutrition, photo: ScannedNutrition): ScannedNutrition {
+  const [own, other] = photo.panel ? [live, photo] : [photo, live];
+  const name = own.name?.text ? own.name : other.name?.text ? other.name : (own.name ?? other.name);
+  const net = own.net ?? other.net;
+  return withItem({ ...(photo.panel ? photo : live), name, ...(net && { net }) });
+}
 
 /** The large words of one photo of the front, a printed row each. One photo stands for as many looks as a name wants. */
 function frontRows(lines: readonly ScanLine[]): readonly string[] {
@@ -80,14 +117,21 @@ const FIELDS: readonly ScanField<NutritionField>[] = [
 const itemOf = (serving: string | undefined) =>
   serving !== undefined && servingVolume(serving) !== null ? "drink" : "food";
 
-export function nutritionTarget(): ScanTarget<NutritionField, ScannedNutrition> {
+/** `calls`: the foods a front may name. With none, its words are shown and no name is offered. */
+export function nutritionTarget(calls: FoodNamer = () => []): ScanTarget<NutritionField, ScannedNutrition> {
+  const nameOf = (rows: readonly string[], lines: readonly FrontLine[]): ScannedNutrition["name"] => {
+    const [named] = calls(lines);
+    const more = named && !rows.join(" ").includes(named.line) ? [named.line] : [];
+    const all = [...rows, ...more];
+    return all.length ? { text: named?.name ?? "", rows: all, ...(named && { item: named.item }) } : null;
+  };
   return {
     rows: "one",
     fields: FIELDS,
     read(text): Reading<NutritionField> {
       if (!isNutritionPanel(text.lines)) {
         // Of a live view the turn counts the front's words itself.
-        const name = text.seen ? frontRows(text.lines).join(" ") : "";
+        const name = text.seen ? calls(frontLines(text.lines))[0]?.name : undefined;
         return name ? { values: { name }, unsure: [], doubt: ["name"] } : { values: {}, unsure: [] };
       }
       const { serving, servingsPerContainer, calories, nutrients } = nutritionIn(text.lines);
@@ -110,39 +154,43 @@ export function nutritionTarget(): ScanTarget<NutritionField, ScannedNutrition> 
       safe: [],
       signs: [],
       lists: NO_LISTS,
+      calls,
       whole: nutritionSigns,
+      owes: (food) => !food.net && wantsVolume({ ...food, serving: food.serving ?? undefined }),
       look({ lines }, reading) {
         const panel = isNutritionPanel(lines);
         return {
           reading,
           big: panel ? NO_NAME : bigLines(lines),
+          food: foodLook(lines, panel),
           ...(isNutritionFacts(lines) && { panel: "nutrition" as const }),
           ...(panel && { facts: { kind: "nutrition" as const, printed: 0 } }),
         };
       },
     },
-    toDraft({ values }, text, turned) {
+    toDraft(_, text, turned) {
       const panel = !!text && isNutritionPanel(text.lines);
-      const { serving, calories, nutrients, ...about }: NutritionRead = panel
-        ? nutritionIn(text.lines)
-        : { nutrients: {} };
-      // Off the moving camera no number is sure.
-      const unsure = turned ? { doubt: true as const } : {};
-      const rows = turned?.from.name ?? (text && !panel ? frontRows(text.lines) : []);
-      return {
-        ...about,
-        name: values.name ? { text: nameCase(values.name)!, rows } : null,
-        item: itemOf(serving?.text),
-        serving: serving ? { ...serving, ...unsure } : null,
-        ...(calories && { calories: { ...calories, ...unsure } }),
-        nutrients: Object.fromEntries(
-          Object.entries(nutrients).map(([key, said]) => [key, { ...said, ...unsure }]),
-        ),
+      const seen = turned?.food;
+      if (seen) {
+        const { serving, ...read } = seen.read ?? { nutrients: {} };
+        return withItem({
+          ...read,
+          serving: serving ?? null,
+          name: turned.frontUnread ? null : nameOf(turned.from.name ?? [], seen.lines),
+          ...(seen.net && { net: seen.net }),
+          panel: seen.read !== null,
+        });
+      }
+      const { serving, ...read }: NutritionRead = panel ? nutritionIn(text.lines) : { nutrients: {} };
+      const net = text && !panel ? netContentsIn(text.lines) : null;
+      return withItem({
+        ...read,
+        serving: serving ?? null,
+        name: text && !panel ? nameOf(frontRows(text.lines), frontLines(text.lines)) : null,
+        ...(net && { net }),
         panel,
-      };
+      });
     },
-    // The panel's numbers are its photo's, whole: never a part of one reading beside a part of another.
-    join: (live, photo) =>
-      photo.panel ? { ...photo, name: live.name ?? photo.name } : { ...live, name: photo.name ?? live.name },
+    join: joinFood,
   };
 }

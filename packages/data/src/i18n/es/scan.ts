@@ -29,6 +29,8 @@ export default {
       // store-build:
       found: "Encontrado",
       photoTaken: "Foto tomada",
+      readLive: "Leído",
+      frontLive: "{{panel}} leído. Ahora gira al frente para ver el nombre.",
       // store-build end
       label: "Ingredientes",
       soFar: "{{count}} hasta ahora",

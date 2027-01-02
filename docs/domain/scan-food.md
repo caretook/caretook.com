@@ -12,7 +12,13 @@ A package's Nutrition Facts panel and front into one Nutrition entry, from Jot. 
 
 ## The camera's steps
 
-The camera names it "Food label". The steps of a [long box panel](scan-bottle.md): the panel's photo, then one turn to the front, whose largest words are read live. While the front is asked for, a photo that isn't the panel is the front, whatever else it looks like; and a photo of the panel whose heading was lost to glare is still the panel asked for (`isNutritionPanel`). Such a photo goes along (`ScanFound.front`), so the name is asked over its own words; of a front read live the words stand alone.
+The camera names it "Food label". One behavior with a [long box panel](scan-bottle.md) (the user, 2027-01-02): read live first, else the panel's photo, then one turn to the front.
+
+- **Read live, no photo** (`isAllRead` in `nutritionSeen.ts`): the heading read, one column, and the serving, the calories and all fourteen nutrients each read alike in two looks with their own unit, no doubt and no rival, or named as what the panel has no significant source of. One never seen is missing, not absent. Once whole it is settled: no later look undoes it. Nothing of it is asked.
+- **Anything less after 3 s in view: the photo**, and no way back to live. Skipped, what was sure stands and the rest is asked over its words.
+- **The front is read live, never photographed by itself.** Its step ends 4 s after its first words are in view, sooner once a name has stood 2 s and no size is owed (`owes`). A front shown before the panel counts: the medicine reader's last views go on to the food's (`recent`). While it is asked for, a photo that isn't the panel is the front; a photo of the panel whose heading was lost to glare is still the panel (`isNutritionPanel`).
+- **The name is one we know, or none** (`foodNamer`): the group's own foods, then our list (`foodList.ts`, English and Spanish, no numbers; the form's What suggests it too). A name inside a longer one is none ("butter" in "peanut butter"), and a food goes before a flavor ("yogurt", not "strawberry"). A brand or a slogan is never offered: the words show as read, and the name is typed.
+- **A can's size** (`packageVolume`): where the panel is one serving that says no volume and no weight ("1 can"), the front's net contents in mL are its amount and make it a drink. Two lines that disagree, a claim ("per 8 fl oz") or a multipack's count give none, and the check asks. Where neither panel nor size says, the name does: each on the list is a food or a drink.
 
 ## What is read (`nutritionFacts.ts`)
 
@@ -22,8 +28,8 @@ One serving's numbers as printed: the serving, servings per container, calories 
 
 `ScanReview` with `one`, as a medicine's label.
 
-- **Always asked:** what it is (the front's words, then up to three of the group's own foods that share a whole word; may stay empty) and how much they had (a serving, the whole package where its servings were read, half, two; each says its calories). Only the second holds the save. Four answers each, where others have three (app-ux-review): what people eat varies, and a tap beats typing.
+- **Always asked:** what it is (the name its front's words gave, then up to three of the group's own foods that share a whole word; may stay empty) and how much they had (a serving, the whole package where its servings were read, half, two; each says its calories). Only the second holds the save. Four answers each, where others have three (app-ux-review): what people eat varies, and a tap beats typing.
 - **Asked in doubt or unread:** the serving, the calories, a nutrient whose row has no sure amount. A number nobody confirmed is not saved.
-- **A drink whose serving says no volume** ("1 can") is asked its mL, as soon as it is a drink.
+- **A drink whose serving says no volume** ("1 can") and whose front gave no size is asked its mL, as soon as it is a drink.
 - **The table** is the medicines' `IngredientTable` with its own headings: one serving's amounts, never multiplied there. Its fold says how many of the fourteen the photo didn't show, less those a small panel says it leaves out (`insignificant`): those are asked by nothing and left out.
 - `nutritionAsHad` (`domain/timeline`) is the one place that multiplies. A total past what an entry holds was misread: it is asked again.

@@ -5,7 +5,7 @@ import type { StripAnswer, StripAsk } from "~/components/scan";
 import type { ReviewRow, ReviewRules } from "../scan/reviewRows";
 import type { NutritionTitle } from "./nutritionTitles.sync";
 
-import { nutritionAsHad, servingVolume } from "@caretook/data/domain";
+import { joinFood, nutritionAsHad, packageVolume, servingVolume } from "@caretook/data/domain";
 import { ENGLISH, nutritionText, scan } from "@caretook/data/i18n";
 import {
   energyText,
@@ -30,7 +30,7 @@ type Scanned = ScannedNutrition;
 
 const SERVING_MAX = NUTRITION_LIMITS.serving.max;
 const SERVINGS_MAX = NUTRITION_LIMITS.servings.max;
-/** How many of the group's own foods are offered beside the front's words. */
+/** How many of the group's own foods are offered beside what the front's words name. */
 const NEAR = 3;
 /** A word this short ("of", "no") says nothing of which food it is. */
 const WORD = 3;
@@ -116,15 +116,16 @@ export const nearTitles = (titles: readonly NutritionTitle[], name: string): str
   const own = new Set(wordsOf(name));
   return titles
     .map(({ title }) => title)
-    .filter((title) => foldName(title) !== foldName(name) && wordsOf(title).some((word) => own.has(word)))
-    .slice(0, NEAR);
+    .filter((title) => foldName(title) !== foldName(name) && wordsOf(title).some((word) => own.has(word)));
 };
 
 /** The scanned food as the review's one row. What nobody can read off a package, how much was had, is always asked. */
 export function foodRow(scanned: Scanned, now: Date): ScanRow<FoodField> {
   const values: Values = { item: scanned.item, at: momentAt(now) };
   const unsure: FoodField[] = ["name"];
-  if (scanned.name) values.name = acceptFood("name", scanned.name.text);
+  if (scanned.name?.text) values.name = acceptFood("name", scanned.name.text);
+  const size = packageVolume(scanned);
+  if (size !== null) values.volume = acceptFood("volume", String(size));
   if (scanned.serving) values.serving = acceptFood("serving", scanned.serving.text);
   // Of a front alone, or a panel of two columns, no serving was there to read: only the calories are worth asking.
   if (scanned.serving ? scanned.serving.doubt : scanned.panel && !scanned.unread) unsure.push("serving");
@@ -196,7 +197,7 @@ export const printedFood = (scanned: Scanned): { key: FoodField; printed: string
     ["name", scanned.name?.rows.join("\n")],
     ["serving", serving],
     ["had", serving],
-    ["volume", serving],
+    ["volume", packageVolume(scanned) === null ? serving : scanned.net?.row],
     ["calories", scanned.calories?.row],
     ...NUTRIENT_KEYS.map((key): [FoodField, string | undefined] => [key, scanned.nutrients[key]?.row]),
   ];
@@ -227,17 +228,25 @@ export function foodAsk(scanned: Scanned, row: Row, key: FoodField, around: Arou
   const maybe = { none: t("check.none") };
   if (key === "name") {
     const front = scanned.name && acceptFood("name", scanned.name.text);
-    const item = row.values.item === "drink" ? "drink" : "food";
-    const near = nearTitles(titles[item], front ?? "").map((value) => ({ value, under: t("food.before") }));
     const rows = scanned.name?.rows.join("\n");
+    const item = row.values.item === "drink" ? "drink" : "food";
+    const isOwn = (name: string) =>
+      [...titles.food, ...titles.drink].some((one) => foldName(one.title) === foldName(name));
+    const near = nearTitles(titles[item], rows ?? "")
+      .filter((title) => foldName(title) !== foldName(front ?? ""))
+      .slice(0, NEAR)
+      .map((value) => ({ value, under: t("food.before") }));
     return {
       key,
       ask: t("food.ask.name"),
       label: t("food.name"),
-      answers: [...(front ? [{ value: front }] : []), ...near],
+      answers: [
+        ...(front ? [{ value: front, ...(isOwn(front) && { under: t("food.before") }) }] : []),
+        ...near,
+      ],
       ...maybe,
-      ...(rows ? { from: t("check.from"), printed: rows } : !front && { says: t("food.noFront") }),
-      ...(!front && { typed: true as const }),
+      ...(rows ? { from: t("check.from"), printed: rows } : { says: t("food.noFront") }),
+      ...(!front && !near.length && { typed: true as const }),
       maxLength: TIMELINE_LIMITS.title,
     };
   }
@@ -346,7 +355,7 @@ export function retakenFood(
   row: ReviewRow<FoodField>,
 ): { scanned: Scanned; row: ReviewRow<FoodField> } {
   if (!photo.panel) return { scanned: was, row };
-  const scanned = { ...photo, name: was.name };
+  const scanned = joinFood(was, photo);
   const { reading } = foodRow(scanned, new Date());
   const had = foodRow(was, new Date()).reading;
   const next = retakenRow(row, reading, (key) =>

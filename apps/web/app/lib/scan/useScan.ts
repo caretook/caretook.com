@@ -106,9 +106,9 @@ type StepPhoto = {
   panel: PanelSeen | null;
 };
 /**
- * A facts panel too long for the moving camera (B-5419): a photo of the panel, which the scan takes by itself once it
+ * A facts panel too long for the moving camera (B-5419), or a food's: a photo of the panel, which the scan takes by itself once it
  * can, then one turn to the box's front for its name, read live; a front read first isn't asked for again (the user,
- * 2027-01-02: "one turn"). Each step waits for the person. No clock ends the scan meanwhile; Done leaves a step, and
+ * 2027-01-02: "one turn"). A food's panel the camera read whole by itself takes no photo, and has the front's step alone. Each step waits for the person. No clock ends the scan meanwhile; Done leaves a step, and
  * keeps what was read.
  */
 type PanelSteps = {
@@ -124,6 +124,8 @@ type PanelSteps = {
   /** The name off its front as last read, since when; and whether it has stood long enough to go on. */
   front?: { said: string; at: number; first: number };
   named: boolean;
+  /** The panel was read by the camera itself, all of it: no photo is asked for, and only the front waits. */
+  live: boolean;
   photos: readonly StepPhoto[];
   /** Both steps are done: the panel is asked for no more in this scan. */
   over: boolean;
@@ -132,6 +134,7 @@ const STEPS = {
   asked: 0,
   came: false,
   refused: false,
+  live: false,
   photos: [],
   over: false,
 } satisfies Partial<PanelSteps>;
@@ -139,6 +142,8 @@ const STEPS = {
 const NAME_HOLD_MS = { sure: 2000, doubt: 4000 };
 /** One that goes on changing is looked at no longer than this. */
 const NAME_MOST_MS = 7000;
+/** A food's front is looked at no longer than this from its first words in view: its name may be one nobody lists. */
+const FRONT_MS = 4000;
 /** A whole panel that stands still this long is photographed by itself, and is asked to be held still from a part of it. */
 const STILL_MS = 1000;
 const STEADY_MS = 300;
@@ -149,7 +154,7 @@ const ASKED_MOST = 3;
 const needsFront = ({ named, photos }: PanelSteps) => !named && !photos.some((one) => !one.panel);
 /** The step that waits, or null when both are done. */
 const stepOf = (long: PanelSteps): PanelStep | null =>
-  !long.photos.some((one) => one.panel) ? "photo" : needsFront(long) ? "front" : null;
+  !long.live && !long.photos.some((one) => one.panel) ? "photo" : needsFront(long) ? "front" : null;
 /** Whether a panel moved since: a hand is never quite still, so by more than its heading is tall. */
 const hasMoved = (a: { top: ScanBox; end: ScanBox }, b: { top: ScanBox; end: ScanBox }) =>
   [
@@ -376,6 +381,8 @@ export function useScan<Kind extends string>({
   /** The photo it took by itself showed fewer rows than the camera had read, and was dropped. */
   const [missedRows, setMissedRows] = useState(false);
   const [unnamed, setUnnamed] = useState(false);
+  /** The camera read the panel by itself: no photo was taken of it. */
+  const [readLive, setReadLive] = useState(false);
   const stepWaits = () => !!steps.current && !steps.current.over;
   /** The running camera's own photo is being read, the live view behind it: `readBehind`. */
   const [readingStill, setReadingStill] = useState(false);
@@ -460,6 +467,7 @@ export function useScan<Kind extends string>({
     steps.current = null;
     setSteadying(false);
     setMissedRows(false);
+    setReadLive(false);
     setReadingStill(false);
     held.current = null;
     setHolding(false);
@@ -484,12 +492,16 @@ export function useScan<Kind extends string>({
 
   /**
    * A reading from nothing but what is in view now: what was gathered before is no part of it. `by`: another reader
-   * goes on with it.
+   * goes on with it, from the last views too: a food's front is often shown before its panel.
    */
   const clean = ({ keeps = false, by = followed }: { keeps?: boolean; by?: OneReader<Kind> | null } = {}) => {
     if (keeps) return void (view.current && see(view.current));
     onSaw?.({ saw: "fresh" });
-    live.current = liveReading<string>(by?.target.knowsWord);
+    live.current = liveReading<string>(
+      by?.target.knowsWord,
+      undefined,
+      by === followed ? [] : live.current.recent(),
+    );
     steps.current = null;
     setSteadying(false);
     setMissedRows(false);
@@ -685,11 +697,35 @@ export function useScan<Kind extends string>({
     }
     const said = live.current.turn();
     const joins = !!followed.target.join && !endless;
-    if (joins && said?.photo) steps.current ??= { ...STEPS, since: at, named: !said.frontUnread };
+    const food = said?.food;
+    /** What the front may still say beside its name, by what is read of the panel so far. */
+    const owes = () => {
+      const now = draftNow();
+      return !!now && !!followed.target.turn?.owes?.(now.draft);
+    };
+    if (joins && !steps.current && (said?.photo || food?.enough))
+      steps.current = {
+        ...STEPS,
+        since: at,
+        live: !!food?.enough,
+        named: !said?.frontUnread && !(food?.enough && owes()),
+      };
     const long = steps.current;
     const nameKey = followed.target.turn?.vital[0];
     const name = said && !said.frontUnread && nameKey ? next.values[nameKey] : undefined;
-    if (long && !long.named && name !== undefined && nameKey) {
+    if (long && !long.named && food) {
+      // A food's words are on no list that says whether all of them were read: its front has its time, and a name that
+      // stands ends it sooner where nothing else is looked for.
+      const { frontFrom } = food;
+      if (name !== undefined && long.front?.said !== name) long.front = { said: name, at, first: at };
+      long.named =
+        frontFrom !== undefined &&
+        (at - frontFrom >= FRONT_MS ||
+          (!!long.front &&
+            at - Math.max(frontFrom, long.front.at) >= NAME_HOLD_MS.sure &&
+            stepOf(long) === "front" &&
+            !owes()));
+    } else if (long && !long.named && name !== undefined && nameKey) {
       if (long.front?.said !== name) long.front = { said: name, at, first: long.front?.first ?? at };
       long.named =
         at - long.front.at >= NAME_HOLD_MS[next.doubt?.includes(nameKey) ? "doubt" : "sure"] ||
@@ -727,10 +763,12 @@ export function useScan<Kind extends string>({
     }
     const lines = turning?.ingredients?.lines ?? [];
     // A panel none of whose rows is read still has its heading to be called by.
-    const seenKind = turning?.panel ?? (waits ? said?.facts?.kind : undefined);
+    const seenKind = turning?.panel ?? (waits || long?.live ? said?.facts?.kind : undefined);
     const amounts: PanelSeen | null =
-      seenKind && (lines.length > 0 || waits)
-        ? { kind: seenKind, count: lines.length, unread: lines.filter((one) => !one.strength).length }
+      seenKind && (lines.length > 0 || waits || long?.live)
+        ? seenKind === "nutrition"
+          ? { kind: seenKind, count: long?.live ? (food?.told ?? 0) : 0, unread: 0 }
+          : { kind: seenKind, count: lines.length, unread: lines.filter((one) => !one.strength).length }
         : null;
     if (said)
       notes.current(
@@ -744,7 +782,8 @@ export function useScan<Kind extends string>({
         at,
       );
     const inBox = long?.photos.find((one) => one.panel)?.panel ?? amounts;
-    liveRows.current = amounts ? amounts.count - amounts.unread : 0;
+    liveRows.current = food ? food.told : amounts ? amounts.count - amounts.unread : 0;
+    setReadLive(!!long?.live);
     // While a photo is asked for nothing counts up: the scan waits for the person.
     setPanel((was) =>
       (waits === "photo" && was && turnSaid.current === "photo" && !step?.stops) ||
@@ -1186,7 +1225,7 @@ export function useScan<Kind extends string>({
     if (panel ? !asksFront : !isFront && matches[0] !== reader) return readFile(picked, how, read);
     // One of the box's front gives its name; where the panel's is asked for it is no answer.
     const name = target.turn?.vital[0];
-    if (!panel && (!asksFront || !name || reading.values[name] === undefined))
+    if (!panel && (!asksFront || !name || (!isFront && reading.values[name] === undefined)))
       return failed({ kind: "nothing" });
     const [one] = await readingsOf(read, [reader]);
     if (mine !== turn.current || !steps.current || one?.rows !== "one") return;
@@ -1266,6 +1305,8 @@ export function useScan<Kind extends string>({
 
   const fields = shown?.target.fields ?? [];
   const count = fields.filter(({ key, quiet }) => !quiet && reading.values[key] !== undefined).length;
+  /** A food's panel, read whole or photographed, is something read, though no name on its front ever is. */
+  const hasPanel = phase === "live" && panel?.kind === "nutrition" && panel.count > 0;
   const note: ScanNote =
     readingStill || phase === "readingFile" || phase === "sorting"
       ? { kind: readingStill || phase === "readingFile" ? "readingFile" : "sorting" }
@@ -1274,7 +1315,7 @@ export function useScan<Kind extends string>({
         : failed
           ? { kind: "stopped", why: failed }
           : (fileNote ??
-            (count
+            (count || hasPanel
               ? { kind: "read", count, ...(phase === "live" && state === "running" && cue && { cue, lacks }) }
               : !followed
                 ? { kind: "waiting" }
@@ -1303,6 +1344,7 @@ export function useScan<Kind extends string>({
     missedRows: phase === "live" && missedRows && cue === "photo",
     /** While a step waits: no front named the box yet. */
     unnamed,
+    readLive,
     lines,
     /** The reader whose fields show, with what it read. */
     shown,

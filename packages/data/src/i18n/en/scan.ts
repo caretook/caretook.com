@@ -35,6 +35,8 @@ export const scan = defineNamespace("scan", {
     // store-build:
     found: "Found",
     photoTaken: "Photo taken",
+    readLive: "Read",
+    frontLive: "{{panel}} read. Now turn to the front for the name.",
     // store-build end
     label: "Ingredients",
     soFar: "{{count}} so far",

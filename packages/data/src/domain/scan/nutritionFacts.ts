@@ -38,7 +38,7 @@ export type NutritionValue = {
 export type NutritionRead = {
   /** Why none of its rows is read: it has more than one column of amounts. */
   unread?: "columns";
-  serving?: { text: string; row?: string };
+  serving?: { text: string; row?: string; doubt?: true };
   servingsPerContainer?: number;
   calories?: NutritionValue;
   nutrients: Partial<Record<Nutrient, NutritionValue>>;
@@ -313,6 +313,28 @@ export function servingVolume(serving: string): number | null {
   const [ml, liters, ounces] = [of("mls?"), of("l"), of(String.raw`fl\.?\s*oz`)];
   const volume = ml ?? (liters !== null ? liters * 1000 : ounces !== null ? ounces * FL_OZ : null);
   return volume ? Math.round(volume) : null;
+}
+
+/** Whether a serving says what it weighs: no drink's does. */
+export const servingWeighs = (serving: string): boolean => /\d\s*(?:g|grams?|oz)(?!\p{L})/iu.test(serving);
+
+/** How much is in the package, off its front: its volume in mL, and the printed line. */
+export type NetContents = { volume: number; row: string };
+/** A volume beside one of these is no package's: a claim's, a serving's, or one can's of several. */
+const NO_NET =
+  /\bper\b|\bpor\b|serving|porci|makes|\beach\b|\bpack\b|\b(?:cans|bottles|latas|botellas)\b|\d\s*[x×]\s*\d|\d\s*m?c?g\b/i;
+/** Less than this is a misreading ("2 FL OZ" of "12"), or a taste. */
+const NET_LEAST = 50;
+/** The package's volume as its front prints it, its mL before its fluid ounces; none where two lines say two. */
+export function netContentsIn(lines: readonly ScanLine[]): NetContents | null {
+  const all = lines.flatMap(({ text }) => {
+    if (NO_NET.test(text)) return [];
+    const volume = servingVolume(text.replace(/\b(?:liters?|litres?|litros?)\b/gi, "L"));
+    return volume && volume >= NET_LEAST ? [{ volume, row: text }] : [];
+  });
+  const printed = all.filter(({ row }) => /\d\s*ml(?!\p{L})/iu.test(row));
+  const [first, ...others] = printed.length ? printed : all;
+  return first && others.every(({ volume }) => volume === first.volume) ? first : null;
 }
 
 /** So many of a panel's rows, its calories among them, are a panel though its heading isn't read. Never what proves one. */
