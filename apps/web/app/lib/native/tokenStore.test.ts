@@ -159,6 +159,18 @@ describe("tokenStore", () => {
       expect(await tokenStore.get()).toBe("signed.token");
     });
 
+    it.each([
+      ["someone signed in", "caretook:session-user", '{"id":"u1"}'],
+      ["a sign-out still owed", "caretook:sign-out-pending", '{"session":"s1","user":"u1"}'],
+    ])("keeps the token of an app updated from before the mark, with %s", async (_, key, value) => {
+      stored.set(key, value);
+      expect(await tokenStore.get()).toBe("earlier.token");
+      // Known from then on, with the user gone too.
+      stored.delete(key);
+      resetTokenCache();
+      expect(await tokenStore.get()).toBe("earlier.token");
+    });
+
     it("keeps the token where the app's own storage keeps nothing, so can't tell", async () => {
       vi.stubGlobal("localStorage", undefined);
       expect(await tokenStore.get()).toBe("earlier.token");

@@ -5,6 +5,8 @@
 // is none: the session is the cookie. A copy stays in memory, so the requests
 // after the first don't wait on the plugin.
 
+import { USER_KEY } from "../auth/keptMark";
+import { signOutPending } from "../auth/signOutMarks";
 import { readItem, writeItem } from "../auth/storedItem";
 import { isNativeApp, nativePlatform } from "./platform";
 
@@ -27,6 +29,8 @@ const markLooked = () => writeItem(LOOKED_KEY, LOOKED);
 /** Whether a token just read was left by an earlier install. Storage that keeps nothing can't say, so never then. */
 const isEarlierInstalls = () => {
   if (nativePlatform() !== "ios" || readItem(LOOKED_KEY) === LOOKED) return false;
+  // An app from before the mark: these go with a deleted app too, so the token is this install's.
+  if (readItem(USER_KEY) !== null || signOutPending()) return false;
   // Not the mark yet: quit before the token is gone, the next start looks again.
   writeItem(LOOKED_KEY, "0");
   return readItem(LOOKED_KEY) !== null;
