@@ -46,3 +46,4 @@ apps/web/app/routes/app/groups/entry/labScan.browser.test.tsx	Scan report, on th
 apps/web/app/routes/app/groups/entry/eventLinkedEntries.browser.test.tsx	an event's Linked entries the picker offers the closest first and only what can be linked, finds an older one, and takes picks in a row	B-5494
 apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check a hospital dose of a medicine for home whose card nobody answered says what Save does with it now	B-5581
 apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check the contacts it names stand with the rest, the group's own marked; one Save adds and links them	B-5614
+apps/web/app/routes/app/groups/entry/entryRepeatLost.browser.test.tsx	made an Easy helper with a repeat picked focus on the Repeat button goes to the notice; put away before the save, it stays away	B-5618
