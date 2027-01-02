@@ -173,8 +173,11 @@ const read = (lines: readonly ScanLine[]) =>
     asks: row.reading.unsure.includes("day"),
   }));
 
-/** Ends a hang: each law reads thousands of joined files, over a minute's work on a Mac at a load of 10. */
-const HANG_MS = 300_000;
+/**
+ * Each law reads thousands of joined files, over a minute's work on a Mac at a load of 10. They never yield, so
+ * this stops nothing midway: a law past it fails once it ends.
+ */
+const LAW_MS = 300_000;
 
 describe("a page's dates are its own", () => {
   const alone = new Map([...made, ...corpus].map((page) => [page.id, read(page.lines)]));
@@ -219,7 +222,7 @@ describe("a page's dates are its own", () => {
     () => {
       expect(made.flatMap((a) => partners(a).flatMap((b) => broken(a, b)))).toEqual([]);
     },
-    HANG_MS,
+    LAW_MS,
   );
 
   it(
@@ -227,7 +230,7 @@ describe("a page's dates are its own", () => {
     () => {
       expect(corpus.flatMap((a) => partners(a).flatMap((b) => broken(a, b)))).toEqual([]);
     },
-    HANG_MS,
+    LAW_MS,
   );
 
   it("loses no row a page has alone", () => {
