@@ -1023,6 +1023,106 @@ const OPENS_A_CLAUSE = new Set([
 ]);
 /** Words that only say again that a dose was given ("she took it too"). */
 const CONFIRMS = new Set(["too", "also", "did", "yes", "yeah", "already"]);
+/** A yes of its own clause: "lisinopril, yes, she took it". */
+const YES = new Set(["yes", "yeah", "yep"]);
+/** Words that point back at a dose said before: "then she threw it up", "two of them". */
+const POINTS_AT_IT =
+  /^(?:it|its|it's|that|that's|this|these|those|them|one|ones|both|another|again|more|half)$/;
+/** … and those that go on about it from a sentence's start: "With food", "For her headache". */
+const GOES_ON = /^(?:with|without|for|to|by|from|because|since|after|before|around|about|in|on|at|as|so)$/;
+/**
+ * Whether the sentence after a dose confirmed tells of something else ("BP 130/80", "She slept well", "Gave Tylenol"):
+ * nothing in it points back at the dose, and a time or a number in it is an entry's own, not of a medicine said before.
+ */
+const standsAlone = (
+  words: readonly string[],
+  said: readonly string[],
+  { isMedication, isSymptom }: Reads,
+) => {
+  if (!words.length) return true;
+  if (GOES_ON.test(words[0]!) || words.some((w) => POINTS_AT_IT.test(w) || CAME_BACK.test(w))) return false;
+  if (words.some((w) => w.length >= 3 && isMedication(w) && said.includes(w))) return false;
+  const hasEntry = words.some(
+    (w, k) =>
+      (w.length >= 3 && (isMedication(w) || isSymptom(w))) || NAMES_VITAL.has(w) || pressureAt(words, k) > 0,
+  );
+  // "She took two", "Dad gave her two" still tell of that dose.
+  if (!hasEntry && words.some((w) => GIVEN.has(w))) return false;
+  return (
+    hasEntry ||
+    !words.some((w, k) => SAYS_WHEN.test(w) || numberAt(words, k) !== null || UNITS.has(w) || /\d/.test(w))
+  );
+};
+
+/**
+ * "Gave lisinopril and metformin. Wait, lisinopril, she took it too": a dose said given already, and only confirmed
+ * by the sentence after the pause. The text without that sentence, for the dose to be offered once; null where it may
+ * say more, for both to stay: another time or amount, one more, one that came back up, or words after it that go on
+ * about it ("Two of them", "At 9") and would be read with the other medicine.
+ */
+const confirmedAlready = (
+  text: string,
+  words: readonly Word[],
+  markerStart: number,
+  sentence: readonly Word[],
+  chunkStart: number,
+  reads: Reads,
+): string | null => {
+  const isName = (w: string) => w.length >= 3 && reads.isMedication(w);
+  const plain = sentence.map(({ w }) => w);
+  const [name, ...others] = plain.filter(isName);
+  if (!name || others.length || !plain.some((w) => GIVEN.has(w))) return null;
+  // "Wait, gave lisinopril" may be one more.
+  const onlyConfirms = plain.every(
+    (w) =>
+      w === name ||
+      (GIVEN.has(w) && w !== "gave") ||
+      (FILLERS.has(w) && w !== "no" && w !== "should") ||
+      CONFIRMS.has(w) ||
+      YES.has(w) ||
+      BREAKS.includes(w),
+  );
+  if (!onlyConfirms) return null;
+  // "it was the lisinopril, she took it" puts right which was given.
+  if (plain.slice(0, plain.indexOf(name)).some((w) => w === "was" || w === "it's")) return null;
+  // "Wait, she took lisinopril" may be one she took herself; "she already took lisinopril" is the one given.
+  if (plain.findIndex((w) => GIVEN.has(w)) < plain.indexOf(name) && !plain.includes("already")) return null;
+  // The doses said before, over the sentences that say only doses given: "Gave lisinopril. Gave metformin."
+  const runFrom = (start: number, end: number) =>
+    runOf(
+      text,
+      words.filter((w) => w.start >= start && w.end <= end),
+    );
+  const isDoses = (run: Run) => run.words.some(isName) && isGivenOnly(run, reads) && isBareDoses(run, reads);
+  let start = markerStart;
+  // The pause may stand in the doses' own sentence ("…, wait, lisinopril, she took it") or open the next.
+  const own = Math.max(sentenceStart(text, markerStart), chunkStart);
+  if (own < start && runFrom(own, start).words.length) {
+    if (!isDoses(runFrom(own, start))) return null;
+    start = own;
+  }
+  for (;;) {
+    const from = Math.max(sentenceStart(text, start, 1), chunkStart);
+    if (from >= start || !isDoses(runFrom(from, start))) break;
+    start = from;
+  }
+  const before = runFrom(start, markerStart).words;
+  if (!before.includes(name)) return null;
+  // With no other medicine before, "she took it too" may be one more, and so may one said after an amount.
+  if (!before.some((w) => isName(w) && w !== name)) {
+    if (plain.some((w) => ONE_MORE.has(w)) || before.some((w, k) => numberAt(before, k) || UNITS.has(w)))
+      return null;
+  }
+  const end = sentence.at(-1)!.end;
+  const next = words.filter((w) => w.start >= end && w.end <= sentenceEnd(text, end + 1));
+  const nextOwn = next.length ? sentenceEnd(text, next[0]!.start) : end;
+  const nextWords = next.filter((w) => w.end <= nextOwn).map(({ w }) => w);
+  if (!standsAlone(nextWords, before, reads)) return null;
+  const head = text.slice(0, markerStart).replace(TRAILING_FILLERS, "");
+  const rest = text.slice(end).replace(/^[\s,.!?]+/, "");
+  if (!/[\p{L}\p{N}]/u.test(rest)) return head;
+  return `${head}${/[.!?]$/.test(head) ? "" : "."} ${rest}`;
+};
 
 /**
  * The correction at word `i` of `text`, applied: the text with the value
@@ -1054,6 +1154,13 @@ const correctAt = (
   const after = words.slice(j).filter((w) => w.end <= end);
   const afterRun = runOf(text, after);
   const plain = afterRun.words;
+  const reads = { isMedication, isSymptom };
+  if (marker.pause && after.length) {
+    const ends = sentenceEnd(text, after[0]!.start);
+    const said = after.filter((w) => w.end <= ends);
+    const confirmed = confirmedAlready(text, words, markerStart, said, chunkStart, reads);
+    if (confirmed !== null) return { text: confirmed };
+  }
   // "no lisinopril" says none was given; "Lipi, no, the lisinopril" takes the name back.
   const setOff = /^[,:]/.test(text.slice(words[i + marker.words.length - 1]!.end));
   let skipped = 0;
@@ -1123,7 +1230,6 @@ const correctAt = (
   }
   // "BP 130/80. Pulse 72. Wait, 138/82": the pressure said before, past the other vitals.
   // One with its own time ("138/82 at 9") may be another reading.
-  const reads = { isMedication, isSymptom };
   const ownEnd = sentenceEnd(text, after[value.to - 1]!.end);
   const sentence = after.filter((w) => w.end <= ownEnd);
   const ownTimes = valuesIn(runOf(text, sentence), isMedication, isSymptom).filter((v) => v.kind === "time");
@@ -1165,16 +1271,31 @@ const correctAt = (
         .every(
           (w, k) =>
             FILLERS.has(w) ||
+            YES.has(w) ||
             BESIDE_A_TIME.has(w) ||
             afterValues.some((v) => v.from <= from + k && from + k < v.to),
         );
     // "she didn't take it" says how it went too.
     const saysHow = (ws: readonly string[]) =>
       hasStatus(ws) || ws.some((w, k) => isNegation(w) && /^(?:take|have|want|get)$/.test(ws[k + 1] ?? ""));
+    // "lisinopril, and she took a walk", "he took her to church": no dose was taken there.
+    const isElsewhere = (ws: readonly string[]) =>
+      ws.some(
+        (w, k) =>
+          GIVEN.has(w) &&
+          /^(?:an?|her|him|the|his|my|us)$/.test(ws[k + 1] ?? "") &&
+          k + 2 < ws.length &&
+          !UNITS.has(ws[k + 2]!) &&
+          !/^(?:it|dose|one|half|the|her|his)$/.test(ws[k + 2]!),
+      );
     let nextFrom = doseEnd;
     let nextEnd = doseEnd;
     let asideEnd = doseEnd;
-    while (afterRun.stops.has(nextEnd - 1) && nextEnd < plain.length) {
+    // "lisinopril and she refused it", with no comma, goes on to how it went too.
+    while (
+      nextEnd < plain.length &&
+      (afterRun.stops.has(nextEnd - 1) || (nextEnd === doseEnd && BREAKS.includes(plain[nextEnd]!)))
+    ) {
       asideEnd = nextFrom = nextEnd;
       nextEnd = clauseEndOf(afterRun, nextFrom);
       if (nextEnd === nextFrom) {
@@ -1193,7 +1314,8 @@ const correctAt = (
           saidTo = clauseEndOf(afterRun, said);
         }
         const words = plain.slice(said, saidTo);
-        if (saysHow(words) && !words.some(isName)) [nextFrom, nextEnd] = [said, saidTo];
+        if (saysHow(words) && !words.some(isName) && !isElsewhere(words))
+          [nextFrom, nextEnd] = [said, saidTo];
         break;
       }
       if (!isAside(nextFrom, nextEnd)) break;
@@ -1217,33 +1339,11 @@ const correctAt = (
         },
         reads,
       );
-      // "Gave lisinopril and metformin. Wait, lisinopril, she took it too": said given already, and only confirmed.
-      const howEnd = own ? doseEnd : nextEnd;
-      const howWords = plain.slice(from, howEnd);
-      const isConfirmed =
-        !again &&
-        beforeRun.words.includes(doseName) &&
-        // With no other medicine before, "she took it too" may be one more.
-        beforeRun.words.some((w) => isName(w) && w !== doseName) &&
-        // One of another time, or that came back up, is another dose: both stay.
-        isGivenOnly(beforeRun, reads) &&
-        isBareDoses(beforeRun, reads) &&
-        howWords.some((w) => GIVEN.has(w)) &&
-        // "Wait, gave lisinopril" may be one more.
-        !howWords.includes("gave") &&
-        howWords.every(
-          (w) => w === doseName || GIVEN.has(w) || FILLERS.has(w) || CONFIRMS.has(w) || BREAKS.includes(w),
-        ) &&
-        !howWords.includes("no") &&
-        !ownTimes.length &&
-        // Nothing follows: words after it ("Two of them", "At 9") would be read with the other medicine.
-        !/[\p{L}\p{N}]/u.test(text.slice(after[howEnd - 1]!.end));
-      if (isConfirmed) return { text: text.slice(0, markerStart).replace(TRAILING_FILLERS, "") };
       // Its own sentence, so that how it went is read with it ("lisinopril, she took it too").
       if (!again && !own) {
         const head = text.slice(0, markerStart).replace(TRAILING_FILLERS, "");
         // What stood between is said with the medication ("lisinopril at 9, she refused it"), a mere filler not at all.
-        const aside = after.slice(doseEnd, asideEnd).filter((one) => !FILLERS.has(one.w));
+        const aside = after.slice(doseEnd, asideEnd).filter((one) => !FILLERS.has(one.w) && !YES.has(one.w));
         const its = [text.slice(after[from]!.start, after[doseEnd - 1]!.end), ...aside.map((one) => one.w)];
         const tail = `${its.join(" ")}, ${text.slice(after[nextFrom]!.start)}`;
         return { text: `${head}${/[.!?]$/.test(head) || !head ? "" : "."} ${tail}`.trim() };

@@ -263,6 +263,30 @@ describe("a medicine with its own status after a pause costs no dose said before
       "Gave lisinopril and metformin. Wait, lisinopril, and she took it",
       ["1 given 2:00 PM", "0 given 2:00 PM"],
     ],
+    ...[
+      "Gave lisinopril and metformin. Wait, she already took lisinopril",
+      "Gave lisinopril. Gave metformin. Wait, lisinopril, she took it too",
+      "Gave lisinopril and metformin. Wait, lisinopril, yes, she took it",
+      "Gave lisinopril and metformin. Wait, lisinopril, she took it too. BP 130/80",
+      "Gave lisinopril and metformin. Wait, lisinopril, she took it too. She slept well",
+    ].map((said): [string, string[]] => [said, ["1 given 2:00 PM", "0 given 2:00 PM"]]),
+    [
+      "Gave lisinopril and metformin. Wait, lisinopril, she took it too. Gave Tylenol",
+      ["1 given 2:00 PM", "0 given 2:00 PM", "2 given 2:00 PM"],
+    ],
+    ["Gave Tylenol. Wait, Tylenol, she took it", ["2 given 2:00 PM"]],
+    ["Gave Tylenol. Wait, Tylenol, and she took it. She slept well", ["2 given 2:00 PM"]],
+    ["Gave Tylenol. Wait, Tylenol, she took it. At 9", ["2 given 2:00 PM", "2 given 9:00 AM"]],
+    [
+      "Gave lisinopril at 8. Gave metformin. Wait, lisinopril, she took it too",
+      ["1 given 8:00 AM", "0 given 2:00 PM", "1 given 2:00 PM"],
+    ],
+    // How it went, past an "and" with no comma or a yes, loses no other medicine.
+    ...["lisinopril and she refused it", "lisinopril, yes, she refused it"].map((how): [string, string[]] => [
+      `Gave lisinopril and metformin. Wait, ${how}`,
+      ["0 given 2:00 PM", "1 refused 2:00 PM"],
+    ]),
+    ["Gave lisinopril and metformin. Wait, lisinopril and she took a walk", ["1 given 2:00 PM"]],
     // Not where more is said of it, which would go to the other medicine.
     [
       "Gave Tylenol and metformin. Wait, Tylenol taken, two of them",
