@@ -143,7 +143,10 @@ const STEPS = {
 const NAME_HOLD_MS = { sure: 2000, doubt: 4000 };
 /** One that goes on changing is looked at no longer than this. */
 const NAME_MOST_MS = 7000;
-/** The front of what was read live is looked at no longer than this from its first words in view: its name may be one nobody lists. */
+/**
+ * The front of what was read live is looked at no longer than this: its name may be one nobody lists. A medicine's or
+ * supplement's counts only while its words are in view (`frontMs`), a food's from its first words on (`frontFrom`).
+ */
 const FRONT_MS = 4000;
 /**
  * A whole panel that stands still this long is photographed by itself: the camera gets ready behind the count, in

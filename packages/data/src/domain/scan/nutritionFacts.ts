@@ -142,9 +142,12 @@ const mended = (text: string) =>
     .replace(/(?<![\p{L}\p{N}])[oO](?=\s*m?c?g(?![\p{L}\p{N}]))/gu, "0")
     .replace(/(\bcalories\W{1,3})o(?![\p{L}\p{N}])/giu, "$10")
     .replace(/(\d\s*)meg(?!\p{L})/giu, "$1mcg");
+/** A comma read in "Includes 10g, Added Sugars" parts nothing: the name is after its amount. As long as before, for the places in it. */
+const ofAdded = (text: string) =>
+  text.replace(/(\bincl\p{L}*\.?\s*\d[\d.]*\s*g\s*),(?=\s*added\s+sugars)/giu, "$1 ");
 /** The pieces of a row that prints several totals beside each other ("Calcium 260mg 20% • Iron 8mg 45%", or a comma). */
 const piecesOf = (text: string) =>
-  text
+  ofAdded(text)
     .replace(/(\d\s*(?:%|m?c?g))\s*,\s*(?=\p{L})|(\d\s*%)\s+(?=\p{L})/gu, "$1$2•")
     .split(/[•·|]/)
     .filter((piece) => piece.trim());
@@ -329,6 +332,8 @@ function runOf(all: readonly Placed[], head: Placed | undefined): ReturnType<typ
   return isRunning(run.text) ? run : null;
 }
 
+/** The headings over a panel's first fact, which stand before its name where the text is read as one. */
+const OVER_FACTS = /^.*(?:\bamount\s+per\s+serving|\bdaily\s+values?)\b/i;
 /** Where the facts of running text end: what is under them may go on in their last line. */
 const RUN_ENDS = new RegExp(String.raw`${ENDS.source}|\bingredients?\s*:`, "i");
 /**
@@ -337,7 +342,7 @@ const RUN_ENDS = new RegExp(String.raw`${ENDS.source}|\bingredients?\s*:`, "i");
  */
 function runningIn(run: ReturnType<typeof joinedRun>): NutritionRead {
   const end = run.text.search(RUN_ENDS);
-  const text = end < 0 ? run.text : run.text.slice(0, end);
+  const text = ofAdded(end < 0 ? run.text : run.text.slice(0, end));
 
   const nutrients: NutritionRead["nutrients"] = {};
   const add = (
@@ -371,7 +376,10 @@ function runningIn(run: ReturnType<typeof joinedRun>): NutritionRead {
       const end = start + piece[0].length;
       if (name) add(name, { amount: null, doubt: true, rivals: amountsMeant(digits, name) }, start, end);
     }
-    const label = (own?.[0] ?? "").replace(PERCENT, " ").replace(/\bdv\b/gi, " ");
+    const label = (own?.[0] ?? "")
+      .replace(OVER_FACTS, " ")
+      .replace(PERCENT, " ")
+      .replace(/\bdv\b/gi, " ");
     const isLess = /less\s+than|</i.test(label);
     // "(Incl. 2g Added Sugars": its name is after its amount, but for an amount with a name of its own.
     const after = /^\W*(?:incl\p{L}*)?\W*$/iu.test(label)

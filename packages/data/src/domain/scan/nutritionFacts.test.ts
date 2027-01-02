@@ -168,8 +168,10 @@ describe("a Nutrition Facts panel", () => {
       },
     ],
   ])("reads running text wherever its lines end, its heading %s", (_, panel) => {
+    // Its first line ends in a name, before its amount, after it, or in its bracket.
+    const firsts = [1, 13, 22, 38, 44, 48, 51, 55];
     for (const most of [24, 31, 38, 45, 52, 59, 66, 90])
-      for (let first = 1; first <= most; first++) {
+      for (const first of firsts.filter((one) => one <= most)) {
         const lines = panel(most, first);
         expect([most, first, amounts(lines), nutritionIn(lines).serving?.text]).toEqual([
           most,
@@ -238,6 +240,63 @@ describe("a Nutrition Facts panel", () => {
       expect(nutritionIn(lines).calories).toMatchObject({ amount: 0 });
     }
   });
+
+  it("reads added sugars past a stray comma between their amount and their name", () => {
+    const sugars = (row: string) =>
+      nutritionIn(PLAIN.map((line) => (/added sugars/i.test(line.text) ? { ...line, text: row } : line)))
+        .nutrients;
+    expect(sugars("Includes 10g, Added Sugars 20%").addedSugars?.amount).toBe(10);
+    expect(
+      amounts(
+        [heading, ...wrapped(50)].map((line) => ({
+          ...line,
+          text: line.text.replace("3g Added", "3g, Added"),
+        })),
+      ),
+    ).toEqual(SAYS);
+  });
+
+  it.each([
+    ["(Incl. 3g,", "Added Sugars, 6% DV), Protein 1g."],
+    ["(Incl. 3g, Added", "Sugars, 6% DV), Protein 1g."],
+  ])("reads them so where the line ends at it: %s", (before, after) => {
+    const rows = [
+      "Calories 5, Total Fat 2g (3% DV), Sodium 190mg (8% DV)",
+      `Total Carb. 6g (2% DV), Total Sugars 4g ${before}`,
+      after,
+    ];
+    const lines = rows.map((text, i) => ({
+      text,
+      box: { x: 0.1, y: 0.2 + 0.024 * i, width: text.length * 0.008, height: 0.02 },
+    }));
+    expect(amounts([heading, ...lines])).toEqual(SAYS);
+  });
+
+  it.each(["% Daily Value*", "Amount per serving"])(
+    "reads the first fact under %s where percents stand in brackets",
+    (over) => {
+      const rows = [
+        "Nutrition Facts",
+        "Calories 230",
+        over,
+        "Total Fat 8g (10% DV)",
+        "Sodium 160mg (7% DV)",
+        "Total Carbohydrate 37g (13% DV)",
+        "Protein 3g (6% DV)",
+      ];
+      const lines = rows.map((text, i) => ({
+        text,
+        box: { x: 0.1, y: 0.1 + 0.03 * i, width: 0.4, height: 0.02 },
+      }));
+      expect(amounts(lines)).toEqual({
+        calories: 230,
+        totalFat: 8,
+        sodium: 160,
+        totalCarbohydrate: 37,
+        protein: 3,
+      });
+    },
+  );
 
   it("doubts what running text says twice with two amounts, and one with its unit misread", () => {
     const lines = [

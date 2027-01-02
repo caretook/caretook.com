@@ -302,9 +302,9 @@ describe("a box's name", () => {
 
   it("counts a front's time only while its words are in view, and anew after the panel", () => {
     let state: State = NOT_TURNED;
-    const moment = (at: number, lines?: ReturnType<typeof view>) => {
+    const moment = (at: number, lines?: ReturnType<typeof view>, words = 9) => {
       const look = lines && { reading: { values: {}, unsure: [] }, big: bigLines(lines) };
-      state = turnStep(SPEC, state, { at, words: lines?.length ? 9 : 0, blank: !lines, look });
+      state = turnStep(SPEC, state, { at, words: 9, inView: lines ? words : 0, look });
       return turnReading(SPEC, state).frontMs;
     };
     // A printed side passes by, then nothing readable while the box is turned.
@@ -315,8 +315,15 @@ describe("a box's name", () => {
     // Held still, it goes on counting with no new look.
     state = turnStep(SPEC, state, { at: 6200, words: 9 });
     expect(turnReading(SPEC, state).frontMs).toBe(1200);
-    expect(moment(6400, PANEL)).toBeUndefined();
-    expect(moment(6600, FRONT)).toBe(0);
+    // Nor do a stray word or two of a blurred view count.
+    expect(moment(6300, FRONT, 2)).toBe(1300);
+    expect(moment(6400, FRONT, 2)).toBe(1300);
+    expect(moment(6600, PANEL)).toBeUndefined();
+    expect(moment(6800, FRONT)).toBe(0);
+    // Nothing read for a while, the front in view before and after: the gap is no time in view.
+    state = NOT_TURNED;
+    moment(0, FRONT);
+    expect(moment(5000, FRONT)).toBe(1000);
   });
 
   it("waits longer on an ingredient that one look only has named, but for a form of one read", () => {

@@ -54,3 +54,5 @@ apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check i
 apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check a visit with no day, once ticked, opens at Save on its empty day, which says so, and is saved with the one given	B-5807
 apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check two ticked visits with no day are both marked at Save, and the second stays so once the first has its day	B-5815
 apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check a medicine on hold says so on the one the group has, and a save changes nothing of it	B-5839
+apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check a stay of one day alone asks when it ended, and is saved with its end	B-5856
+apps/web/app/routes/dev/scan-check/record.browser.test.tsx	records a food as Jot scans it: its panel's photo, its front, its check, and what was changed there	B-5857

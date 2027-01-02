@@ -6,6 +6,7 @@ apps/web/app/lib/sync/careSynced.ts      first-sync
 apps/web/app/lib/sync/client.ts          sign-in first-sync session-end
 # Whose copy a tab has open: every upload and token fetch.
 apps/web/app/lib/sync/ownCopy.ts         sign-in first-sync session-end roundtrip
+apps/web/app/lib/sync/sqliteFile.ts      sign-in first-sync session-end
 apps/web/app/lib/sync/copyHold.ts        sign-in first-sync session-end roundtrip
 apps/web/app/lib/sync/pageCache.ts       sign-in session-end app-shell
 apps/web/app/lib/sync/index.ts           first-sync roundtrip live-notes
