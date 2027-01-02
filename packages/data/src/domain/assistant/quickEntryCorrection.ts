@@ -795,27 +795,41 @@ const meridiemStep = (
   return { text: head.slice(0, edit.start) + edit.text + head.slice(edit.end) + text.slice(said.end) };
 };
 
-/** The times said in the clause of the blood pressure at word `at` ("BP 130/80 at 8"), each in its own words. */
-const pressureTimes = (run: Run, at: number, { isMedication, isSymptom }: Reads) => {
+/**
+ * All that the clause of the blood pressure at word `at` says of when it was ("BP 130/80 at 8 in the morning"): its
+ * words, and whether they are one time ("8", "8 am"), not several that make one together.
+ */
+const pressureTime = (run: Run, at: number, { isMedication, isSymptom }: Reads) => {
   let from = at;
   while (from > 0 && !run.stops.has(from - 1) && !BREAKS.includes(run.words[from - 1]!)) from--;
   const to = clauseEndOf(run, at);
-  return valuesIn(run, isMedication, isSymptom)
-    .filter((v) => v.kind === "time" && v.from >= from && v.to <= to)
-    .map((v) => run.words.slice(v.from, v.to));
+  const times = valuesIn(run, isMedication, isSymptom).filter(
+    (v) => v.kind === "time" && v.from >= from && v.to <= to,
+  );
+  const isIn = (k: number) => times.some((v) => v.from <= k && k < v.to);
+  const words = run.words.filter(
+    (w, k) => k >= from && k < to && w !== "at" && (isIn(k) || SAYS_WHEN.test(w)),
+  );
+  return { words, isOne: times.length === 1 && words.length === times[0]!.to - times[0]!.from };
 };
-/** Whether two times may be one, however they are worded: "8", "8:00" and "8 am" may; "8 am" and "8 pm" aren't. */
-const mayBeSameTime = (one: readonly string[], other: readonly string[]) => {
-  const [a, b] = [one, other].map((words) => findTime(["at", ...words])?.spec ?? findTime(words)?.spec);
-  const [half, otherHalf] = [meridiemOf(one), meridiemOf(other)];
-  const clockOf = (spec: TimeSpec | undefined) => (spec && "clock" in spec ? spec.clock : undefined);
-  const dayOf = (spec: TimeSpec | undefined) => JSON.stringify(spec && "day" in spec ? spec.day : null);
-  const [x, y] = [clockOf(a), clockOf(b)];
-  if (!x || !y) return one.join(" ") === other.join(" ");
+/**
+ * Whether two readings' times, `one` said before `other`, are one: said in the same words, or each one clock time that reads the same ("8 am" and
+ * "8:00"). Any doubt is two times, for both readings to stay.
+ */
+const isSameTime = (one: ReturnType<typeof pressureTime>, other: ReturnType<typeof pressureTime>) => {
+  if (one.words.join(" ") === other.words.join(" ")) return true;
+  if (!one.isOne || !other.isOne) return false;
+  const [a, b] = [one, other].map(({ words }) => (findTime(["at", ...words]) ?? findTime(words))?.spec);
+  if (!a || !b || !("clock" in a) || !("clock" in b) || !a.clock || !b.clock) return false;
+  const [half, otherHalf] = [meridiemOf(one.words), meridiemOf(other.words)];
+  const dayOf = (spec: TimeSpec) => JSON.stringify("day" in spec ? spec.day : undefined);
   return (
-    x.hour % 12 === y.hour % 12 &&
-    (x.minute ?? 0) === (y.minute ?? 0) &&
-    (!half || !otherHalf || half === otherHalf) &&
+    // A 12 may be noon or midnight.
+    a.clock.hour % 12 !== 0 &&
+    a.clock.hour % 12 === b.clock.hour % 12 &&
+    (a.clock.minute ?? 0) === (b.clock.minute ?? 0) &&
+    // A bare hour after "8 pm" is that one; "8 pm" after a bare one may be another.
+    (!otherHalf || half === otherHalf) &&
     dayOf(a) === dayOf(b)
   );
 };
@@ -1037,10 +1051,9 @@ const correctAt = (
   // "BP 130/80 at 8. Wait, 138/82 at 9": each with its own time is its own reading.
   const oldPressure = beforeRun.words.map((_, k) => pressureAt(beforeRun.words, k) > 0).lastIndexOf(true);
   if (marker.pause && value.kind === "pressure" && oldPressure >= 0) {
-    const mine = pressureTimes(afterRun, value.from, reads);
-    const theirs = pressureTimes(beforeRun, oldPressure, reads);
-    if (mine.length && theirs.length && !theirs.some((one) => mine.some((two) => mayBeSameTime(one, two))))
-      return null;
+    const mine = pressureTime(afterRun, value.from, reads);
+    const theirs = pressureTime(beforeRun, oldPressure, reads);
+    if (mine.words.length && theirs.words.length && !isSameTime(theirs, mine)) return null;
   }
   // "Gave metformin. Hold on, lisinopril given", "…, wait, gave lisinopril": a medication with a status of its
   // own after a pause is another dose, and every one before stays; the same one said again too, but where it is
@@ -1136,19 +1149,11 @@ const correctAt = (
         howWords.every(
           (w) => w === doseName || GIVEN.has(w) || FILLERS.has(w) || CONFIRMS.has(w) || BREAKS.includes(w),
         ) &&
-        // "she took it, no, she refused it": not settled yet.
         !howWords.includes("no") &&
-        !(howEnd < plain.length && markerAt(text, after, howEnd)) &&
         !ownTimes.length &&
-        // It says nothing more of it, in this sentence or as a time after it: "…, two of them", "…. At 9".
-        howEnd === sentence.length &&
-        !(howEnd < plain.length && (SAYS_WHEN.test(plain[howEnd]!) || timesIn(plain.slice(howEnd)).has(0))) &&
-        !plain.slice(howEnd).some((w) => (ONE_MORE.has(w) && !CONFIRMS.has(w)) || CAME_BACK.test(w));
-      if (isConfirmed) {
-        const head = text.slice(0, markerStart).replace(TRAILING_FILLERS, "");
-        const tail = text.slice(after[howEnd - 1]!.end).replace(/^[\s,.;:!?]+/, "");
-        return { text: tail ? `${head}${/[.!?]$/.test(head) ? "" : "."} ${tail}` : head };
-      }
+        // Nothing follows: words after it ("Two of them", "At 9") would be read with the other medicine.
+        !/[\p{L}\p{N}]/u.test(text.slice(after[howEnd - 1]!.end));
+      if (isConfirmed) return { text: text.slice(0, markerStart).replace(TRAILING_FILLERS, "") };
       // Its own sentence, so that how it went is read with it ("lisinopril, she took it too").
       if (!again && !own) {
         const head = text.slice(0, markerStart).replace(TRAILING_FILLERS, "");

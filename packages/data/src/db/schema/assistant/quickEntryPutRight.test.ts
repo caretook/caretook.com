@@ -130,6 +130,9 @@ describe("a blood pressure put right leaves every other vital as said", () => {
     ["BP 130/80 at 8. Pulse 72. Wait, 138/82 at 9", ["bp 130/80", "heartRate 72", "bp 138/82"]],
     ["BP 130/80 at 8. Wait, 138/82 at 9", ["bp 130/80", "bp 138/82"]],
     ["Gave metformin and BP 130/80 at 8. Wait, 138/82 at 9", ["bp 130/80", "bp 138/82"]],
+    ["BP 130/80 at 8 in the morning. Wait, 138/82 at 8 at night", ["bp 130/80", "bp 138/82"]],
+    ["BP 130/80 at 8 yesterday. Wait, 138/82 at 8 today", ["bp 130/80", "bp 138/82"]],
+    ["BP 130/80 at 8. Wait, 138/82 at 8 pm", ["bp 130/80", "bp 138/82"]],
     // One time said two ways is one reading, and another entry's time is none of its own.
     ["BP 130/80 at 8 am. Wait, 138/82 at 8:00", ["bp 138/82"]],
     ["Pain 5 at 8, BP 130/80, wait, 138/82 at 9", ["bp 138/82"]],
@@ -224,6 +227,10 @@ describe("a medicine with its own status after a pause costs no dose said before
     // Not where more is said of it, which would go to the other medicine.
     [
       "Gave Tylenol and metformin. Wait, Tylenol taken, two of them",
+      ["2 given 2:00 PM", "0 given 2:00 PM", "2 given 2:00 PM"],
+    ],
+    [
+      "Gave Tylenol and metformin. Wait, Tylenol taken. Two of them",
       ["2 given 2:00 PM", "0 given 2:00 PM", "2 given 2:00 PM"],
     ],
     // Nor where the one before has a time of its own, or came back up.
