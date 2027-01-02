@@ -147,7 +147,7 @@ type Checking = { id: number } & (
       current: ListedMedications["current"];
       providers: LocalProvider[];
     }
-  | { kind: "nutritionLabel"; scanned: ScannedNutrition; pictures?: ScanFound<ScanKind>["pictures"] }
+  | { kind: "nutritionLabel"; scanned: ScannedNutrition; found: WaitingScan["found"] }
   | { kind: "medicationList"; listed: ListedMedications }
   | { kind: "contacts"; listed: ListedContacts; providers: LocalProvider[] }
   | { kind: "labResults"; listed: ListedLabs; timeZone: string; today: string }
@@ -627,7 +627,7 @@ function Lines({
           id: line.id,
           kind: "nutritionLabel",
           scanned: match.draft as ScannedNutrition,
-          pictures: from.pictures,
+          found: line.found,
         });
       else if (match.rows === "one") {
         const [{ current }, providers] = await Promise.all([listedMedications(group.id, []), contacts()]);
@@ -1153,7 +1153,8 @@ function Lines({
           key={review.key}
           kept={kept()}
           scanned={checking.scanned}
-          pictures={checking.pictures}
+          pictures={checking.found?.pictures}
+          front={checking.found?.front}
         />
       )}
       {/* store-build end */}

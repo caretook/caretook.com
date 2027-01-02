@@ -190,8 +190,11 @@ export type ReviewOne<Key extends string> = {
     holds: (row: ReviewRow<Key>, key: Key) => boolean;
     ask: (row: ReviewRow<Key>, key: Key) => StripAsk | null;
     show: (row: ReviewRow<Key>, at: ReviewTable<Key>) => ReactNode;
-    /** The printed row of each of its values, shown with its question where one of `pictures` has it. */
-    printed?: readonly { key: Key; printed: string }[];
+    /**
+     * The printed row of each of its values, shown with its question where one of `pictures` has it. `photo`: which,
+     * where there are several. `apart`: it is no row of the table, and is cut out alone, without neighbors.
+     */
+    printed?: readonly { key: Key; printed: string; photo?: number; apart?: true }[];
     pictures?: readonly ScanPicture[];
     /**
      * A line the person says isn't there goes with its value, with an Undo: `by` is the value that says it is gone,
@@ -1340,10 +1343,11 @@ export function ScanReview<Key extends string>({
       .map((row) => row.id),
   );
   const strips = useRowStrips(one ? one.table?.pictures : rowQuestions?.pictures, () => [
-    ...(one?.table?.printed ?? []).map(({ key, printed }) => ({
+    ...(one?.table?.printed ?? []).map(({ key, printed, photo, apart: alone }) => ({
       name: `table-${key}`,
       printed,
-      inTable: true as const,
+      photo,
+      ...(!alone && { inTable: true as const }),
     })),
     ...overs.flatMap(({ key, asked: { printed }, ids }) =>
       printed ? [{ name: `over-${key}`, printed, photo: opened[ids[0]!]?.photo }] : [],
@@ -2644,8 +2648,11 @@ export function ScanReview<Key extends string>({
       (row && one?.table?.holds(row, key) ? one.table.ask(row, key) : null);
     if (!row || !asks) return null;
     const piece = strips[`table-${key}`];
-    const printed = one?.table?.printed?.find((each) => each.key === key)?.printed;
-    const asked: StripAsk = piece && printed ? { ...asks, printed, piece, inTable: true } : asks;
+    const from = one?.table?.printed?.find((each) => each.key === key);
+    const asked: StripAsk =
+      piece && from
+        ? { ...asks, printed: from.printed, piece, ...(from.apart ? { quoted: true } : { inTable: true }) }
+        : asks;
     const field = fields.find((one) => one.key === key);
     const value = field ? saidIn(field, row.values) : (row.values[key] ?? "");
     const under =

@@ -4,7 +4,7 @@
 
 ## The question
 
-`StripQuestion` (`components/scan/`): the question, the printed line as a picture or in words, the answers as read first, "Other" with its box. `answers` come from what exists (a number's two readings, near names, a second value printed), never a new source. One may set several values (`values`: a number and its range).
+`StripQuestion` (`components/scan/`): the question, the printed line as a picture or in words, answers as read first (3; [food](scan-food.md) 4), "Other" with its box. From what exists (a number's two readings, near names, a second value printed), never new. One may set several values (`values`: a number and its range).
 
 ## The sections
 
@@ -41,7 +41,7 @@ A row whose tick stops or changes what the group has, one its page holds, and on
 - **With `keep`, leaving asks nothing:** Cancel, Skip or a page change hands the rows over, half-typed boxes too.
 - **An opened row ends in one of two ways.** Where it is asked, "Use this" is the answer and "Back" leaves it unanswered. Where nothing is asked, "Done" only closes it, keeping what was typed; "Put back" shows once something was.
 
-A kind's questions are pure and beside its rules: `labQuestions`, `contactQuestions`, `listQuestions`, `paperQuestions`. Each gives its printed line (`printedFor`: two at most).
+A kind's questions, pure, beside its rules: `labQuestions`, `contactQuestions`, `listQuestions`, `paperQuestions`. Each gives its printed line (`printedFor`: two at most).
 
 ## A list's directions
 

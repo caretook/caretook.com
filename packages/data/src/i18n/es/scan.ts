@@ -131,7 +131,7 @@ export default {
         // store-build:
         food: {
           name: "Etiqueta de alimento",
-          how: "Muestra el panel Nutrition Facts. Pide una foto del frente, para el nombre, y luego una del panel.",
+          how: "Muestra el panel Nutrition Facts. Luego toma una foto del frente, para el nombre, y una del panel.",
         },
         // store-build end
         list: {

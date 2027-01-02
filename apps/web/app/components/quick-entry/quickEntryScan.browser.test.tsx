@@ -5,6 +5,7 @@ import { FRONT, PLAIN } from "@caretook/data/scan-nutrition";
 import { MEDICATION_PAGES, OTHER_PAGES } from "@caretook/data/scan-pages";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { applyLanguage } from "~/lib/i18n/language";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { draftState } from "~/lib/assistant/quickEntryDraft";
 import { closeQuickEntry, openQuickEntry } from "~/lib/assistant/quickEntryOpen";
@@ -1217,10 +1218,17 @@ describe("a food's package", () => {
   const shown = (rows: typeof PLAIN) => ({ lines: rows.map(({ text }) => ({ text })) });
   /** The running camera's own photo, of these rows. */
   const shoot = async (rows: typeof PLAIN) => {
-    capture.still = { lines: [...rows], barcodes: [], pages: 1, pagesRead: 1 };
     const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 40;
-    canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+    canvas.width = canvas.height = 400;
+    canvas.getContext("2d")!.fillRect(0, 0, 400, 400);
+    // A read line's box is in the photo's pixels.
+    const lines = rows.map(({ box, ...line }) => ({
+      ...line,
+      ...(box && {
+        box: { x: box.x * 400, y: box.y * 400, width: box.width * 400, height: box.height * 400 },
+      }),
+    }));
+    capture.still = { lines, barcodes: [], pages: 1, pagesRead: 1 };
     capture.photo = canvas.toDataURL("image/jpeg").split(",")[1]!;
     await userEvent.click(page.getByRole("button", { name: "Take Photo" }));
   };
@@ -1247,7 +1255,10 @@ describe("a food's package", () => {
     await shoot(PLAIN);
     await expect.poll(lines).toEqual(["nutritionLabel"]);
     await check();
+    // Each question stands over its own photo's words: the name's is the front.
+    await found(() => document.querySelector('[data-scan-ask="name"] img'));
     await answer("name", "Oat & Honey Crunch");
+    await found(() => document.querySelector('[data-scan-ask="had"] img'));
     await answer("had", "2");
     await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-scan-save]")));
     await expect.poll(async () => (await entries(device)).length).toBe(1);
@@ -1261,6 +1272,28 @@ describe("a food's package", () => {
     await userEvent.click(await found(() => inLine("Undo").query()));
     await expect.poll(async () => (await entries(device)).length).toBe(0);
   });
+
+  test.each([
+    [390, 844, "en"],
+    [375, 667, "en"],
+    [320, 667, "es"],
+  ] as const)(
+    "the opening list and its way to the how-to stand whole at %i by %i",
+    async (width, height, language) => {
+      await open({ width, height });
+      await userEvent.click(scanButton());
+      try {
+        await applyLanguage(language);
+        const how = await found(() => document.querySelector<HTMLElement>("[data-scan-how-open]"));
+        const foot = await found(() => document.querySelector<HTMLElement>("[data-scan-ways]"));
+        await expect
+          .poll(() => foot.getBoundingClientRect().top - how.getBoundingClientRect().bottom)
+          .toBeGreaterThanOrEqual(0);
+      } finally {
+        await applyLanguage("en");
+      }
+    },
+  );
 
   test("with its switch off, its panel is read as before", async () => {
     setFlagOverride("nutritionScan", false);

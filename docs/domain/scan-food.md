@@ -12,7 +12,7 @@ A package's Nutrition Facts panel and front into one Nutrition entry, from Jot. 
 
 ## The camera's steps
 
-The front, then the panel, a photo each, in either order: the steps of a [long box panel](scan-bottle.md). A food's front is always photographed, never read live: no list knows its name. So while the front is asked for, a photo that isn't the panel is the front, whatever else it looks like; and a photo of the panel whose heading was lost to glare is still the panel asked for (`isNutritionPanel`).
+The camera names it "Food label". The front, then the panel, a photo each, in either order: the steps of a [long box panel](scan-bottle.md). A food's front is always photographed, never read live: no list knows its name. So while the front is asked for, a photo that isn't the panel is the front, whatever else it looks like; and a photo of the panel whose heading was lost to glare is still the panel asked for (`isNutritionPanel`). The front's photo goes along (`ScanFound.front`), so the name is asked over its own words.
 
 ## What is read (`nutritionFacts.ts`)
 
@@ -22,7 +22,7 @@ One serving's numbers as printed: the serving, servings per container, calories 
 
 `ScanReview` with `one`, as a medicine's label.
 
-- **Always asked:** what it is (the front's words, then up to three of the group's own foods that share a whole word; may stay empty) and how much they had (a serving, the whole package where its servings were read, half, two; each says its calories). Only the second holds the save.
+- **Always asked:** what it is (the front's words, then up to three of the group's own foods that share a whole word; may stay empty) and how much they had (a serving, the whole package where its servings were read, half, two; each says its calories). Only the second holds the save. Four answers each, where others have three (app-ux-review): what people eat varies, and a tap beats typing.
 - **Asked in doubt or unread:** the serving, the calories, a nutrient whose row has no sure amount. A number nobody confirmed is not saved.
 - **A drink whose serving says no volume** ("1 can") is asked its mL, as soon as it is a drink.
 - **The table** is the medicines' `IngredientTable` with its own headings: one serving's amounts, never multiplied there.

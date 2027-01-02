@@ -34,6 +34,7 @@ import {
 import { useNutritionTitles } from "~/lib/timeline/nutritionTitles.sync";
 
 type Review = ComponentProps<typeof ScanReview<FoodField>>;
+const NONE: readonly ScanPicture[] = [];
 
 /**
  * One scanned food or drink's quick check: the shared review (`ScanReview`) with the package as its one row, as a
@@ -43,7 +44,8 @@ type Review = ComponentProps<typeof ScanReview<FoodField>>;
  */
 export function NutritionLabelCheck({
   scanned,
-  pictures,
+  pictures: panel = NONE,
+  front,
   shown,
   onSaved,
   ...walk
@@ -51,6 +53,8 @@ export function NutritionLabelCheck({
   scanned: ScannedNutrition;
   /** The photo of the panel, where there is one: each number's question shows its row. */
   pictures?: readonly ScanPicture[];
+  /** That of its front, where it was taken first: the name's question shows its words. */
+  front?: ScanPicture;
   /** The screen shows the save's Undo itself (a line in Jot), so there is no toast. */
   shown?: (action: RecentAction) => void;
   onSaved: () => void;
@@ -62,6 +66,8 @@ export function NutritionLabelCheck({
   const group = useGroup();
   const { units } = useCachedSettings(group.userId);
   const around = { titles: useNutritionTitles(group.id), units, words };
+  // One list for good: its pieces are cut once.
+  const [pictures] = useState(() => (front ? [...panel, front] : panel));
   const [found] = useState(() => [foodRow(scanned, new Date())]);
   const nameOf = (key: FoodField) => (isNutrient(key) ? named(`nutrient.${key}`) : "");
   const inTable = (key: FoodField) => scanned.panel && !scanned.unread && isNutrient(key);
@@ -130,7 +136,11 @@ export function NutritionLabelCheck({
           ask: (row, key) => (inTable(key) ? foodAsk(scanned, row, key, around) : null),
           show: table,
           pictures,
-          printed: printedFood(scanned),
+          printed: printedFood(scanned).map((row) => ({
+            ...row,
+            ...(row.key === "name" && { apart: true as const }),
+            ...(pictures.length > 1 && { photo: row.key === "name" ? pictures.length - 1 : 0 }),
+          })),
         },
       }}
       fields={[

@@ -48,6 +48,8 @@ export const STILL_PIXELS = 9_000_000;
  * fields scroll under it.
  */
 const BIG = "h-[clamp(min(17rem,48dvh),100dvh-25.5rem-env(safe-area-inset-bottom),55dvh)]";
+/** With a food's row the opening list is six: it stands whole, with the way to the how-to under it. */
+const BIG_OVER_SIX = "h-[clamp(min(15rem,48dvh),100dvh-28rem-env(safe-area-inset-bottom),55dvh)]";
 /**
  * Once the scan is over: ten read fields fit under it, with the fold line's row where one scan follows another. The
  * outline is gone by then, so on a short phone it needs no more than its words and the ways on.
@@ -303,6 +305,7 @@ function Screen<Kind extends string>({
   const titleId = useId();
   /** Of a box with a facts panel, its name and what was read of it: a pharmacy's lines are no part of one. */
   const isFood = scan.panel?.kind === "nutrition";
+  const big = guide?.includes("food") ? BIG_OVER_SIX : BIG;
   const isPanel = (scan.panel?.count ?? 0) > 1 && !isFood;
   const fields =
     shown?.target.fields.filter(
@@ -881,7 +884,7 @@ function Screen<Kind extends string>({
         {hasCamera && (
           <div
             data-scan-size={scan.over ? "small" : "big"}
-            className={`relative flex shrink-0 flex-col justify-end motion-safe:transition-[height] motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease) landscape:h-full landscape:w-1/2 ${scan.over ? SMALL[another || scan.kind !== undefined ? "another" : "one"] : BIG} ${running ? "" : "bg-neutral"}`}
+            className={`relative flex shrink-0 flex-col justify-end motion-safe:transition-[height] motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease) landscape:h-full landscape:w-1/2 ${scan.over ? SMALL[another || scan.kind !== undefined ? "another" : "one"] : big} ${running ? "" : "bg-neutral"}`}
           >
             <MarksOver ground={running && !scan.resting ? "dark" : "neutral"} />
             {/* Where the phone shows its camera: always the big place, so its picture never stretches or starts again
@@ -889,7 +892,7 @@ function Screen<Kind extends string>({
             <div
               ref={windowRef}
               data-scan-window=""
-              className={`pointer-events-none absolute inset-x-0 top-0 landscape:h-full ${BIG}`}
+              className={`pointer-events-none absolute inset-x-0 top-0 landscape:h-full ${big}`}
             />
             {running && !scan.resting && (
               <ScanOutline
@@ -1056,7 +1059,7 @@ function Screen<Kind extends string>({
               <div className="flex min-h-10 items-center gap-2">
                 <>
                   <p className="text-lg font-semibold" data-scan-kind={scan.kind}>
-                    {t(`kind.${scan.kind}`)}
+                    {t(isFood && scan.kind === "label" ? "kind.guide.food.name" : `kind.${scan.kind}`)}
                   </p>
                   {/* Straight after the name it changes. */}
                   <Button

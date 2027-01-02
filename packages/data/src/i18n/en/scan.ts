@@ -153,7 +153,7 @@ export const scan = defineNamespace("scan", {
       // The panel's own heading, in English on every US package.
       food: {
         name: "Food label",
-        how: "Show the Nutrition Facts panel. It asks for a photo of the front, for the name, then one of the panel.",
+        how: "Show the Nutrition Facts panel. Then take a photo of the front, for the name, and one of the panel.",
       },
       // store-build end
       list: {

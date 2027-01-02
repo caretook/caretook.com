@@ -326,6 +326,8 @@ export function useScan<Kind extends string>({
     reading: Words;
     panel: PanelSeen | null;
     known: boolean;
+    /** A food's front, where the scan asked for its photo. */
+    front?: ScanPicture;
   } | null>(null);
   const steps = useRef<PanelSteps | null>(null);
   const stepWaits = () => !!steps.current && !steps.current.over;
@@ -352,7 +354,8 @@ export function useScan<Kind extends string>({
     );
     const some = Object.keys(reading.values).length > 0 || panel !== null;
     const known = (!sorts || kind?.is === "label") && some;
-    return { draft, text: scanLinesText(text), reading, panel, known };
+    const front = turned.facts?.kind === "nutrition" && photos.find((one) => !one.panel)?.picture;
+    return { draft, text: scanLinesText(text), reading, panel, known, ...(front && { front }) };
   };
   /**
    * A still's readings, the followed target's joined with what the scan had of the same thing. Taken for something
@@ -791,6 +794,7 @@ export function useScan<Kind extends string>({
         readings,
         still: { text, photo },
         ...(pictures.current.length > 0 && { pictures: pictures.current }),
+        ...(before.current?.front && { front: before.current.front }),
         ...(source.current && { file: source.current }),
       },
       again,
@@ -1100,8 +1104,11 @@ export function useScan<Kind extends string>({
     // The photo gave nothing: what the scan had read before it stands.
     if (leftBefore) {
       if (!before.current) return;
-      const { draft, text } = before.current;
-      return hand({ text, readings: [{ kind: shown.kind, rows: "one", draft }] }, again);
+      const { draft, text, front } = before.current;
+      return hand(
+        { text, readings: [{ kind: shown.kind, rows: "one", draft }], ...(front && { front }) },
+        again,
+      );
     }
     setStaying(again && phase === "live");
     setPhase("sorting");

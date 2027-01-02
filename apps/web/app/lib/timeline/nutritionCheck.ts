@@ -173,10 +173,11 @@ export const foodRules: ReviewRules<FoodField> = {
 /** What an answer or an edit may bring, beyond what the check opened with. */
 export const LATER: readonly FoodField[] = ["volume", "calories", ...NUTRIENT_KEYS];
 
-/** The printed row of each value the panel's photo shows. */
+/** The printed row of each value, as the panel's photo shows it; the name's are the front's. */
 export const printedFood = (scanned: Scanned): { key: FoodField; printed: string }[] => {
   const serving = scanned.serving?.row;
   const rows: [FoodField, string | undefined][] = [
+    ["name", scanned.name?.rows.join("\n")],
     ["serving", serving],
     ["had", serving],
     ["volume", serving],
