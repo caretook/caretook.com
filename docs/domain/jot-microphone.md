@@ -7,7 +7,7 @@ Jot's own microphone in the phone apps: speak a line, the phone's dictation writ
 **The one rule:** with no take in hand, the microphone is off and the session given back. Every take has the page's id: each event carries it, a stop or cancel names it, and both sides drop what isn't the present take's; a page that loads anew ends whatever take the phone held (`test/standInCapture.ts` keeps the same rule for the box's tests).
 
 - **Where:** iOS 26 or later with dictation in the app's language (`canListen(language)`: the plugin's answer; false on the web and an older app). The region is the phone's own when it speaks that language, else the first of `regions` offered (en-US; es-US, es-MX, es-ES). The plugin is registered beside `TextCapture`; everything from Apple's newer speech classes sits behind `@available(iOS 26.0, *)`.
-- **A take:** `listen({ names, onPreview, onEnded })` gives a `Take`: `stop` answers `{ text, floor }`, `cancel` drops it. `onEnded`: the phone ended it, at 60 s or (iPhone) as a call took the microphone with the words, or `left` (in the background) with none. It stays awake.
+- **A take:** `listen({ language, names, onPreview, onEnded })` gives a `Take`: `stop` answers `{ text, floor }`, `cancel` drops it. `onEnded`: the phone ended it, at 60 s or (iPhone) as a call took the microphone with the words, or `left` (in the background) with none. It stays awake.
 - **Records, then hears:** the sound is buffers in memory, from the first one. While speaking they feed a preview (the progressive short preset); after Stop the microphone stays on 0.6 s (`tail`), then the whole take is heard once by `longDictation` with the names as `contextualStrings`, and dropped. The answer is never the preview's. Hearing has 20 s.
 - **No sound is kept or sent:** no file, recorder, network or log in the Swift (`scripts/scan-check/dictationScope.test.mjs` holds it to that); the wrapper logs nothing heard. [data-copies](../../ops/data-copies.md) has the promise.
 - **Permissions:** it asks for the microphone only (`NSMicrophoneUsageDescription`, English and Spanish). `NSSpeechRecognitionUsageDescription` is in the plist unasked: the older recognizer's permission, whose alert says speech goes to Apple, isn't needed by the newer classes by Apple's pages. **Unproven on a phone:** a fresh install's first take is the proof; if it fails there, ask for speech before a take.
@@ -15,7 +15,7 @@ Jot's own microphone in the phone apps: speak a line, the phone's dictation writ
 - **A start has an end:** the phone waits 15 s (`readyPatience`) for Apple's speech files, then answers `unready` and leaves the fetch running for the next tap (unproven on a phone: that a second tap joins it). The page gives a start up through `listen`'s `signal` (the box closed, the scan opened): it answers at once and the phone is told, so no microphone opens for a take nobody holds.
 - **`floor`:** the level a tenth of the microphone's buffers were under, dBFS, on the raw input, the tail and any wait before speaking included.
 - **Checked:** the hearing in a simulator; the microphone only on a phone.
-- **Spanish, measured** (1 Jan 2027, iOS 26.3 simulator, made-up lines, two Mac voices, es-US, names as hints): 34 of 46 medicine names right, near a Mac voice's English (16 of 21). es-ES did worse (20 of 40 to 30). No person's voice yet. Apple's files took 34 to 62 s: a first take is `unready`, a later tap works.
+- **Spanish, measured** (1 Jan 2027, iOS 26.3 simulator, made-up lines, two Mac voices, es-US, hints): 34 of 46 medicine names right, near a Mac voice's English (16 of 21). es-ES did worse (20 of 40 to 30). No person's voice yet. Apple's files took 34 to 62 s: the first take is `unready`.
 
 ## Android's listener (`DictationPlugin.kt`)
 
@@ -39,9 +39,9 @@ The iPhone's calls, events, failure kinds, tail, limits and one rule, but:
 4. **Who holds the microphone? Only the app,** closed at every end of a take.
 5. **What may be said of it?** It hears with the network off: seen.
 
-Steps 1 to 4 and 6 below are right with a clip; 5 untried.
+Steps 1 to 4, 6 below: right with a clip; 5 untried (B-4980).
 
-**Spanish** (1 Jan 2027, 15 made-up lines, two Mac voices, es-US, names as hints): 26 of 30 medicine names right; 3 lines lost their first words, 2 of them not with a second more silence first. Fetched in 26 s: the first tap was `unready`.
+**Spanish** (1 Jan 2027, 15 made-up lines, two Mac voices, es-US, hints): 26 of 30 medicine names right; 3 lines lost their first words, 2 of them not with a second more silence first. Fetched in 26 s: the first tap was `unready`.
 
 ## The box (`components/quick-entry/`)
 
@@ -58,7 +58,7 @@ Steps 1 to 4 and 6 below are right with a clip; 5 untried.
 
 ## What the phone try must show
 
-Not yet run on a phone. With the phone's flag on (the orange dot, Android's green, is the phone's):
+Not yet run. With the phone's flag on (the orange dot, Android's green, is the phone's):
 
 1. **Start:** tap the microphone. The phone asks for it (first time); Stop in the main colour, "Listening…", the dot on; the words so far show under the box, never in it.
 2. **Stop:** the line lands in the box with its card, nothing saved until Save; the dot goes.
@@ -67,8 +67,8 @@ Not yet run on a phone. With the phone's flag on (the orange dot, Android's gree
 5. **Scan while listening** (flag `listScan`): the dot goes, nothing said is in the box after.
 6. **Reload mid-take** (or force-quit and reopen): the dot goes (B-3765).
 
-A fail: the dot on with no Stop, or another take's words. Also to read off the try:
+A fail: the dot on with no Stop, or another take's words. Also read off:
 
 - **Permission:** if a fresh install's first take fails as "couldn't listen", the listener must ask for speech too (B-3756).
 - **9 in 10** medicine names right in a quiet room, the goal (Android's own list: B-4980); then `LOUD_FLOOR_DB` and the tail.
-- **Watch, no rule yet:** the cut-off mark (11 of 672 right made-up lines ended on "in"/"on"); a wrong medicine first among the six when a heard number isn't a strength; English outside the US; a headset or car microphone; first words lost (Android).
+- **Watch, no rule yet:** the cut-off mark (11 of 672 right made-up lines ended on "in"/"on"); a wrong medicine first among the six when a heard number isn't a strength; unmeasured: English outside the US, Spanish but es-US and es-ES, a headset or car microphone; first words lost (Android).
