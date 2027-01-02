@@ -16,7 +16,11 @@ const REFUSED = new Error("Keychain error -26275: Unable to decode the provided 
 let items: Map<string, string>;
 
 beforeEach(() => {
-  items = new Map([[PENDING, JSON.stringify({ at: 1, session: "s-old", user: "u1" })]]);
+  items = new Map([
+    [PENDING, JSON.stringify({ at: 1, session: "s-old", user: "u1" })],
+    // This install has read its token before (tokenStore.ts).
+    ["caretook:token-looked", "1"],
+  ]);
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => items.get(key) ?? null,
     setItem: (key: string, value: string) => void items.set(key, value),
@@ -98,6 +102,16 @@ describe("a sign-out owed by a phone whose wipe keeps failing", () => {
     expect(await signInRefusal(true)).toBe("offline");
     expect(keychain.remove).not.toHaveBeenCalled();
     expect(owed()).not.toHaveProperty("told");
+  });
+
+  it("says offline when the wipe's code can't be loaded, the server's half done all the same", async () => {
+    vi.doMock("./session", () => {
+      throw new TypeError("Failed to fetch dynamically imported module");
+    });
+    auth.signOut.mockResolvedValue({ error: null });
+    expect(await signInRefusal(true)).toBe("offline");
+    expect(owed()).toMatchObject({ wipe: true, told: true });
+    expect(await signInRefusal(true)).toBe("offline");
   });
 
   it("gives up a token the keychain refuses, the wipe still owed", async () => {
