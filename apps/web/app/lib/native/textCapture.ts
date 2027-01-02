@@ -110,6 +110,8 @@ type TextCapturePlugin = {
   light(options: { on: boolean }): Promise<{ on: boolean }>;
   /** `darkBelow`: `light` only where it is darker than that. */
   settle(options: { light: boolean; darkBelow?: number }): Promise<{ on: boolean }>;
+  /** Counts of a facts panel for a test build's own log: numbers alone, and nothing is kept in any other build. */
+  noteFacts(counts: Record<string, number>): Promise<void>;
   /** How dark the last scan was found: in a try alone, nothing in any other build. */
   lastLook(): Promise<Partial<LightLook>>;
   sortText(options: { fields: SortField[]; text: string }): Promise<Sorted>;
@@ -289,6 +291,19 @@ export async function startCapture({
 /** This app's page in the phone's settings, where a refused camera is turned on. */
 export async function openPhoneSettings(): Promise<void> {
   if (isNativeApp()) await (await loadCapture()).TextCapture.openSettings();
+}
+
+/**
+ * Tells a test build's camera log what the scan made of a facts panel, in counts: why no step was asked for shows only
+ * there. Other builds keep nothing, and a phone with no such call says nothing.
+ */
+export async function noteFacts(counts: Record<string, number>): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    await (await loadCapture()).TextCapture.noteFacts(counts);
+  } catch {
+    // Android, or an app from before it could: a log that isn't there misses nothing.
+  }
 }
 
 /** One short buzz in the hand, or a lighter tap (`light`). Nothing on a phone, or in an app, that has none. */

@@ -110,6 +110,7 @@ export {
 } from "./settle";
 export type { Reading, ScanField, ScanListTarget, ScanRow, ScanTarget } from "./target";
 export {
+  type FactsCount,
   NOT_TURNED,
   type TurnLook,
   type TurnHandover,

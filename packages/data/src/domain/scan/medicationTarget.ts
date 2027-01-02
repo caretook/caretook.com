@@ -14,7 +14,7 @@ import type { TurnPart } from "./turn";
 import type { ScanLanguage } from "./words";
 
 import { proposedSchedule } from "./directionsSchedule";
-import { type LineRead, listedName, nearListed, panelParts, servingIn } from "./factsPanel";
+import { factsIn, type LineRead, listedName, nearListed, panelParts, servingIn } from "./factsPanel";
 import { bigLines } from "./frontName";
 import { guessMedicationType } from "./guessMedicationType";
 import { joinScans } from "./joinScans";
@@ -320,11 +320,14 @@ export function medicationTarget({
           const heading = panelOf(text.lines);
           const parts = panelParts(text.lines, { matchName, nearName, supplements });
           const serving = servingIn(text.lines);
+          const table = factsIn(text.lines);
+          const facts = table ?? (heading && { kind: heading, printed: 0 });
           return {
             reading: { ...reading, values },
             from,
             big: bigLines(text.lines),
             ...(heading && { panel: heading }),
+            ...(facts && { facts: { ...facts, kind: heading ?? facts.kind } }),
             ...(parts.length && { parts }),
             ...(serving && { serving }),
           };

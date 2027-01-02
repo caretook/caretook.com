@@ -1,7 +1,7 @@
 import type { TurnLook, TurnSpec, TurnState } from "./turn";
 
 import { describe, expect, it } from "vitest";
-import { BOX_LIMIT_MS, NOT_TURNED, TURN_LIMIT_MS, turnAgain, turnReading, turnStep } from "./turn";
+import { BOX_LIMIT_MS, FACTS_MS, NOT_TURNED, TURN_LIMIT_MS, turnAgain, turnReading, turnStep } from "./turn";
 
 type Key = "name" | "strength" | "prescriberName" | "pharmacyName" | "rxNumber" | "quantity";
 const SPEC: TurnSpec<Key> = {
@@ -193,6 +193,54 @@ describe("a bottle's turn", () => {
     expect(few.read().photo).toBeUndefined();
     expect(few.hold(BOX_LIMIT_MS).why).toBe("limit");
     expect(few.read().photo).toBe(true);
+  });
+
+  describe("a facts panel the camera can't read", () => {
+    const facts = (printed: number, kind: "drug" | "supplement" = "supplement") => ({
+      facts: { kind, printed },
+    });
+    const row = (name: string) => ({ name, amount: "11 mg", kind: "supplement" as const });
+
+    it("asks for its photo once it stood in view for long, whether or not its heading was read", () => {
+      const turn = scan();
+      turn.see(look({}, [], facts(0)), look({}, [], facts(0)));
+      turn.hold(FACTS_MS - 400, 0);
+      expect(turn.read().photo).toBeUndefined();
+      turn.hold(400, 0);
+      // Nothing said it was a label, so no clock ran: its time in view is enough.
+      expect(turn.now()).toMatchObject({ phase: "turning", panel: "supplement" });
+      expect(turn.read()).toMatchObject({ photo: true, facts: { kind: "supplement", told: 0 } });
+    });
+
+    it("counts only the time it is in view", () => {
+      const turn = scan();
+      turn.see(look({}, [], facts(0)), look({}, [], facts(0)), look({}));
+      turn.hold(FACTS_MS, 0);
+      expect(turn.read().photo).toBeUndefined();
+    });
+
+    it("asks where a few of its many rows are read, and not where the rows it prints are", () => {
+      const seen = (printed: number) => {
+        const turn = scan();
+        const parts = ["Biotin", "Copper", "Iron"].map(row);
+        turn.see(...Array.from({ length: 3 }, () => look({}, [], { ...facts(printed), parts })));
+        turn.hold(FACTS_MS);
+        return turn.read().photo;
+      };
+      expect(seen(19)).toBe(true);
+      expect(seen(3)).toBeUndefined();
+    });
+
+    it("asks nothing of a medicine's box whose strength is sure from elsewhere on it", () => {
+      const seen = (kind: "drug" | "supplement") => {
+        const turn = scan();
+        turn.see(...Array.from({ length: 3 }, () => look(NAME, [], { ...facts(0, kind), panel: kind })));
+        turn.hold(FACTS_MS);
+        return turn.read().photo;
+      };
+      expect(seen("drug")).toBeUndefined();
+      expect(seen("supplement")).toBe(true);
+    });
   });
 
   it("takes spellings of one shop a letter apart for one, as most looks spell it, and keeps its row", () => {

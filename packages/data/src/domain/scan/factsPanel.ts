@@ -253,14 +253,14 @@ const ingredientIn = (text: string, names: Names, supplement: boolean) =>
 /** A drug's name and a number whose unit was misread ("Examplol 7 rng"): the ingredient is there, how much isn't told. */
 const UNTOLD = /^((?:\W*[\p{L}-]+){1,3})[^\p{L}\p{N}]+\d/u;
 
-/** The ingredients one view shows, or none; one with no name stands for those a supplement has that no list knows. A row's name stands before its amount, beside it or right above it. */
-export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[] {
+/** Where a view's panel starts, and the rows of its table; null where no such start is in view. */
+function tableIn(lines: readonly ScanLine[]) {
   const placed = lines.flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
   const firstOf = (starts: (text: string) => boolean) =>
     placed.filter((line) => starts(line.text)).sort((a, b) => a.box.y - b.box.y)[0];
   const drug = firstOf(PANELS.drug.starts);
   const start = drug ?? firstOf(PANELS.supplement.starts);
-  if (!start) return [];
+  if (!start) return null;
   const kind = drug ? "drug" : "supplement";
   const { stops, skips } = PANELS[kind];
   const { x, y, width, height } = start.box;
@@ -276,10 +276,45 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
     .sort((a, b) => middle(a) - middle(b));
   const end = column.findIndex((line) => stops.test(line.text));
   const rows = (end < 0 ? column : column.slice(0, end)).filter((line) => !skips.test(line.text));
+  return { kind, start, column, rows } as const;
+}
+
+const PERCENT = /\d\s*%/;
+/** An amount that is no part of a rate, as a lab's "mg/dL" is. */
+const OWN_AMOUNT = new RegExp(String.raw`${AMOUNT.source}(?!\s*/)`, "iu");
+/** With no start in view, this many rows with an amount and with a percent are still a supplement's table. */
+const TABLE_ROWS = { amounts: 4, percents: 3 };
+
+/**
+ * The facts panel a view shows, its ingredients read or not: by where its table starts, else by rows of amounts
+ * beside percents of a daily value, which only a supplement's has. `printed`: how many rows say how much, whether or
+ * not anything names them. Amounts and percents may be columns of their own, so the longer one counts.
+ */
+export function factsIn(lines: readonly ScanLine[]): { kind: TurnPart["kind"]; printed: number } | null {
+  const count = (rows: readonly ScanLine[], what: RegExp) =>
+    rows.filter(({ text }) => what.test(text)).length;
+  const table = tableIn(lines);
+  if (table)
+    return {
+      kind: table.kind,
+      printed: Math.max(count(table.rows, AMOUNT), table.kind === "drug" ? 0 : count(table.rows, PERCENT)),
+    };
+  const [amounts, percents] = [count(lines, OWN_AMOUNT), count(lines, PERCENT)];
+  return amounts >= TABLE_ROWS.amounts && percents >= TABLE_ROWS.percents
+    ? { kind: "supplement", printed: Math.max(amounts, percents) }
+    : null;
+}
+
+/** The ingredients one view shows, or none; one with no name stands for those a supplement has that no list knows. A row's name stands before its amount, beside it or right above it. */
+export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[] {
+  const table = tableIn(lines);
+  if (!table) return [];
+  const { kind, start, column, rows } = table;
+  const drug = kind === "drug";
 
   // On the start's own row, or the one or two right under it.
   const each = drug
-    ? [start, ...column.filter((line) => middle(line) - middle(start) < 3 * height)]
+    ? [start, ...column.filter((line) => middle(line) - middle(start) < 3 * start.box.height)]
         .map((line) => IN_EACH.exec(line.text))
         .find(Boolean)
     : null;
