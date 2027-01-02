@@ -6,13 +6,13 @@ import { noteFacts } from "~/lib/native/textCapture";
 const EVERY_MS = 2000;
 
 /** What a scan made of a facts panel: its step (0: none asked for), and what it knew by then. */
-export type FactsMade = { step: number; known: boolean; front: boolean; facts?: FactsCount };
+export type FactsMade = { step: number; known: boolean; facts?: FactsCount };
 
 /** Tells the test build's log what a scan makes of a facts panel as that changes, in counts alone (`noteFacts`). */
 export function factsNotes(tell: (counts: Record<string, number>) => unknown = noteFacts) {
   let last: { said: string; step: number; at: number } | null = null;
-  return ({ step, known, front, facts }: FactsMade, at: number) => {
-    const { kind, looks = 0, ms = 0, printed = 0, named = 0, told = 0 } = facts ?? {};
+  return ({ step, known, facts }: FactsMade, at: number) => {
+    const { kind, looks = 0, ms = 0, printed = 0, named = 0, told = 0, front = false } = facts ?? {};
     const counts = {
       step,
       known: Number(known),

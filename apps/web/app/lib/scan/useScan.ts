@@ -593,7 +593,6 @@ export function useScan<Kind extends string>({
         {
           step: waits ? PANEL_STEPS.indexOf(waits) + 1 : 0,
           known,
-          front: !!said.facts && !said.frontUnread,
           ...(said.facts && { facts: said.facts }),
         },
         at,

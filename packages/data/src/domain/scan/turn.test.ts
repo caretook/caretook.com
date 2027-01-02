@@ -212,6 +212,15 @@ describe("a bottle's turn", () => {
       expect(turn.read()).toMatchObject({ photo: true, facts: { kind: "supplement", told: 0 } });
     });
 
+    it("takes one seen by its table alone for a panel once a bottle's time is up", () => {
+      const turn = scan();
+      turn.see(look({}, [], facts(6)));
+      turn.hold(TURN_LIMIT_MS);
+      expect(turn.now()).toMatchObject({ phase: "turning", panel: "supplement" });
+      expect(turn.hold(BOX_LIMIT_MS - TURN_LIMIT_MS).why).toBe("limit");
+      expect(turn.read().photo).toBe(true);
+    });
+
     it("counts only the time it is in view", () => {
       const turn = scan();
       turn.see(look({}, [], facts(0)), look({}, [], facts(0)), look({}));

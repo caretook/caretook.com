@@ -434,11 +434,13 @@ export function turnStep<Key extends string>(
 ): TurnState<Key> {
   if (was.phase === "decided") return was;
   const facts = factsAfter(was.facts, at, look, blank);
+  // Its heading may never be read: its table says as much, in view for long, or once a bottle's time is up.
+  const late = was.begun !== null && at - was.begun >= TURN_LIMIT_MS;
+  const byTable = facts && (hadItsChance(facts) || late) ? facts.kind : null;
   const state: TurnState<Key> = {
     ...was,
     facts,
-    // Its heading may never be read: its table, in view for long, says as much.
-    panel: was.panel ?? look?.panel ?? (hadItsChance(facts) ? facts!.kind : null),
+    panel: was.panel ?? look?.panel ?? byTable,
     ...(look?.parts && { parts: countedParts(was.parts, look.parts) }),
     ...(look?.serving && {
       servings: { ...was.servings, [look.serving]: (was.servings[look.serving] ?? 0) + 1 },
@@ -547,8 +549,8 @@ export type TurnReading<Key extends string = string> = {
   frontUnread?: true;
 };
 
-/** `named`: the ingredients enough looks named; `told`: those of them whose amount is sure. */
-export type FactsCount = Omit<FactsSeen, "since"> & { named: number; told: number };
+/** `named`: the ingredients enough looks named; `told`: those of them whose amount is sure. `front`: its name is read. */
+export type FactsCount = Omit<FactsSeen, "since"> & { named: number; told: number; front: boolean };
 
 /** What of a turn goes on to its draft beside the values (`ScanTarget.toDraft`). */
 export type TurnHandover<Key extends string = string> = Omit<TurnReading<Key>, "reading">;
@@ -614,6 +616,7 @@ export function turnReading<Key extends string>(
     values[strength] !== undefined &&
     (named.length === 1 || (!named.length && facts?.kind === "drug" && !doubt.includes(strength)));
   const unread =
+    state.panel !== null &&
     (hadItsChance(facts) || (!!facts && state.phase === "decided")) &&
     (mostlyUnread || (!told && !elsewhere));
   const photo = unread || (lacks && (many || state.why === "limit"));
@@ -641,6 +644,7 @@ export function turnReading<Key extends string>(
         printed: facts.printed,
         named: named.length,
         told,
+        front: called !== "",
       },
     }),
     ...(state.panel && spec.lists && !called && { frontUnread: true as const }),

@@ -301,8 +301,10 @@ export async function noteFacts(counts: Record<string, number>): Promise<void> {
   if (!isNativeApp()) return;
   try {
     await (await loadCapture()).TextCapture.noteFacts(counts);
-  } catch {
+  } catch (error) {
     // Android, or an app from before it could: a log that isn't there misses nothing.
+    if ((error as { code?: unknown } | null)?.code === "UNIMPLEMENTED") return;
+    console.warn("The camera's log took no note", errorKind(error));
   }
 }
 

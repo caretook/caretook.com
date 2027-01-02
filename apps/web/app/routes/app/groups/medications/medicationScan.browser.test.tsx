@@ -929,8 +929,12 @@ describe("Scan label", () => {
     expect(await tableLines()).toContain("Manganese 2.3 mg");
   });
 
-  test("a panel the camera reads no row of gets the same steps, and its photo gives the rows", async () => {
-    const { shoot, whole, turnToFront } = await longPanel(["Supplement Facts", "Zlnk l1 rng", "lr0n l8 rng"]);
+  test.each([
+    ["no row of", ["Supplement Facts", "Zlnk l1 rng", "lr0n l8 rng"]],
+    // Its rows are no name of the box: the front is asked for all the same.
+    ["no heading of", ["Zlnk 11 mg 100%", "lr0n 18 mg 100%", "B1otln 30 mcg 100%", "lod1ne 150 mcg 100%"]],
+  ])("a panel the camera reads %s gets the same steps, and its photo gives the rows", async (_, rows) => {
+    const { shoot, whole, turnToFront } = await longPanel(rows);
     await clock.passes(10_000);
     expect([scanCue(), isResting()]).toEqual(["frontFirst", false]);
     turnToFront();

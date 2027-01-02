@@ -282,8 +282,18 @@ function tableIn(lines: readonly ScanLine[]) {
 const PERCENT = /\d\s*%/;
 /** An amount that is no part of a rate, as a lab's "mg/dL" is. */
 const OWN_AMOUNT = new RegExp(String.raw`${AMOUNT.source}(?!\s*/)`, "iu");
-/** With no start in view, this many rows with an amount and with a percent are still a supplement's table. */
+/**
+ * With no start in view, this many rows with an amount and with a percent are still a supplement's table. Never
+ * percents alone, though its units may be misread ("11 rng"): a blood count prints as many.
+ */
 const TABLE_ROWS = { amounts: 4, percents: 3 };
+/** Whether a row says an amount, then its percent of a day's: no other print does. */
+export const isTableRow = (text: string) => {
+  const amount = amountIn(text);
+  return amount !== null && PERCENT.test(text.slice(amount.end));
+};
+/** Whether a row says an amount or a percent. */
+export const saysHowMuch = (text: string) => AMOUNT.test(text) || PERCENT.test(text);
 
 /**
  * The facts panel a view shows, its ingredients read or not: by where its table starts, else by rows of amounts
