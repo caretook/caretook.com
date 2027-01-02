@@ -4,7 +4,7 @@ import type { NoteBlock, NoteInline } from "./noteRichText";
 import { itemOf, lineOf } from "~/lib/booklet/typeStep";
 
 // A note parted into what may go over to a next column or sheet of paper between them: its blocks, a list's items and a
-// quote's blocks each, a long item as its own blocks, a long paragraph between two of its words. And how high each stands, by counting lines. Pure.
+// quote's blocks each, a long item as its own blocks, a long paragraph between two of its words, a long code block between its lines. And how high each stands, by counting lines. Pure.
 
 /** A piece of a note: a block with only its part of it, which of the note's blocks that is, and which child at each level in it. */
 export type NotePiece = { at: number; path: readonly number[]; block: NoteBlock };
@@ -17,11 +17,19 @@ const isHolder = (block: NoteBlock): block is Holder => "children" in block;
 
 /** The least letters a line counts for: many short lines are as high as one long text. */
 const LEAST = 40;
+/** A text's lines, each with the new line it ends in: only a code block's has any. */
+const linesOf = (text: string): readonly string[] => text.match(/[^\n]*\n|[^\n]+/g) ?? [];
+const endsLine = (text: string) => text.endsWith("\n");
+const lineLetters = (line: string) => (endsLine(line) ? Math.max(LEAST, line.length) : line.length);
 /** How many letters an inline counts for, a line's break as a short line. */
 const lettersOf = (inline: NoteInline) =>
-  inline.kind === "text" ? inline.text.length : inline.kind === "mention" ? inline.label.length : LEAST;
+  inline.kind === "text"
+    ? linesOf(inline.text).reduce((sum, line) => sum + lineLetters(line), 0)
+    : inline.kind === "mention"
+      ? inline.label.length
+      : LEAST;
 
-/** A paragraph's content in parts of about `most` letters, each ending at a space or a line's break. */
+/** A paragraph's or a code block's content in parts of about `most` letters, each ending at a space or a line's break. */
 const contentParts = (content: readonly NoteInline[], most: number): NoteInline[][] => {
   const parts: NoteInline[][] = [[]];
   let used = 0;
@@ -38,14 +46,16 @@ const contentParts = (content: readonly NoteInline[], most: number): NoteInline[
       add(inline, lettersOf(inline), inline.kind === "break");
       continue;
     }
-    let text = inline.text;
-    while (used + text.length > most) {
-      const end = text.indexOf(" ", Math.max(0, most - used)) + 1;
-      if (!end) break;
-      add({ ...inline, text: text.slice(0, end) }, most, true);
-      text = text.slice(end);
+    for (const line of linesOf(inline.text)) {
+      let text = line;
+      while (used + text.length > most) {
+        const end = text.indexOf(" ", Math.max(0, most - used)) + 1;
+        if (!end) break;
+        add({ ...inline, text: text.slice(0, end) }, most, true);
+        text = text.slice(end);
+      }
+      if (text) add({ ...inline, text }, lineLetters(text), endsLine(text));
     }
-    if (text) add({ ...inline, text }, text.length, false);
   }
   return parts.filter((part, i) => part.length || !i);
 };
