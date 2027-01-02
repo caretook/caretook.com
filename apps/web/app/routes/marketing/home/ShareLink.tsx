@@ -36,7 +36,11 @@ export function ShareLink({
         variant="ghost"
         className="px-3"
         icon={copied ? Check : Share}
-        onClick={() => void shareLink(navigator, { title, url: url() }).then(setOutcome)}
+        onClick={() => {
+          // A second copy is said again, for its whole moment.
+          setOutcome(null);
+          void shareLink(navigator, { title, url: url() }).then(setOutcome);
+        }}
       >
         {copied ? words.copied : words.label}
       </Button>

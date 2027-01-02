@@ -142,6 +142,21 @@ test("with no share sheet, Share copies the address and says so for a moment, al
   await expect.element(page.getByRole("status")).toBeEmptyDOMElement();
 });
 
+test("a second copy while the first still shows is said again", async () => {
+  offer({ clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+  await open(FILM);
+  await userEvent.click(shareButton());
+  const status = page.getByRole("status");
+  await expect.element(status).toHaveTextContent(words.share.copied);
+  const said: string[] = [];
+  const watch = new MutationObserver(() => said.push(status.element().textContent));
+  watch.observe(status.element(), { childList: true, characterData: true, subtree: true });
+  await userEvent.click(page.getByRole("button", { name: words.share.copied }));
+  await expect.poll(() => said.at(-1)).toBe(words.share.copied);
+  watch.disconnect();
+  expect(said).toContain("");
+});
+
 test("where the copy is refused, the address is shown to copy by hand", async () => {
   offer({ clipboard: { writeText: vi.fn().mockRejectedValue(new DOMException("no", "NotAllowedError")) } });
   await open(FILM);
