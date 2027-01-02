@@ -293,9 +293,9 @@ Axicabtagene ciloleucel:R (Yescarta)
 Axitinib:R (Inlyta)
 Azacitidine:R (Onureg, Vidaza)
 Azathioprine:R (Azasan, Imuran)
+Azelaic acid:RO (Azelate, Azelex:R, Finacea)
 Azelastine:RO (Astepro)
 Azelastine-fluticasone:R (Dymista)*
-Azelate:R (Azelex, Finacea)
 Azilsartan:R (Edarbi)
 Azilsartan-chlorthalidone:R (Edarbyclor)*
 Azithromycin:R (AzaSite, Zithromax)
@@ -321,7 +321,7 @@ Baza Clear:O*
 Bazedoxifene
 Becaplermin:R (Regranex)
 Beclomethasone:R (Beconase, Qnasl, Qvar)
-Beclomethasone-formoterol-glycopyrronium (Trimbow)*
+Beclomethasone-formoterol-glycopyrrolate (Trimbow)*
 Bedaquiline:R (Sirturo)
 Belantamab mafodotin:R (Blenrep)
 Belatacept:R (Nulojix)
@@ -457,7 +457,7 @@ BSS Ophthalmic Solution*
 Bucalsep*
 Budesonide:RO (Eohilia:R, Ortikos, Pulmicort:R, Rhinocort, Tarpeyo:R, Uceris:R)
 Budesonide-formoterol:R (Breyna, Symbicort)*
-Budesonide-formoterol-glycopyrronium:R (Breztri)*
+Budesonide-formoterol-glycopyrrolate:R (Breztri)*
 Bulevirtide:R (Hepcludex)
 Bumetanide:R (Bumex, Enbumyst)
 Bupivacaine:R (Exparel, Marcaine, Posimir, Sensorcaine, Xaracoll)
@@ -827,7 +827,7 @@ Demeclocycline:R
 Dengvaxia*
 Denileukin diftitox:R (Lymphir)
 Denosumab:R (Aukelso, Bildyos, Bilprevda, Bomyntra, Boncresa, Bosaya, Conexxence, Enoby, Jubbonti, Jubereq, Osenvelt, Ospomyv, Osvyrti, Oziltus, Prolia, Stoboclo, Wyost, Xbryk, Xgeva, Xtrenbo)
-Deoxycholate:R (Kybella)
+Deoxycholic acid:R (Deoxycholate, Kybella)
 Depemokimab:R (Exdensur)
 DermaCerin*
 Dermafix*
@@ -1092,7 +1092,7 @@ Eszopiclone:R (Lunesta)
 Etanercept:R (Enbrel, Eticovo)
 Etelcalcetide:R (Parsabiv)
 Eteplirsen:R (Exondys)
-Ethacrynate:R (Edecrin)
+Ethacrynic acid:R (Edecrin, Ethacrynate)
 Ethambutol:R (Myambutol)
 Ethanolamine
 Ethanolamine oleate:R (Ethamolin)
@@ -1238,7 +1238,7 @@ Fomepizole:R
 Fondaparinux:R (Arixtra)
 Formic acid
 Formoterol:R (Perforomist)
-Formoterol-glycopyrronium (Bevespi)*
+Formoterol-glycopyrrolate:R (Bevespi)*
 Formoterol-mometasone:R (Dulera)*
 Fosamprenavir:R (Lexiva)
 Fosaprepitant:R (Emend Injection, Focinvez, Navitrux)
@@ -1326,8 +1326,8 @@ Glycerol phenylbutyrate:R (Ravicti)
 Glyceryl phosphate:R (Glycophos)
 Glycine:R
 Glycolate
-Glycopyrronium:R (Cuvposa, Dartisla, Glycate, Glyrx, Lonhala, Qbrexza, Robinul)
-Glycopyrronium-neostigmine:R (Prevduo)*
+Glycopyrrolate:R (Cuvposa, Dartisla, Glycate, Glycopyrronium, Glyrx, Lonhala, Qbrexza, Robinul)
+Glycopyrrolate-neostigmine:R (Prevduo)*
 Golimumab:R (Simponi)
 Golodirsen:R (Vyondys 53)
 Golytely:R*
@@ -1740,7 +1740,7 @@ Mecobalamin
 Medi-Derm with Lidocaine*
 Medi-Lyte*
 Medroxyprogesterone:R (Depo-Provera, Depo-subQ provera, Provera)
-Mefenamate
+Mefenamic acid:R (Mefenamate)
 Mefloquine:R
 Megestrol:R
 Melatonin
@@ -2779,7 +2779,7 @@ Ubrogepant:R (Ubrelvy)
 Ulipristal:R (Ella)
 Umeclidinium:R (Incruse)
 Umeclidinium-vilanterol (Anoro)*
-Undecylenate (Blis-To-Sol Powder, Elon Dual Defense, Fungi-Nail, FungiCure Maximum Strength, Tineacide Antifungal, Tripenicol)
+Undecylenic acid:O (Blis-To-Sol Powder, Elon Dual Defense, Fungi-Nail, FungiCure Maximum Strength, Tineacide Antifungal, Tripenicol, Undecylenate)
 Upadacitinib:R (Rinvoq)
 Urea:RO (Aluvea, Aqua Care, Aquaphilic with Urea, CEM-Urea, Carmol, Epimide 50, Gormel, Gormel 10, Hydro 35, Hydro 40, Kera Nail, Kera-42, Keralac, Nutraplus, Rea-Lo, Ultra Mide, Umecta, Uramaxin, Ureacin-10, Ureacin-20, Utopic)
 Urelle:R*
@@ -2790,7 +2790,7 @@ Uridine
 Uridine triacetate:R (Vistogard, Xuriden)
 Uro-Blue*
 Uroqid-Acid No.2*
-Ursodeoxycholate:R (Reltone, Urso, Urso Forte, Ursolign)
+Ursodiol:R (Reltone, Urso, Urso Forte, Ursodeoxycholate, Ursolign)
 Ustekinumab:R (Imuldosa, Otulfi, Pyzchiva, Selarsdi, Starjemza, Stelara, Steqeyma, Wezlana, Yesintek)
 Ustell*
 Vaborbactam
@@ -2800,7 +2800,7 @@ Valbenazine:R (Ingrezza)
 Valganciclovir:R (Valcyte)
 Valine
 Valoctocogene roxaparvovec (Roctavian)
-Valproate:R (Depakote)
+Valproic acid:R (Depakote, Valproate)
 Valrubicin:R (Valstar)
 Valsartan:R (Diovan)
 Vamorolone:R (Agamree)
