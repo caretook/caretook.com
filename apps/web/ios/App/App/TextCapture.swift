@@ -764,19 +764,22 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// always answers. `failed`: `none` when no scan runs, `camera` when the scanner kept its camera, or our session
     /// would not start, or not show the live view's picture, `failed` when it gave no photo: a kind, never an error's
     /// words. `times`: the milliseconds from the call to each stage's end (`stopped`: the scanner; then `started`,
-    /// `settled`, `taken`, `released`, `back`). `camera`: our session's lens, whether it was still focusing, its zoom
-    /// and its focus place in hundredths, and `why` it gave no photo, a kind; `before`: the same as the tap came.
+    /// `settled`, `taken`, `released`, `back`). `camera`: our session's lens, whether it was still focusing, its zoom,
+    /// its focus place and our light's strength in hundredths, and `why` it gave no photo, a kind; `before`: the same as
+    /// the tap came.
     /// `words` asks for a photo of print: one with no words in it is taken once more, closer up where the phone can.
     /// `near`: the lens stood at its nearest, so the thing was closer than it can see sharply.
-    /// `settled` asks for one only where the camera says that its focus and light stand still: nobody tapped for it.
-    /// Else `unsettled`: the scanner never stopped where its own camera said so already.
+    /// One whose focus, or whose light with ours on, never came to rest is taken once more too, our light out: print on
+    /// a shiny box may be lost in it. Of two the one with more words stands. `itself`: nobody
+    /// tapped for it, for the log alone. The camera is waited for and never obeyed: its light may say for ever that it
+    /// isn't at rest (B-5788), so a photo is always taken, and judged by what it shows.
     @objc func photo(_ call: CAPPluginCall) {
         let words = call.getBool("words") ?? false
-        let settled = call.getBool("settled") ?? false
+        let itself = call.getBool("itself") ?? false
         Task { @MainActor in
             // One the page dropped unread is not the next picture's.
             CameraLog.shot = nil
-            let (photo, said) = await self.shoot(words: words, settled: settled)
+            let (photo, said) = await self.shoot(words: words, itself: itself)
             guard let photo else { return call.resolve(said) }
             guard let jpeg = photo.jpegData(compressionQuality: 0.9) else {
                 return call.resolve(said.merging(["failed": "failed"]) { _, new in new })
@@ -791,7 +794,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// `photo`'s work: the still, or nil with why in `said`.
-    @MainActor func shoot(words: Bool = false, settled: Bool = false) async -> (photo: UIImage?, said: [String: Any]) {
+    @MainActor func shoot(words: Bool = false, itself: Bool = false) async -> (photo: UIImage?, said: [String: Any]) {
         let clock = ContinuousClock()
         let began = clock.now
         let passed: () -> Int = {
@@ -814,12 +817,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         var times: [String: Int] = [:]
         // As the tap comes, while the scanner has the camera: what the lens is doing (see `StillTaker.look`).
         let before = StillTaker.look()
-        if settled, before["focusing"] as? Bool == true || before["lighting"] as? Bool == true {
-            CameraLog.note("unsettled", ["before": before])
-            return (nil, ["failed": "unsettled", "before": before])
-        }
         // At the tap, so that a photo that never ends leaves a line too.
-        CameraLog.note("tap", ["before": before, "itself": settled, "resting": self.holding, "lit": self.lit != nil])
+        CameraLog.note("tap", ["before": before, "itself": itself, "resting": self.holding, "lit": self.lit != nil])
         // From the tap until the scanner is back nothing moves on the screen (`holdFrame`).
         host.holdFrame()
         // One camera, one user: the scanner lets it go first, and says no more (a camera it lost would
@@ -855,34 +854,46 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         var data: Data?
         var camera: [String: Any] = [:]
         var shots = 0
-        var unsettled = false
         if ready, mine == self.turn {
             host.showStand(picture)
             // Before it settles: the photo is weighed for the light it is taken in.
             if self.wantsLight {
-                _ = await Self.within(.seconds(1), else: false) { await taker.light(); return true }
+                _ = await Self.within(.seconds(1), else: false) {
+                    // Print is lit gently: a full light close to a shiny label is mostly glare.
+                    await taker.light(words ? StillTaker.gentle : 1)
+                    return true
+                }
             }
             await taker.settled()
             await Self.within(.seconds(2), else: ()) { await taker.focus() }
             times["settled"] = passed()
             camera = taker.said()
-            unsettled = settled && (camera["focusing"] as? Bool == true || camera["lighting"] as? Bool == true)
-            data = unsettled ? nil : await Self.within(.seconds(4), else: nil) { await taker.take() }
-            shots = unsettled ? 0 : 1
+            let isLit = (camera["torch"] as? Int ?? 0) > 0
+            let soft = camera["focusing"] as? Bool == true || (isLit && camera["lighting"] as? Bool == true)
+            data = await Self.within(.seconds(4), else: nil) { await taker.take() }
+            shots = 1
             times["taken"] = passed()
-            // Nothing in it reads: most likely blurred (B-4491). Once more, its focus found anew, before anyone is told;
-            // not where the phone was slow already, so that the call still ends well within the page's limit.
-            if words, let first = data, passed() < 4000, mine == self.turn,
-                await !Self.within(.seconds(1), else: true, { await StillTaker.hasWords(first) }),
-                mine == self.turn {
+            // Nothing in it reads, or the camera never came to rest: most likely blurred (B-4491), or glared by our light
+            // (B-5788). Once more, without that light and its focus found anew, before anyone is told; not where the phone was slow already, so that the call still ends well
+            // within the page's limit.
+            var read: Int?
+            if words, let first = data, passed() < 4000, mine == self.turn {
+                read = await Self.within(.seconds(1), else: nil) { await StillTaker.wordsIn(first) }
+            }
+            if read == 0 || (read != nil && soft), mine == self.turn {
                 camera["firstLens"] = camera["lens"]
                 camera["firstFocus"] = camera["focus"]
+                camera["firstTorch"] = camera["torch"]
+                camera["firstWords"] = read
+                if isLit { _ = await Self.within(.seconds(1), else: false) { await taker.light(0); return true } }
                 await Self.within(.seconds(2), else: ()) { await taker.focus() }
                 camera.merge(taker.said()) { _, new in new }
-                // A second that fails takes nothing away: the first is handed on.
+                // A second that fails takes nothing away: the first is handed on, and so is one that reads better.
                 if let second = await Self.within(.seconds(3), else: nil, { await taker.take() }) {
-                    data = second
                     shots = 2
+                    let again = await Self.within(.milliseconds(500), else: nil) { await StillTaker.wordsIn(second) }
+                    camera["words"] = again
+                    if (again ?? .max) >= (read ?? 0) { data = second }
                 }
                 times["again"] = passed()
             }
@@ -896,7 +907,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         CameraLog.note("photo", [
             "by": "own", "times": times, "camera": camera, "before": before, "came": data != nil,
             "shots": shots, "near": near, "stopped": free, "ready": ready, "released": released,
-            "itself": settled, "unsettled": unsettled
+            "itself": itself
         ])
         // The scanner again, unless the scan was stopped or left meanwhile.
         if mine == self.turn {
@@ -914,7 +925,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             }
             if mine == self.turn {
                 // No photo came: the camera may be stuck, and the scanner on show black.
-                self.pulse.photoTaken(data != nil || unsettled, at: .now)
+                self.pulse.photoTaken(data != nil, at: .now)
                 self.watch(scanner)
                 self.send()
             }
@@ -931,7 +942,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         CameraLog.note("back", ["ms": passed()])
         let said: [String: Any] = ["times": times, "camera": camera, "before": before]
         guard let data, let photo = UIImage(data: data) else {
-            return (nil, said.merging(["failed": unsettled ? "unsettled" : ready ? "failed" : "camera"]) { _, new in new })
+            return (nil, said.merging(["failed": ready ? "failed" : "camera"]) { _, new in new })
         }
         return (photo, said.merging(["by": "own", "near": near]) { _, new in new })
     }
@@ -1566,15 +1577,24 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
         }
     }
 
-    /// The phone's light on for this photo, where the camera has one: it goes out with the session.
-    func light() async {
+    /// How strong our light is for a photo of print, of 1. A guess from one phone's log, which now says it.
+    static let gentle: Float = 0.3
+
+    /// The phone's light for this photo, this strong (0: out), where the camera has one: it goes out with the session.
+    func light(_ level: Float) async {
         await withCheckedContinuation { (said: CheckedContinuation<Void, Never>) in
             queue.async {
                 defer { said.resume() }
-                guard !self.over, let camera = self.camera, camera.hasTorch, camera.isTorchModeSupported(.on),
+                guard !self.over, let camera = self.camera, camera.hasTorch,
+                    camera.isTorchModeSupported(level > 0 ? .on : .off),
                     (try? camera.lockForConfiguration()) != nil
                 else { return }
-                camera.torchMode = .on
+                if level <= 0 {
+                    camera.torchMode = .off
+                } else if level >= 1 || (try? camera.setTorchModeOn(level: level)) == nil {
+                    // A phone too warm for the level asked for may have some left.
+                    camera.torchMode = .on
+                }
                 camera.unlockForConfiguration()
             }
         }
@@ -1640,9 +1660,9 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
         }
     }
 
-    /// Whether any words can be made out in a photo: a quick, rough look at a smaller copy. What they say is dropped
-    /// here. One that can't be looked at counts as having some.
-    static func hasWords(_ data: Data) async -> Bool {
+    /// How many lines of words can be made out in a photo: a quick, rough look at a smaller copy. What they say is
+    /// dropped here. Nil for one that can't be looked at.
+    static func wordsIn(_ data: Data) async -> Int? {
         await Task.detached(priority: .userInitiated) {
             let small: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -1651,12 +1671,12 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
             ]
             guard let source = CGImageSourceCreateWithData(data as CFData, nil),
                 let image = CGImageSourceCreateThumbnailAtIndex(source, 0, small as CFDictionary)
-            else { return true }
+            else { return nil }
             let words = VNRecognizeTextRequest()
             words.recognitionLevel = .fast
             words.usesLanguageCorrection = false
-            guard (try? VNImageRequestHandler(cgImage: image).perform([words])) != nil else { return true }
-            return (words.results ?? []).contains { ($0.topCandidates(1).first?.string.count ?? 0) > 2 }
+            guard (try? VNImageRequestHandler(cgImage: image).perform([words])) != nil else { return nil }
+            return (words.results ?? []).filter { ($0.topCandidates(1).first?.string.count ?? 0) > 2 }.count
         }.value
     }
 
@@ -1681,7 +1701,8 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
         return [
             "lens": lens, "focusing": camera.isAdjustingFocus, "lighting": camera.isAdjustingExposure,
             "zoom": Int((camera.videoZoomFactor * 100).rounded()),
-            "focus": Int((camera.lensPosition * 100).rounded())
+            "focus": Int((camera.lensPosition * 100).rounded()),
+            "torch": Int((camera.torchLevel * 100).rounded())
         ]
     }
 
