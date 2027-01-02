@@ -6,9 +6,13 @@ import { sameChoice } from "~/lib/booklet/sheetChoice";
 import { rpc } from "~/lib/core/rpc";
 import { failedSaveFor } from "../../settings/api";
 
-/** What was last asked for, and every value the device's copy may pass through on its way there. */
+/** What was last asked for. */
 type Asked = {
   choice: SheetChoice | null;
+  /**
+   * Every value the device's copy may pass through on its way there: what it had, and each one saved since. Never one
+   * whose save failed: where only its answer was lost, the copy brings it, and the page follows.
+   */
   passing: readonly (SheetChoice | null)[];
   /** What the device's copy had when it was asked for. */
   from: SheetChoice | null;
@@ -26,6 +30,8 @@ type Asked = {
 const SETTLE_MS = 3000;
 /** How long the copy may stay without it before the server is asked what it has: someone else's may have come since. */
 const ASK_AGAIN_MS = 30_000;
+/** Each wait after that is twice the last, and after this many (about 15 minutes) the page asks no more until the next tick. */
+const ASKS_MOST = 5;
 
 /** Saves the group's choice as the user the page was shown to, whoever has signed in since. */
 export const saveChoice = (groupId: string, userId: string, choice: SheetChoice | null) =>
@@ -35,8 +41,8 @@ export const saveChoice = (groupId: string, userId: string, choice: SheetChoice 
  * The group's choice as the page shows it, and its saves: one at a time, each the whole choice, and of those asked
  * for meanwhile only the newest. What was asked for shows until nothing is on its way and the device's copy has it,
  * or has someone else's since. A copy that stays behind longer (`ASK_AGAIN_MS`) is never gone back to, since the next
- * tick would save it over the last: what the server has shows instead, asked again until the copy has that. A refused
- * save goes back to what was last saved, and says why.
+ * tick would save it over the last: what the server has shows instead, asked again, less and less often, until the copy has that (`ASKS_MOST`).
+ * A failed save goes back to what was last saved, and says why.
  */
 export function useSheetChoice({
   groupId,
@@ -66,7 +72,9 @@ export function useSheetChoice({
   const reads = asked?.reads;
   const waiting = asked !== null && !busy;
   useEffect(() => {
-    if (!waiting) return;
+    const asks = reads ?? 0;
+    // The last thing the server said stays; the next tick is built on it, and starts the asking again.
+    if (!waiting || (!arrived && asks >= ASKS_MOST)) return;
     let over = false;
     const askServer = async () => {
       const had = await rpc.booklet
@@ -90,7 +98,7 @@ export function useSheetChoice({
     };
     const timer = setTimeout(
       () => (arrived ? setAsked(null) : void askServer()),
-      arrived ? SETTLE_MS : ASK_AGAIN_MS,
+      arrived ? SETTLE_MS : ASK_AGAIN_MS * 2 ** asks,
     );
     return () => {
       over = true;
@@ -107,7 +115,7 @@ export function useSheetChoice({
         const one = next.current;
         next.current = null;
         await saveChoice(groupId, userId, one.choice);
-        setAsked((now) => now && { ...now, kept: one });
+        setAsked((now) => now && { ...now, kept: one, passing: [...now.passing, one.choice] });
       }
       return true;
     } catch (e) {
@@ -133,7 +141,7 @@ export function useSheetChoice({
     setError(null);
     setAsked((now) => ({
       choice,
-      passing: [...(now?.passing ?? [saved]), choice],
+      passing: now?.passing ?? [saved],
       from: saved,
       kept: now?.kept,
     }));
