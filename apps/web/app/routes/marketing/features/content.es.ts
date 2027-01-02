@@ -240,7 +240,7 @@ export const contentEs = {
           ],
           image: {
             name: "booklet",
-            alt: "Cuatro páginas de la libreta de cuidado de Grandma Edie en abanico: delante, la página Cronología, con tres filas de casillas en blanco para la fecha y la hora, los síntomas, el dolor, los signos vitales, la comida y la bebida, y las notas, luego un relevo de turno y tareas nuevas, y un código para escanear en dos esquinas; detrás, las dosis según se necesite, la tabla semanal de medicamentos y la lista de tareas.",
+            alt: "Cuatro páginas de la libreta de cuidado de Grandma Edie en abanico: delante, la página Cronología, con filas en blanco para la hora, el dolor, la temperatura, la presión arterial, las comidas, los líquidos, los síntomas y las notas, y un recuadro para la siguiente persona; detrás, las dosis según necesidad, la hoja semanal de medicamentos y la lista de tareas.",
           },
         },
         {
