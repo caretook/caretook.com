@@ -151,6 +151,68 @@ describe("somebody else's medicine", () => {
       { name: "Lisinopril", said: "stop" },
     ]));
 
+  it.each([
+    "Do not take lisinopril anymore, call us if you get hives.",
+    "Do not take lisinopril anymore, you got hives when you took it.",
+    "Stop lisinopril and call us if you feel dizzy.",
+    "Stop lisinopril, and if you feel dizzy, call us.",
+    "When you get home, stop taking lisinopril.",
+    "Stop lisinopril until we tell you when to restart.",
+    "Stop lisinopril and do not restart it unless your doctor says so.",
+    "You get dizzy when you stand, so stop lisinopril.",
+  ])("is stopped where the condition is another clause's: %s", (line) => {
+    expect(changes(line)).toMatchObject([{ name: "Lisinopril", said: "stop", doubt: "stopped" }]);
+  });
+
+  it("is on hold whatever to call about, and not stopped by an 'if' it stands in", () => {
+    expect(changes("Your lisinopril is on hold, call us if you feel dizzy.")).toMatchObject([
+      { name: "Lisinopril", said: "hold" },
+    ]);
+    for (const line of [
+      "If your lisinopril was stopped, call us.",
+      "If you feel dizzy, stop lisinopril and call us.",
+      "Put your lisinopril on hold if you feel dizzy.",
+      "Stop lisinopril, unless your doctor tells you to take it.",
+    ])
+      for (const rows of [changes(line), read(h("Instructions"), p(line))]) {
+        expect(rows, line).toMatchObject([{ name: "Lisinopril", doubt: "unsure" }]);
+        expect(rows[0], line).not.toHaveProperty("said");
+      }
+  });
+
+  it("shows the line of a stop that only may come beside the list's own", () => {
+    const line = "Stop lisinopril if you feel dizzy.";
+    const list = [h("Your medications"), p("Lisinopril 10 mg once a day")];
+    expect(read(...list, h("Medication changes"), p(line))[0]!.source).toContain(line);
+  });
+
+  it("is each medicine's own where one sentence of changes names several", () => {
+    const of = (line: string) => changes(line).map(({ name, said }) => [name, said]);
+    expect(of("Stop lisinopril and start losartan 50 mg daily.")).toEqual([
+      ["Lisinopril", "stop"],
+      ["Losartan", "new"],
+    ]);
+    expect(of("We stopped meloxicam, sertraline and warfarin.")).toEqual([
+      ["Meloxicam", "stop"],
+      ["Sertraline", "stop"],
+      ["Warfarin", "stop"],
+    ]);
+    expect(of("Because lisinopril made you cough, stop it, and start losartan 50 mg daily.")).toEqual([
+      ["Lisinopril", "stop"],
+      ["Losartan", "new"],
+    ]);
+    // A stop on a condition is of both, and one medicine's never of another spoken of beside it.
+    expect(of("If you get a rash, stop lisinopril and metformin.")).toEqual([
+      ["Lisinopril", undefined],
+      ["Metformin", undefined],
+    ]);
+    expect(of("Stop taking lisinopril while you take warfarin.")).toEqual([["Lisinopril", "stop"]]);
+    expect(of("CONTINUE lisinopril 10 mg daily STOP warfarin 5 mg daily")).toEqual([
+      ["Lisinopril", "continue"],
+      ["Warfarin", "stop"],
+    ]);
+  });
+
   it("is none of it for a remark after the line, and is for one only spoken of", () => {
     expect(read(h("Instructions"), p("Lisinopril 10 mg daily, discussed with patient"))).toMatchObject([
       { name: "Lisinopril" },
