@@ -17,6 +17,13 @@ struct ScanPulse {
     static let stillSilence: Duration = .seconds(4)
     /// The last one to come after a photo that failed: its first word's time, and no more.
     static let lastSilence: Duration = .seconds(7)
+    /// That last one where its picture is said to move: no phone has shown whether one can be black all the same, so
+    /// the page is told in the end. Long, as a phone aimed at a wall gives no words either.
+    static let doubtSilence: Duration = .seconds(30)
+    /// How long there may be no picture: what a scanner gets before a fresh one comes, and that one in its turn. In
+    /// doubt, both are shorter.
+    static let noPicture: (first: Duration, fresh: Duration) = (stillSilence, firstSilence)
+    static let noPictureInDoubt: (first: Duration, fresh: Duration) = (.seconds(3), .seconds(5))
 
     private var quietSince: ContinuousClock.Instant
     private var quietFor = ScanPulse.firstSilence
@@ -68,15 +75,15 @@ struct ScanPulse {
         }
         noneSince = picture == .none ? (noneSince ?? now) : nil
         if let noneSince {
-            let limit: Duration = inDoubt
-                ? (mayFresh ? .seconds(3) : .seconds(5)) : (mayFresh ? Self.stillSilence : Self.firstSilence)
-            if now - noneSince >= limit { return mayFresh ? .fresh : .over }
+            let limits = inDoubt ? Self.noPictureInDoubt : Self.noPicture
+            if now - noneSince >= (mayFresh ? limits.first : limits.fresh) { return mayFresh ? .fresh : .over }
         }
         guard now - quietSince >= quietFor else { return .wait }
         if mayFresh { return .fresh }
         // A phone laid down, or aimed at a wall after a photo that failed, sees no words, and its camera is well:
-        // where the picture is said to move, that wins over the silence, and nobody is told that it stopped.
-        return inDoubt && picture != .moving ? .over : .wait
+        // where the picture is said to move, that wins over the silence. After a failed photo only for a while.
+        guard inDoubt else { return .wait }
+        return picture != .moving || now - quietSince >= Self.doubtSilence ? .over : .wait
     }
 }
 
