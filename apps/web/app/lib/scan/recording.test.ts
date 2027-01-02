@@ -2,7 +2,7 @@ import type { ScanText } from "@caretook/data/domain";
 
 import { PRINT_CODE_PREFIX } from "@caretook/data/scan-print-labels";
 import { describe, expect, it } from "vitest";
-import { parseRecording, recorder } from "./recording";
+import { parseRecording, photoFile, recorder } from "./recording";
 
 const FIELDS = ["name", "strength", "quantity", "refillsLeft"];
 const row = (text: string, more: object = {}) => ({
@@ -172,6 +172,23 @@ describe("parseRecording", () => {
     expect(parseRecording(JSON.stringify(bare))).toHaveProperty("recording");
   });
 
+  const PHOTO = {
+    at: 5,
+    live: true,
+    taken: true,
+    lit: null,
+    file: photoFile("0f8fad5b-d9cb-469f-a165-70867728950e", 1, "image/jpeg"),
+    bytes: 2,
+    sha256: "ab",
+    text: null,
+  };
+
+  it("takes a food's with its photos, read or not", () => {
+    const read = { ...PHOTO, text: seen([row("Protein 3.5g")]) };
+    const food = { ...good(), of: "nutritionLabel", photos: [PHOTO, read] };
+    expect(parseRecording(JSON.stringify(food))).toHaveProperty("recording.photos.length", 2);
+  });
+
   it("refuses a wrong shape, and says none of its text", () => {
     const wrong: unknown[] = [
       { ...good(), kind: "something-else" },
@@ -185,6 +202,10 @@ describe("parseRecording", () => {
       { ...good(), events: [{ what: "QTY" }] },
       { ...good(), before: [{ frames: [{ at: 0, text: "QTY" }], reads: [] }] },
       { ...good(), goneOn: ["soon"] },
+      { ...good(), of: "QTY" },
+      { ...good(), photos: [{ ...PHOTO, file: "../QTY.jpg" }] },
+      { ...good(), photos: [{ ...PHOTO, sha256: undefined }] },
+      { ...good(), photos: [{ ...PHOTO, text: { lines: [{ words: "QTY: 30" }], barcodes: [] } }] },
       { ...good(), names: [{ at: 0, medicines: 10 }] },
       { ...good(), still: { text: { lines: [], barcodes: [] } } },
       { ...good(), reading: { values: {}, unsure: [], doubt: null } },

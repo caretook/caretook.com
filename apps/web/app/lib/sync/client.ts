@@ -18,6 +18,7 @@ import { holdCopy, releaseCopy, startWipe, takeOverSync } from "./copyHold";
 import { isOthersCopy, isTaken, isTokenOf, nextOwner, readOwner, uploadFor } from "./ownCopy";
 import { watchFileLocked } from "./fileLocked";
 import { releaseSyncLocksWhenCached } from "./pageCache";
+import { fetchSqlite } from "./sqliteFile";
 import { setStartupLocked } from "./startup";
 import { recordStream } from "./streamRecord";
 import { guardSyncSteps, hasGivenUpTurn, keepOwnStatus, watchSyncLocks, watchTurnOf } from "./syncTurn";
@@ -407,6 +408,9 @@ const deleteOpfsFile = () =>
     .then((dir) => dir.removeEntry(DB_FILENAME, { recursive: true }))
     .catch(() => undefined);
 
+/** How long `clear` lets SQLite's download stand still: a sign-in may wait behind it. */
+const SQLITE_STALL_MS = 10_000;
+
 /**
  * Stop syncing and delete everything stored locally (sign-out), of `whose`
  * (`isTaken`; as `wiping` says, else the file's owner now). Once the file is
@@ -416,8 +420,21 @@ const deleteOpfsFile = () =>
  * (`FILE_TURN`); without Web Locks, one between them still loses its rows.
  * Throws, all else done, when the search index or the freed pages are left: a
  * sign-out is then wiped again (`finishOwedWipe`).
+ * On the web, with no database open, SQLite is fetched first: `unloaded`, nothing touched, when it can't be.
+ * PowerSync's worker would fail as a broken file does, or, its own script missing too, never answer.
  */
-export const clear = async (db: SyncDb | null, whose = wiping.whose ?? [readOwner()]): Promise<boolean> => {
+export const clear = async (
+  db: SyncDb | null,
+  whose = wiping.whose ?? [readOwner()],
+): Promise<boolean | "unloaded"> => {
+  if (!db && import.meta.env.BUILD_TARGET !== "native") {
+    try {
+      await fetchSqlite(SQLITE_STALL_MS);
+    } catch (e) {
+      console.error("Couldn't load SQLite to clear the local database", e);
+      return "unloaded";
+    }
+  }
   const powersync = db?.powersync ?? (await createDatabase());
   const taken = () => isTaken(whose);
   const spare = () => letGo(powersync).then(() => false);

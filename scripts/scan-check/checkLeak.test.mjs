@@ -43,6 +43,10 @@ const recording = {
   events: [
     { at: 5, what: "corrected", field: "directions", before: "Plimsorin", after: "Tavquelle" },
     { at: 6, what: "tap", on: "Wexcombe" },
+    { at: 7, what: "check", kind: "nutritionLabel", values: { name: "Crundleby Oats" }, asked: ["name"] },
+  ],
+  photos: [
+    { at: 8, file: `${NAME.slice(0, 36)}-1.jpg`, text: { lines: [{ text: "Vextrimil" }], barcodes: [] } },
   ],
 };
 
@@ -57,7 +61,16 @@ function folder() {
 describe("the words a recording says", () => {
   it("are its rows, other readings, barcodes and values, not its header or states", () => {
     const said = recordedTokens(folder());
-    for (const token of ["zorvellin", "quillfeather", "apothecary", "77120045", "3/14/2031", "250"])
+    for (const token of [
+      "crundleby",
+      "vextrimil",
+      "zorvellin",
+      "quillfeather",
+      "apothecary",
+      "77120045",
+      "3/14/2031",
+      "250",
+    ])
       expect(said.has(token), token).toBe(true);
     // A run started over, a correction and a tap on an answer say a label's words too.
     for (const token of ["brindamox", "plimsorin", "tavquelle", "wexcombe", "quorvesta"])

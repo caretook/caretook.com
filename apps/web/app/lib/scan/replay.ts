@@ -55,7 +55,7 @@ export type ReplayResult = {
   shownFirst: Record<string, string>;
 };
 
-const said = (text: string) => scanTokens(text).join(" ");
+export const said = (text: string) => scanTokens(text).join(" ");
 
 function verdictOf(
   state: string | undefined,
@@ -87,8 +87,8 @@ const verdictsOf = (
       ]);
 
 /** What a recording is read with: one target, or the one there was at a time (its names may come midway). */
-type TargetAt<T> = T | ((at: number) => T);
-const atTime = <T extends object>(target: TargetAt<T>): ((at: number) => T) =>
+export type TargetAt<T> = T | ((at: number) => T);
+export const atTime = <T extends object>(target: TargetAt<T>): ((at: number) => T) =>
   typeof target === "function" ? target : () => target;
 
 /**
@@ -162,11 +162,11 @@ export type BandResult = {
 };
 
 /** Whether the scan was known for a label at a read: one from before that was kept always was. */
-const isKnown = (recording: Pick<ScanRecording, "knownFrom" | "mode">, at: number) =>
+export const isKnown = (recording: Pick<ScanRecording, "knownFrom" | "mode">, at: number) =>
   !recording.mode || (recording.knownFrom !== undefined && at >= recording.knownFrom);
 
 /** The recording's frames and reads, and where it went on after a stop, in the order they came. */
-const momentsOf = (recording: Pick<ScanRecording, "frames" | "reads" | "goneOn">) =>
+export const momentsOf = (recording: Pick<ScanRecording, "frames" | "reads" | "goneOn">) =>
   [
     ...recording.frames.map((frame, i) => ({ at: frame.at, frame, on: false, order: i })),
     ...recording.reads.map((at, i) => ({ at, frame: null, on: false, order: recording.frames.length + i })),

@@ -2,7 +2,8 @@ import type { FoodName } from "@caretook/data/domain";
 
 // Plain names of everyday foods and drinks, ours, with no numbers: what the food and drink form suggests and a scanned
 // front is matched to. Loaded only there (`useFoodList`), never with the app's first screen.
-// A line each: English | Spanish. "=": other words for it, matched and never offered. "~": as often a flavor.
+// A line each: English | Spanish. "=": other words for it, matched, and offered only to who
+// types one. "~": as often a flavor.
 
 const FOODS = `
 Apple sauce=applesauce|Puré de manzana=compota de manzana
@@ -15,7 +16,7 @@ Baked beans|Frijoles horneados
 Baked potato|Papa al horno
 ~Banana|Banana=plátano=guineo=banano
 Banana bread|Pan de plátano
-~Barbecue sauce=bbq sauce|Salsa barbacoa
+~Barbecue sauce=BBQ sauce|Salsa barbacoa
 Beans|Frijoles=habichuelas
 ~Beef|Carne de res
 Beef jerky|Carne seca
@@ -118,7 +119,7 @@ French toast|Pan francés=tostadas francesas
 Fried chicken|Pollo frito
 Fried eggs|Huevos fritos
 Fried rice|Arroz frito
-Frozen dinner=tv dinner|Cena congelada
+Frozen dinner=TV dinner|Cena congelada
 Frozen yogurt|Yogur helado=yogurt helado
 Fruit bar|Barra de fruta
 Fruit cup|Vasito de fruta
@@ -390,11 +391,12 @@ const named = (lines: string, item: FoodName["item"], spanish: boolean): FoodNam
         .replace(/^~/, "")
         .split("|")
         .map((names) => names.split("=")) as [[string, ...string[]], [string, ...string[]]];
-      const name = (spanish ? es : en)[0];
+      const [name, ...also] = spanish ? es : en;
       return {
         name,
         item,
         said: [...en, ...es].filter((one) => one !== name),
+        ...(also.length && { also }),
         ...(line.startsWith("~") && { flavor: true as const }),
       };
     });

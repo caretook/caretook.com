@@ -246,7 +246,7 @@ export function foodAsk(scanned: Scanned, row: Row, key: FoodField, around: Arou
       ...(rows ? { from: t("check.from"), printed: rows } : { says: t("food.noFront") }),
       ...(!answers.length && { typed: true as const }),
       maxLength: TIMELINE_LIMITS.title,
-      suggests: suggestedTitles(titles[item], listed, item),
+      suggests: (typed) => suggestedTitles(titles[item], listed, item, typed),
     };
   }
   if (key === "had") {

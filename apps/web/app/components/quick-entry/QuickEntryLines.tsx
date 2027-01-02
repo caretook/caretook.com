@@ -63,7 +63,7 @@ import { SHEET_LINK_STATE } from "~/lib/timeline/timelineSheet";
 import { MEDICATION_SHEET_STATE } from "~/lib/medications/medicationSheets";
 import { type CheckField, retakenLabel } from "~/lib/medications/labelCheck";
 import { passesQuery, toPasses } from "~/lib/medications/passRows.sync";
-import { contactReaderBesideOthers } from "~/lib/providers/contactReader";
+import { jotGuide, jotReaders, jotWords } from "~/lib/scan/jotReaders";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { paperChecked } from "~/lib/paperwork/paperCheck";
 import { papersPdfOnly } from "~/lib/paperwork/pdfOnly";
@@ -255,16 +255,14 @@ function Lines({
   const nutritionReader = useNutritionReader(group.id, foodScan);
   // store-build end
   const all = useMemo<ScreenReader<ScanKind>[]>(
-    () => [
-      ...(papers ? [readers.paper] : []),
-      ...(labelScan ? [readers.label] : []),
-      // store-build:
-      ...(foodScan ? [nutritionReader] : []),
-      // store-build end
-      readers.list,
-      contactReaderBesideOthers,
-      ...(labScan ? [labReader] : []),
-    ],
+    () =>
+      jotReaders(
+        readers,
+        // store-build: null,
+        foodScan ? nutritionReader : null,
+        // store-build end
+        { papers, labelScan, labScan },
+      ),
     [
       foodScan,
       labelScan,
@@ -280,16 +278,7 @@ function Lines({
   const displayMissing = useDisplayMissing();
   // The scanner's opening screen: each kind it takes here. A list that takes one more.
   const guide = useMemo<GuideKind[]>(
-    () => [
-      ...(labelScan ? (["label"] as const) : []),
-      "device",
-      // store-build:
-      ...(foodScan ? (["food"] as const) : []),
-      // store-build end
-      "list",
-      ...(labScan ? (["labs"] as const) : []),
-      ...(papers ? (["paper"] as const) : []),
-    ],
+    () => jotGuide({ foodScan, labelScan, labScan, papers }),
     [foodScan, labelScan, labScan, papers],
   );
   const ways: ReadAs[] = [
@@ -981,15 +970,7 @@ function Lines({
           readers={all}
           takesWords
           pastes={false}
-          words={{
-            title: t("jot.title"),
-            sheet: t("jot.sheet"),
-            // store-build: how: t("jot.how"),
-            how: t(foodScan ? "jot.howFood" : "jot.how"),
-            // store-build end
-            nothing: t("jot.nothing"),
-            loading: t("medication.loading"),
-          }}
+          words={jotWords(t, foodScan)}
           loading={loading}
           device={{ ...door, kinds: reads }}
           guide={guide}

@@ -89,7 +89,7 @@ type TextCapturePlugin = {
   stop(): Promise<void>;
   hold(): Promise<void>;
   resume(options: { light: boolean }): Promise<void>;
-  /** It also says how it took the still (its stages' times, its lens): for a try's own log, unread here. */
+  /** It also says how it took the still (its stages' times, its lens): `Still.told`, for the label check's recorder. */
   photo(options: {
     words: boolean;
     itself: boolean;
@@ -348,8 +348,8 @@ const jpegOf = (data: string) =>
 
 /** A still: the photo and how many pixels it holds. `most`: taken as fine as its
  * camera takes one (and cut to what the view showed), so the phone's own camera would give nothing sharper.
- * `near`: it was taken from closer than the lens can see sharply. */
-export type Still = { picture: Blob; pixels: number; most?: boolean; near?: boolean };
+ * `near`: it was taken from closer than the lens can see sharply. `told`: all the phone says of how it took it. */
+export type Still = { picture: Blob; pixels: number; most?: boolean; near?: boolean; told?: object };
 
 /**
  * One still from the running camera, as a JPEG, with how many pixels it holds (a page's small print needs a whole
@@ -380,8 +380,10 @@ export async function takeStill({ words = false, itself = false } = {}): Promise
       return "again";
     }
     if (!taken.data) return "again";
+    const { data, ...told } = taken;
     return {
-      picture: jpegOf(taken.data),
+      picture: jpegOf(data),
+      told,
       pixels: taken.width * taken.height,
       ...(taken.most && { most: true }),
       ...(taken.near && { near: true }),

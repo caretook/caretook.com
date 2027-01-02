@@ -65,10 +65,10 @@ export function NutritionFields({
   const { id: groupId } = useGroup();
   const titles = useNutritionTitles(groupId);
   const listed = useFoodList();
-  const suggested = suggestedTitles(titles[item], listed, item);
   const listId = useId();
   // What as the person last changed it; null while it's as the form opened.
   const [typed, setTyped] = useState<string | null>(null);
+  const suggested = suggestedTitles(titles[item], listed, item, typed ?? storedTitle ?? "");
   const suggestFor = (as: Item, text: string) => {
     const past = titleTyped(titles[as], text);
     calories.suggest(

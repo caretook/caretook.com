@@ -162,7 +162,7 @@ test("a wipe waiting in the device's turn lets another's open stop its sync: nei
   await expect.poll(() => asked).toBeGreaterThan(0);
 
   const started = performance.now();
-  let wiped: Promise<boolean> | undefined;
+  let wiped: ReturnType<typeof clear> | undefined;
   await inTurn(async () => {
     wiped = inTurn(() => clear({ powersync: first } as unknown as SyncDb, [TEST_USER.id]));
     await expect.poll(waiting).toBe(1);

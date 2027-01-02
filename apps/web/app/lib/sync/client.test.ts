@@ -4,6 +4,7 @@ import type * as SyncTurn from "./syncTurn";
 
 import { clear, closeKept, open, TOKEN_ANSWER_MS } from "./client";
 import { closeSync, openSync } from "./index";
+import { fetchSqlite } from "./sqliteFile";
 import { inTurn } from "../auth/deviceTurn";
 import { NETWORK_ANSWER_MS } from "../auth/sessionRules";
 
@@ -344,6 +345,7 @@ describe("a wipe that leaves deleted rows in the file", () => {
   ])("fails for %s, all else done, and goes through the next time", async (_, step) => {
     vi.stubGlobal("window", {});
     vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response("wasm")));
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     onTestFinished(() => {
       vi.unstubAllGlobals();
@@ -354,6 +356,69 @@ describe("a wipe that leaves deleted rows in the file", () => {
     await expect(closeSync()).rejects.toThrow();
     expect(localStorage.getItem("caretook:sync-owner")).toBeNull();
     expect(await closeSync()).toBe(true);
+  });
+});
+
+describe("a wipe with no database open, whose SQLite can't be fetched", () => {
+  it.each([
+    ["the connection drops", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["the server has it no more", () => Promise.resolve(new Response("", { status: 404 }))],
+  ])("is told as unloaded and leaves the copy as it was: %s", async (_, answer) => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("fetch", answer);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+    localStorage.setItem("caretook:sync-owner", "u1");
+    disconnectAndClear.mockClear();
+    expect(await closeSync()).toBe("unloaded");
+    expect(disconnectAndClear).not.toHaveBeenCalled();
+    expect(localStorage.getItem("caretook:sync-owner")).toBe("u1");
+  });
+
+  it("is told as unloaded when the server never answers", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal(
+      "fetch",
+      (_: string, { signal }: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason as Error));
+        }),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+    const told = clear(null, ["u1"]);
+    await vi.runAllTimersAsync();
+    expect(await told).toBe("unloaded");
+  });
+
+  it("lets a slow download take its time", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+    let body!: ReadableStreamDefaultController<Uint8Array>;
+    const answer = () =>
+      Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start: (c) => void (body = c) })));
+    vi.stubGlobal("fetch", answer);
+
+    const slow = fetchSqlite(1_000);
+    for (let i = 0; i < 3; i++) {
+      await vi.advanceTimersByTimeAsync(900);
+      body.enqueue(new Uint8Array(1));
+    }
+    await vi.advanceTimersByTimeAsync(900);
+    body.close();
+    await expect(slow).resolves.toBeUndefined();
   });
 });
 
@@ -466,6 +531,7 @@ describe("clear: whose file it wipes", () => {
   beforeEach(() => {
     vi.stubGlobal("window", {});
     vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response("wasm")));
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     for (const f of [disconnectAndClear, closed, vacuumed]) f.mockReset().mockResolvedValue(undefined);
   });

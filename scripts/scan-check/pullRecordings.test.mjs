@@ -29,6 +29,7 @@ const ONE = "0f8fad5b-d9cb-469f-a165-70867728950e.json";
 const TWO = "7c9e6679-7425-40de-944b-e07fc1f90ae7.json";
 const BROKEN = "3fa85f64-5717-4562-b3fc-2c963f66afa6.json";
 
+const ON_PHONE = "Library/Application Support/scan-recordings";
 const SHEETS_ON_PHONE = "Library/Application Support/sheet-scans";
 const sum = (bytes) => createHash("sha256").update(bytes).digest("hex");
 /** A made-up scan's note; its photo is any bytes. */
@@ -66,11 +67,12 @@ const IPHONE = {
 /**
  * A phone on a cable as `xcrun devicectl` shows it: `files` in the check app's folder, null for no folder.
  * `installed: false` has no check app; `silent` answers no question about the app or its files (a locked phone).
- * `sheets`: the files in its folder of filled sheets, null for no support folder at all.
+ * `old`: those in the folder an app from before kept. `sheets`: the files in its folder of filled sheets. With
+ * neither these nor `files` there is no support folder at all.
  */
 const phone = (
   files,
-  { devices = [IPHONE], failCopy = false, installed = true, silent = false, sheets = null } = {},
+  { devices = [IPHONE], failCopy = false, installed = true, silent = false, old = null, sheets = null } = {},
 ) => {
   const sent = {};
   const after = (args, flag) => args[args.indexOf(flag) + 1];
@@ -89,24 +91,34 @@ const phone = (
         return answer({
           files: [
             { name: "scan-check.json", resources: { isDirectory: false } },
-            ...(files ? [{ name: "scan-recordings", resources: { isDirectory: true } }] : []),
+            ...(old ? [{ name: "scan-recordings", resources: { isDirectory: true } }] : []),
           ],
         });
       const folder = (name) => ({ name, resources: { isDirectory: true } });
       if (after(args, "--subdirectory") === "Library")
-        return answer({ files: [folder("Caches"), ...(sheets ? [folder("Application Support")] : [])] });
+        return answer({
+          files: [folder("Caches"), ...(sheets || files ? [folder("Application Support")] : [])],
+        });
       if (after(args, "--subdirectory") === "Library/Application Support")
-        return sheets ? answer({ files: [folder("sheet-scans")] }) : { status: 1 };
+        return sheets || files
+          ? answer({
+              files: [
+                ...(sheets ? [folder("sheet-scans")] : []),
+                ...(files ? [folder("scan-recordings")] : []),
+              ],
+            })
+          : { status: 1 };
       if (after(args, "--subdirectory") === SHEETS_ON_PHONE)
         return answer({ files: Object.keys(sheets).map((name) => ({ name, resources: {} })) });
-      return files
-        ? answer({ files: Object.keys(files).map((name) => ({ name, resources: { isDirectory: false } })) })
+      const listed = after(args, "--subdirectory") === ON_PHONE ? files : old;
+      return listed
+        ? answer({ files: Object.keys(listed).map((name) => ({ name, resources: { isDirectory: false } })) })
         : { status: 1 };
     }
     if (args[3] === "from") {
       if (failCopy) return { status: 1 };
       const source = after(args, "--source");
-      const from = source.startsWith(SHEETS_ON_PHONE) ? sheets : files;
+      const from = source.startsWith(SHEETS_ON_PHONE) ? sheets : source.startsWith(ON_PHONE) ? files : old;
       writeFileSync(after(args, "--destination"), from[basename(source)]);
       return { status: 0 };
     }
@@ -192,7 +204,7 @@ describe("the pull", () => {
     await pull(device);
     expect(kept()).toEqual([ONE, "unreadable"]);
     expect(readFileSync(join(dir, ONE), "utf8")).toBe(recording("SAMPLEWOOD, AVERY"));
-    expect(JSON.parse(device.sent["Library/Caches/scan-recordings/pulled.json"])).toEqual([ONE]);
+    expect(JSON.parse(device.sent[`${ON_PHONE}/pulled.json`])).toEqual([ONE]);
     expect(said.join("\n")).toMatch(
       /Fetched 1 recording .*\n1 on the phone couldn't be read as a recording: /,
     );
@@ -209,7 +221,7 @@ describe("the pull", () => {
     await pull(device);
     expect(kept()).toEqual([ONE, TWO]);
     expect(said.join("\n")).toMatch(/Fetched 1 recording .*; 1 more were here already/);
-    expect(JSON.parse(device.sent["Library/Caches/scan-recordings/pulled.json"])).toEqual([ONE, TWO]);
+    expect(JSON.parse(device.sent[`${ON_PHONE}/pulled.json`])).toEqual([ONE, TWO]);
   });
 
   it("takes the phone's whole copy over one here that a write cut short, before naming it to the phone", async () => {
@@ -219,7 +231,7 @@ describe("the pull", () => {
     await pull(device);
     expect(readFileSync(join(dir, ONE), "utf8")).toBe(whole);
     expect(kept()).toEqual([ONE]);
-    expect(JSON.parse(device.sent["Library/Caches/scan-recordings/pulled.json"])).toEqual([ONE]);
+    expect(JSON.parse(device.sent[`${ON_PHONE}/pulled.json`])).toEqual([ONE]);
   });
 
   it("says so when the phone has none, and leaves the phone alone", async () => {
@@ -243,6 +255,66 @@ describe("the pull", () => {
     await expect(pull(device)).rejects.toThrow(/didn't copy/);
     expect(kept()).toEqual([]);
     expect(device.sent).toEqual({});
+  });
+});
+
+describe("a recording with photos", () => {
+  const [A, B, C] = [ONE, TWO, BROKEN].map((name) => `${name.slice(0, 36)}-1.jpg`);
+  const picture = Buffer.from([255, 216, 9, 8, 7]);
+  const withPhoto = (file) =>
+    JSON.stringify({
+      ...JSON.parse(recording("SAMPLEWOOD, AVERY")),
+      mode: "app",
+      of: "nutritionLabel",
+      photos: [
+        {
+          at: 5,
+          live: true,
+          taken: true,
+          lit: true,
+          file,
+          bytes: picture.length,
+          sha256: sum(picture),
+          text: null,
+        },
+      ],
+    });
+
+  it("is kept and named to the phone only with every photo whole, each for its owner only", async () => {
+    const device = phone({
+      [ONE]: withPhoto(A),
+      [A]: picture,
+      // Cut short on its way, and one that is gone from the phone.
+      [TWO]: withPhoto(B),
+      [B]: picture.subarray(0, 2),
+      [BROKEN]: withPhoto(C),
+    });
+    await pull(device);
+    expect(kept()).toEqual([A, ONE].sort());
+    expect(readFileSync(join(dir, A))).toEqual(picture);
+    expect(statSync(join(dir, A)).mode).toBe(statSync(join(dir, ONE)).mode);
+    expect(JSON.parse(device.sent[`${ON_PHONE}/pulled.json`])).toEqual([ONE]);
+    expect(said.join("\n")).toMatch(/Fetched 1 recording with 1 photo into/);
+    expect(said.join("\n")).toMatch(/2 stayed on the phone, with a photo missing there or not whole/);
+    // A photo damaged here is fetched again, before the phone is told.
+    writeFileSync(join(dir, A), "cut");
+    await pull(device);
+    expect(readFileSync(join(dir, A))).toEqual(picture);
+  });
+
+  it("goes with its photos at --forget, and another's stay", async () => {
+    await pull(phone({ [ONE]: withPhoto(A), [A]: picture, [TWO]: withPhoto(B), [B]: picture }));
+    await pull(phone({}), ["--forget", ONE]);
+    expect(kept()).toEqual([B, TWO].sort());
+    await pull(phone({}), ["--forget"]);
+    expect(kept()).toEqual([]);
+  });
+
+  it("is fetched from where an app from before kept it too, and named in that very folder", async () => {
+    const device = phone(null, { old: { [ONE]: recording("SAMPLEWOOD, AVERY") } });
+    await pull(device);
+    expect(kept()).toEqual([ONE]);
+    expect(Object.keys(device.sent)).toEqual(["Library/Caches/scan-recordings/pulled.json"]);
   });
 });
 
@@ -299,9 +371,7 @@ describe("a recording of a printed made-up label", () => {
     // One with a row that isn't the label's is as any real one: whole, and outside the repo.
     expect(kept()).toEqual([BROKEN]);
     expect(JSON.parse(readFileSync(join(dir, BROKEN), "utf8"))).toEqual(stray);
-    expect(JSON.parse(device.sent["Library/Caches/scan-recordings/pulled.json"]).sort()).toEqual(
-      [ONE, TWO, BROKEN].sort(),
-    );
+    expect(JSON.parse(device.sent[`${ON_PHONE}/pulled.json`]).sort()).toEqual([ONE, TWO, BROKEN].sort());
     expect(said.join("\n")).toMatch(/Fetched 1 recording .*\n2 recordings of printed made-up labels/);
     // The phone still has them until the app is opened: a second pull adds none.
     await pull(device);
