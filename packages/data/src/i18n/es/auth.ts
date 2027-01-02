@@ -243,6 +243,10 @@ export default {
       sessionRateLimited: "Demasiados intentos. Vuelve a intentarlo en un momento.",
       offlineTooLong: "Llevas 3 días sin conexión. Inicia sesión para continuar.",
       offline: "No pudimos conectar con Caretook. Revisa tu conexión y vuelve a intentarlo.",
+      unwipedBrowser:
+        "Todavía no puedes iniciar sesión aquí. No se pudo borrar de este navegador la información de la última cuenta. Cierra las demás pestañas de Caretook e inténtalo de nuevo. Si no funciona, libera espacio en este dispositivo. Si aún no funciona, borra los datos de este sitio en la configuración de tu navegador. Lo guardado en tu cuenta está a salvo.",
+      unwipedApp:
+        "Todavía no puedes iniciar sesión aquí. No se pudo borrar de este teléfono la información de la última cuenta. Libera espacio e inténtalo de nuevo. Si no funciona, elimina Caretook y vuelve a instalarlo. Lo guardado en tu cuenta está a salvo.",
       failed: "Algo salió mal. Vuelve a intentarlo.",
       passkeyCancelled: "No se usó ninguna llave de acceso. Vuelve a intentarlo o continúa con tu correo.",
       passkeyUnsupported: "Este navegador no puede usar llaves de acceso. Continúa con tu correo.",

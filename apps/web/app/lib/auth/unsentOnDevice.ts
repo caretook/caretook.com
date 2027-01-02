@@ -1,7 +1,7 @@
 import { countWaiting, syncUserId } from "../sync";
 import { waitingCount } from "../documents/deviceFiles";
 import { waitingReportCount } from "../app-shell/waitingReports";
-import { copyOwner } from "../sync/ownCopy";
+import { copyOwner } from "./keptMark";
 
 /**
  * What signing `userId` out on a page outside /app would lose: their changes

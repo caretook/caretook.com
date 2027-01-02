@@ -7,6 +7,7 @@ import { safeRedirect } from "~/lib/core/redirect";
 import { endPushOnDevice } from "~/lib/admin/pushDevice";
 import { pendingEntries, readChangesKept } from "~/lib/auth/keptChanges";
 import { inTurn } from "~/lib/auth/deviceTurn";
+import { OWNER_KEY } from "~/lib/auth/keptMark";
 import { confirmedSessionId, cookieSession, oweSignOut, signOutOnServer } from "~/lib/auth/pendingSignOut";
 import { cachedSessionUser, forgetOnly, signedInSince, wipeDevice } from "~/lib/auth/session";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
@@ -22,9 +23,6 @@ import { syncUserId } from "~/lib/sync";
  */
 const signingOut = (form: FormData) =>
   formString(form, "userId") || (form.has("redirectTo") ? null : syncUserId());
-
-/** The database's owner, from lib/sync/ownCopy.ts (importing it would split the app shell's chunks). */
-const OWNER_KEY = "caretook:sync-owner";
 
 /** The unsent changes kept on the device aren't all `userId`'s (here, not in keptChanges.ts: the app shell loads that). */
 const keptForOthers = (userId: string) =>

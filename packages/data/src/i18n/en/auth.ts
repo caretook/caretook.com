@@ -246,6 +246,10 @@ export const auth = defineNamespace("auth", {
     sessionRateLimited: "Too many attempts. Try again in a moment.",
     offlineTooLong: "You've been offline for 3 days. Sign in to keep going.",
     offline: "Couldn't reach Caretook. Check your connection and try again.",
+    unwipedBrowser:
+      "You can't sign in here yet. The last account's information couldn't be cleared from this browser. Close any other Caretook tabs and try again. If that doesn't help, free up some space on this device. If it still doesn't, clear this site's data in your browser's settings. What's saved in your account is safe.",
+    unwipedApp:
+      "You can't sign in here yet. The last account's information couldn't be cleared from this phone. Free up some space and try again. If that doesn't help, delete Caretook and install it again. What's saved in your account is safe.",
     failed: "Something went wrong. Try again.",
     passkeyCancelled: "No passkey was used. Try again, or continue with your email.",
     passkeyUnsupported: "This browser can't use passkeys. Continue with your email.",

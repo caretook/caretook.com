@@ -24,10 +24,23 @@ export const writeKept = (at: number | null) => writeItem(KEPT_KEY, at === null 
 
 /** The session's cached user, for session.ts too. */
 export const USER_KEY = "caretook:session-user";
-/** The database's owner, from sync/ownCopy.ts (too heavy to import here). */
+/** localStorage: whose data the device's database holds (`open` and `clear` in sync/client.ts write it). */
 export const OWNER_KEY = "caretook:sync-owner";
-/** Whose copy the device holds: a file being wiped is still its last owner's (`leaving` in sync/ownCopy.ts). */
-export const copyOwner = () => readItem(OWNER_KEY)?.replace(/^leaving:/, "") || null;
+
+/**
+ * The owner while the file is being wiped for someone else: nobody, so a tab
+ * of `previous` still open uploads, syncs and writes nothing from here on (a
+ * half-wiped file takes no refusal of theirs), and still `previous`'s should
+ * the wipe never finish, unsent changes included.
+ */
+export const leaving = (previous: string) => `leaving:${previous}`;
+
+/** Whose the file is, one still `leaving` its previous owner's; null for nobody, or nobody known. */
+export const copyOwner = () => {
+  const owner = readItem(OWNER_KEY);
+  const mark = leaving("");
+  return (owner?.startsWith(mark) ? owner.slice(mark.length) : owner) || null;
+};
 
 /**
  * Delete settings changes kept without a copy (keptChanges.ts) past the same
