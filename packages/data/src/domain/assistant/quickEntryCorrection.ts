@@ -233,6 +233,9 @@ const MERIDIEM = /^(?:am|pm|a\.m|p\.m)$/;
 const JOINED_MERIDIEM = /^\d{1,2}(?::\d{2})?(am|pm|a\.m|p\.m)$/;
 const BREAKS = ["and", "then", "&", "+"];
 
+/** How a dose went, when it was given. */
+const GIVEN_WORDS = ["given", "gave", "gvn", "taken", "took"];
+const GIVEN = new Set(GIVEN_WORDS);
 /** How a dose went, said one way or another ("not given", "didn't give", "refused"). */
 const STATUSES: readonly (readonly string[])[] = [
   ["not", "given"],
@@ -243,11 +246,7 @@ const STATUSES: readonly (readonly string[])[] = [
   ["did", "not", "give"],
   ["wasn't", "given"],
   ["was", "not", "given"],
-  ["given"],
-  ["gave"],
-  ["gvn"],
-  ["taken"],
-  ["took"],
+  ...GIVEN_WORDS.map((w) => [w]),
   ["skipped"],
   ["skip"],
   ["held"],
@@ -297,8 +296,6 @@ const PRESSURE_WORDS = new Set(["pressure", "bp", "b/p", "systolic"]);
 const ROUGHLY = new Set(["about", "around"]);
 const isUpper = (n: number) => Number.isInteger(n) && n >= 60 && n <= 260;
 
-/** How a dose went, when it was given. */
-const GIVEN = new Set(["given", "gave", "gvn", "taken", "took"]);
 /** Words that make a dose one more, never the same one said again ("gave another Tylenol", "one more Tylenol"). */
 const ONE_MORE = new Set(["another", "more", "also", "too", "second", "extra", "again"]);
 /** Words that tell why a second dose was given, or point back at the first: "because she threw it up", "the other dose". */
@@ -311,15 +308,17 @@ const SAYS_WHEN =
   /^(?:after|before|with|at|by|during|when|while|until|since|once|then|later|earlier|first|last|next|this|ago|upon|morning|noon|afternoon|evening|night|midnight|bed|bedtime|breakfast|brunch|lunch|lunchtime|dinner|dinnertime|supper|snack|meals?|food|nap|sleep|shower|waking|(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tonight|yesterday)$/;
 const isNegation = (w: string) => w === "no" || w === "not" || w === "never" || w.endsWith("n't");
 
-/** How many words from `i` are a whole blood pressure ("130/80", "130 over 80"); 0 for none. */
-const pressureAt = (words: readonly string[], i: number) => {
-  const joined = /^(\d{2,3})\/(\d{2,3})$/.exec(words[i]!);
-  if (joined) return isPressure(Number(joined[1]), Number(joined[2])) ? 1 : 0;
-  const upper = numberAt(words, i);
-  if (!upper || words[i + upper.length] !== "over") return 0;
-  const lower = numberAt(words, i + upper.length + 1);
-  return lower && isPressure(upper.n, lower.n) ? upper.length + 1 + lower.length : 0;
+/** The blood pressure said whole from word `i` ("130/80", "130 over 80") and how many words it takes, if one is. */
+export const wholePressure = (words: readonly string[], i: number) => {
+  const joined = /^(\d{2,3})\/(\d{2,3})$/.exec(words[i] ?? "");
+  const upper = joined ? { n: Number(joined[1]), length: 0 } : numberAt(words, i);
+  if (!upper || (!joined && words[i + upper.length] !== "over")) return null;
+  const lower = joined ? { n: Number(joined[2]), length: 0 } : numberAt(words, i + upper.length + 1);
+  return lower && isPressure(upper.n, lower.n)
+    ? { systolic: upper.n, diastolic: lower.n, length: upper.length + 1 + lower.length }
+    : null;
 };
+const pressureAt = (words: readonly string[], i: number) => wholePressure(words, i)?.length ?? 0;
 
 const ofTen = (words: readonly string[], i: number) => {
   if (words[i] === "/10") return 1;
@@ -511,7 +510,7 @@ const negatedActually = (words: readonly Word[], i: number) => {
   for (let k = i - 1; k >= Math.max(0, i - 3); k--) {
     const w = words[k]!.w;
     // A "no" just before it opens a correction: "no actually lisinopril".
-    if ((w === "no" && k < i - 1) || w === "not" || w === "never" || w.endsWith("n't")) return true;
+    if (isNegation(w) && !(w === "no" && k === i - 1)) return true;
     if (!VERB_PHRASE.has(w)) return false;
   }
   return false;
@@ -547,13 +546,33 @@ const sentenceStart = (text: string, at: number, back = 0) => {
   return starts[Math.max(0, starts.length - 1 - back)]!;
 };
 
+/** Where the sentence holding `at` ends: where the next one starts, or the text's end. */
+const sentenceEnd = (text: string, at: number) => {
+  const ends = text.matchAll(/(?<![\s.][a-z]|\b[ap]\.m)[.!?]\s+/gi);
+  return [...ends].find((m) => m.index >= at)?.index ?? text.length;
+};
+
 /** Words that may stand beside a vital's number ("pulse", "bpm"), none of them a blood pressure's. */
 const OTHER_VITAL_WORDS = new Set(
   [
     ...VITAL_WORDS.flatMap(([words, type]) => (type === "bloodPressure" ? [] : words)),
     ...Object.keys(UNIT_WORDS),
+    "percent",
   ].filter((w) => !PRESSURE_WORDS.has(w)),
 );
+
+/** Which of a sentence's words say when, its "at" or "on" too ("at 8", "this morning"). */
+const timesIn = (words: readonly string[]) => {
+  const run: Run = { words, stops: new Set() };
+  const said = valuesIn(
+    run,
+    () => false,
+    () => false,
+  ).filter((v) => v.kind === "time");
+  const at = new Set(said.flatMap((v) => Array.from({ length: v.to - v.from }, (_, k) => v.from + k)));
+  for (const { from } of said) if (words[from - 1] === "at" || words[from - 1] === "on") at.add(from - 1);
+  return at;
+};
 
 /**
  * Where the sentence starts that holds the blood pressure a pause puts right: "BP 130/80. Pulse 72. Wait, 138/82"
@@ -564,9 +583,17 @@ const pressureReach = (text: string, from: number, limit: number) => {
   let end = text.length;
   for (;;) {
     const words = wordsOf(text.slice(start, end)).map(({ w }) => w);
+    // "Oxygen 97 at 8", "this morning": when it was measured belongs to it.
+    const times = timesIn(words);
     if (words.some((_, k) => pressureAt(words, k))) return start;
     const onlyVitals = words.every(
-      (w) => /^\d/.test(w) || OTHER_VITAL_WORDS.has(w) || FILLERS.has(w) || ROUGHLY.has(w) || w === "and",
+      (w, k) =>
+        /^\d/.test(w) ||
+        times.has(k) ||
+        OTHER_VITAL_WORDS.has(w) ||
+        FILLERS.has(w) ||
+        ROUGHLY.has(w) ||
+        w === "and",
     );
     const before = sentenceStart(text, start, 1);
     if (!onlyVitals || start <= limit || before >= start) return from;
@@ -768,17 +795,23 @@ const meridiemStep = (
   return { text: head.slice(0, edit.start) + edit.text + head.slice(edit.end) + text.slice(said.end) };
 };
 
+/** The times a run says, each in its own words. */
+const timesSaid = (run: Run, { isMedication, isSymptom }: Reads) =>
+  valuesIn(run, isMedication, isSymptom)
+    .filter((v) => v.kind === "time")
+    .map((v) => run.words.slice(v.from, v.to).join(" "));
+
 /**
  * "Gave two Tylenol, wait, gave one Tylenol": one dose, said again with how it went. Only where the one medication
  * said before is the same one, both were given, nothing says when of either ("after lunch" too), nothing else was
  * said between them ("she threw it up"), and the new one isn't one more, nor said to be for the old one's sake: the words
  * of each, for the new ones to take the old ones' place. Null otherwise, for both to stay: a dose too many is seen,
  * one lost isn't. `dose`: the clause after the pause that names it; `how`: that and, past a comma, how it went;
- * `rest`: all that follows the pause.
+ * `sentence`: the new one's own, for when it was; `rest`: all that follows the pause.
  */
 const sameDoseAgain = (
   before: Run,
-  { dose, how, rest }: { dose: Run; how: Run; rest: Run },
+  { dose, how, sentence, rest }: { dose: Run; how: Run; sentence: Run; rest: Run },
   { isMedication, isSymptom }: Reads,
 ) => {
   const isName = (w: string) => w.length >= 3 && isMedication(w);
@@ -796,7 +829,7 @@ const sameDoseAgain = (
   };
   const timed = (run: Run) =>
     run.words.some((w) => SAYS_WHEN.test(w)) || valuesOf(run).some((v) => v.kind === "time");
-  if (!given(before) || !given(how) || timed(before) || timed(rest)) return null;
+  if (!given(before) || !given(how) || timed(before) || timed(sentence)) return null;
   if (rest.words.some((w) => ONE_MORE.has(w) || CAME_BACK.test(w))) return null;
   /** From its first word to its last, all in one clause. */
   const spanOf = (run: Run) => {
@@ -809,10 +842,53 @@ const sameDoseAgain = (
   };
   const was = spanOf(before);
   const now = spanOf(dose);
-  if (!was || before.words.slice(was.to).some((w) => !FILLERS.has(w))) return null;
+  if (!was || !now) return null;
+  const wasSaid = saidOfDose(before, was.to);
+  const nowSaid = saidOfDose(dose, now.to);
+  if (before.words.slice(wasSaid.to).some((w) => !FILLERS.has(w))) return null;
+  // "to mom, wait, … to dad": somebody else's dose.
+  if (wasSaid.aim && nowSaid.aim && wasSaid.aim !== nowSaid.aim) return null;
   // "Gave two Tylenol, wait, Tylenol given": how much isn't said again.
-  return now && (now.amount || !was.amount) ? { was, now } : null;
+  if (!now.amount && was.amount) return null;
+  // What the new words leave out is kept from the old: "to mom", "for her headache".
+  return {
+    was,
+    now,
+    kept: wasSaid.aim && !nowSaid.aim ? { from: wasSaid.form, to: wasSaid.to } : null,
+    end: wasSaid.to,
+  };
 };
+
+/** What is said of a dose right after it, from word `from`: its form ("tablets"), then whom or what it was for ("to mom", "for her headache"). */
+const saidOfDose = (run: Run, from: number) => {
+  const end = run.stops.has(from - 1) ? from : Math.max(from, clauseEndOf(run, from));
+  let form = from;
+  while (form < end && UNITS.has(run.words[form]!)) form++;
+  const isAim =
+    ["to", "for"].includes(run.words[form] ?? "") &&
+    end - form <= MAX_AIM &&
+    !run.words.slice(form, end).some((w) => OPENS_A_CLAUSE.has(w));
+  const to = isAim ? end : form;
+  return { form, to, aim: run.words.slice(form, to).join(" ") };
+};
+/** The most words that say whom or what a dose was for ("to mom for her headache"); more are a clause of their own. */
+const MAX_AIM = 5;
+/** … and so are any with these: "for her because she fell". */
+const OPENS_A_CLAUSE = new Set([
+  "he",
+  "she",
+  "it",
+  "they",
+  "i",
+  "we",
+  "because",
+  "since",
+  "but",
+  "so",
+  "that",
+]);
+/** Words that only say again that a dose was given ("she took it too"). */
+const CONFIRMS = new Set(["too", "also", "did", "yes", "yeah", "already"]);
 
 /**
  * The correction at word `i` of `text`, applied: the text with the value
@@ -913,12 +989,25 @@ const correctAt = (
   }
   // "BP 130/80. Pulse 72. Wait, 138/82": the pressure said before, past the other vitals.
   // One with its own time ("138/82 at 9") may be another reading.
-  const ownTime = valuesIn(afterRun, isMedication, isSymptom).some((v) => v.kind === "time");
-  if (marker.pause && value.kind === "pressure" && !ownTime)
+  const reads = { isMedication, isSymptom };
+  const ownEnd = sentenceEnd(text, after[value.to - 1]!.end);
+  const sentence = after.filter((w) => w.end <= ownEnd);
+  const ownTimes = timesSaid(runOf(text, sentence), reads);
+  if (marker.pause && value.kind === "pressure" && !ownTimes.length)
     reach = pressureReach(text.slice(0, markerStart), reach, chunkStart);
   const before = beforeFrom(reach);
   const beforeRun = runOf(text, before);
-  const reads = { isMedication, isSymptom };
+  // "BP 130/80 at 8. Wait, 138/82 at 9": each with its own time is its own reading.
+  if (marker.pause && value.kind === "pressure" && ownTimes.length) {
+    const theirs = timesSaid(beforeRun, reads);
+    if (
+      beforeRun.words.some((_, k) => pressureAt(beforeRun.words, k)) &&
+      !beforeRun.words.some((w) => w.length >= 3 && isMedication(w)) &&
+      theirs.length &&
+      !theirs.some((time) => ownTimes.includes(time))
+    )
+      return null;
+  }
   // "Gave metformin. Hold on, lisinopril given", "…, wait, gave lisinopril": a medication with a status of its
   // own after a pause is another dose, and every one before stays; the same one said again too, but where it is
   // plainly the one dose. The status may be said past a comma ("Wait, lisinopril, she refused it").
@@ -949,13 +1038,26 @@ const correctAt = (
             BESIDE_A_TIME.has(w) ||
             afterValues.some((v) => v.from <= from + k && from + k < v.to),
         );
+    // "she didn't take it" says how it went too.
+    const saysHow = (ws: readonly string[]) =>
+      hasStatus(ws) || ws.some((w, k) => isNegation(w) && /^(?:take|have|want|get)$/.test(ws[k + 1] ?? ""));
     let nextFrom = doseEnd;
     let nextEnd = doseEnd;
+    let asideEnd = doseEnd;
     while (afterRun.stops.has(nextEnd - 1) && nextEnd < plain.length) {
-      nextFrom = nextEnd;
+      asideEnd = nextFrom = nextEnd;
       nextEnd = clauseEndOf(afterRun, nextFrom);
-      // An "and" ends it at once ("lisinopril, and metformin"): nothing more is said of this one.
-      if (nextEnd === nextFrom || !isAside(nextFrom, nextEnd)) break;
+      if (nextEnd === nextFrom) {
+        // An "and" ends it at once ("lisinopril, and metformin"), but where it goes on to how this one went
+        // ("lisinopril, and she refused it").
+        let said = nextFrom;
+        while (BREAKS.includes(plain[said] ?? "")) said++;
+        const saidTo = clauseEndOf(afterRun, said);
+        const words = plain.slice(said, saidTo);
+        if (saysHow(words) && !words.some(isName)) [nextFrom, nextEnd] = [said, saidTo];
+        break;
+      }
+      if (!isAside(nextFrom, nextEnd)) break;
     }
     const next = plain.slice(nextFrom, nextEnd);
     // "…, wait, it was the lisinopril, she took it with food": which medication is put right, and it was given.
@@ -963,23 +1065,50 @@ const correctAt = (
       plain.slice(0, value.from).some((w) => w === "was" || w === "it's") &&
       next.some((w) => GIVEN.has(w)) &&
       !next.some(isNegation);
-    // "she didn't take it" says how it went too.
-    const wentPast =
-      hasStatus(next) ||
-      next.some((w, k) => isNegation(w) && /^(?:take|have|want|get)$/.test(next[k + 1] ?? ""));
-    if (own || (wentPast && !next.some(isName) && !putRight)) {
+    if (own || (saysHow(next) && !next.some(isName) && !putRight)) {
       const from = value.from;
       const upTo = (to?: number) => runOf(text, after.slice(from, to));
       const again = sameDoseAgain(
         beforeRun,
-        { dose: upTo(doseEnd), how: upTo(own ? doseEnd : nextEnd), rest: upTo() },
+        {
+          dose: upTo(doseEnd),
+          how: upTo(own ? doseEnd : nextEnd),
+          sentence: upTo(sentence.length),
+          rest: upTo(),
+        },
         reads,
       );
+      // "Gave lisinopril and metformin. Wait, lisinopril, she took it too": said given already, and only confirmed.
+      const howEnd = own ? doseEnd : nextEnd;
+      const howWords = plain.slice(from, howEnd);
+      const restOfIt = plain.slice(howEnd, sentence.length);
+      const statuses = valuesIn(beforeRun, isMedication, isSymptom).filter((v) => v.kind === "status");
+      const isConfirmed =
+        !again &&
+        beforeRun.words.includes(doseName) &&
+        statuses.length > 0 &&
+        statuses.every((v) => GIVEN.has(beforeRun.words.slice(v.from, v.to).join(" "))) &&
+        !beforeRun.words.some(isNegation) &&
+        howWords.some((w) => GIVEN.has(w)) &&
+        // "Wait, gave lisinopril" may be one more.
+        !howWords.includes("gave") &&
+        howWords.every((w) => w === doseName || GIVEN.has(w) || FILLERS.has(w) || CONFIRMS.has(w)) &&
+        // "she took it, no, she refused it": not settled yet.
+        !howWords.includes("no") &&
+        !(howEnd < plain.length && markerAt(text, after, howEnd)) &&
+        !ownTimes.length &&
+        !restOfIt.some((w) => SAYS_WHEN.test(w)) &&
+        !plain.slice(howEnd).some((w) => (ONE_MORE.has(w) && !CONFIRMS.has(w)) || CAME_BACK.test(w));
+      if (isConfirmed) {
+        const head = text.slice(0, markerStart).replace(TRAILING_FILLERS, "");
+        const tail = text.slice(after[howEnd - 1]!.end).replace(/^[\s,.;:!?]+/, "");
+        return { text: tail ? `${head}${/[.!?]$/.test(head) ? "" : "."} ${tail}` : head };
+      }
       // Its own sentence, so that how it went is read with it ("lisinopril, she took it too").
       if (!again && !own) {
         const head = text.slice(0, markerStart).replace(TRAILING_FILLERS, "");
         // What stood between is said with the medication ("lisinopril at 9, she refused it"), a mere filler not at all.
-        const aside = after.slice(doseEnd, nextFrom).filter((one) => !FILLERS.has(one.w));
+        const aside = after.slice(doseEnd, asideEnd).filter((one) => !FILLERS.has(one.w));
         const its = [text.slice(after[from]!.start, after[doseEnd - 1]!.end), ...aside.map((one) => one.w)];
         const tail = `${its.join(" ")}, ${text.slice(after[nextFrom]!.start)}`;
         return { text: `${head}${/[.!?]$/.test(head) || !head ? "" : "."} ${tail}`.trim() };
@@ -987,12 +1116,14 @@ const correctAt = (
       if (!again) return null;
       // Without a status of its own ("wait, one Tylenol, I gave it") its amount is put right below.
       if (own) {
-        const { was, now } = again;
-        const between = text.slice(before[was.to - 1]!.end, markerStart).replace(TRAILING_FILLERS, "");
+        const { was, now, kept, end: wasEnd } = again;
+        const between = text.slice(before[wasEnd - 1]!.end, markerStart).replace(TRAILING_FILLERS, "");
+        const keptText = kept ? ` ${text.slice(before[kept.from]!.start, before[kept.to - 1]!.end)}` : "";
         return {
           text:
             text.slice(0, before[was.from]!.start) +
             text.slice(after[from + now.from]!.start, after[from + now.to - 1]!.end) +
+            keptText +
             (/^[.!?]$/.test(between) ? "" : between) +
             text.slice(after[from + now.to - 1]!.end),
         };

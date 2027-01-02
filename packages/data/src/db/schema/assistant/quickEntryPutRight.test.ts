@@ -71,6 +71,14 @@ describe("a value put right in speech", () => {
       "Gave two Tylenol, wait, gave one Tylenol and metformin",
       "dose 2 one tablet 2:00 PM,dose 0 1 tablet 2:00 PM",
     ],
+    // Its form, whom it was for and why are no second dose, nor is another sentence's time.
+    ...[
+      "Gave two Tylenol tablets, wait, gave one Tylenol tablet",
+      "Gave two Tylenol to mom, wait, gave one Tylenol",
+      "Gave two Tylenol for her headache. Wait, gave one Tylenol.",
+      "Gave two Tylenol tablets to mom for her headache, wait, gave one Tylenol",
+    ].map((line): [string, string] => [line, "dose 2 one tablet 2:00 PM"]),
+    ["Gave two Tylenol. Wait, gave one Tylenol. BP 130/80 at 9", "dose 2 one tablet 2:00 PM,bp 130/80"],
     ["Gave metformin at 8. Wait, it was 9", "dose 0 1 tablet 9:00 AM"],
     ["Tylenol at three. Hang on. It was two thirty", "dose 2 1 tablet 2:30 AM"],
     ["Tylenol at three, no, two thirty", "dose 2 1 tablet 2:30 AM"],
@@ -120,6 +128,11 @@ describe("a blood pressure put right leaves every other vital as said", () => {
     // Past a sentence of anything else, both stay to choose from.
     ["BP 130/80. Gave metformin. Pulse 72. Wait, 138/82", ["bp 130/80", "heartRate 72", "bp 138/82"]],
     ["BP 130/80 at 8. Pulse 72. Wait, 138/82 at 9", ["bp 130/80", "heartRate 72", "bp 138/82"]],
+    ["BP 130/80 at 8. Wait, 138/82 at 9", ["bp 130/80", "bp 138/82"]],
+    ["BP 130/80 at 8. Wait, 138/82 at 8", ["bp 138/82"]],
+    // A time or "percent" belongs to the other vital, and a later sentence's time to neither.
+    ["BP 130/80. Oxygen 97 percent at 8. Wait, 138/82", ["bp 138/82", "spo2 97"]],
+    ["BP 130/80. Pulse 72. Wait, 138/82. Gave metformin at 9", ["bp 138/82", "heartRate 72"]],
     ["Pulse 72. Wait, 138 over 82", ["heartRate 72", "bp 138/82"]],
     ["Oxygen 97, wait, 138 over 82", ["spo2 97", "bp 138/82"]],
   ])("%s", (line, said) => {
@@ -160,6 +173,8 @@ describe("a medicine with its own status after a pause costs no dose said before
       "Gave Tylenol, wait, gave Tylenol, she threw up the other dose",
     ].map((line): [string, string[]] => [line, ["2 given 2:00 PM", "2 given 2:00 PM"]]),
     ["Gave two Tylenol, wait, one Tylenol refused", ["2 given 2:00 PM", "2 refused 2:00 PM"]],
+    // Told apart by whom it was for.
+    ["Gave two Tylenol to mom, wait, gave one Tylenol to dad", ["2 given 2:00 PM", "2 given 2:00 PM"]],
     // How it went said past a comma.
     [
       "Gave lisinopril and metformin. Wait, lisinopril, she refused it",
@@ -183,8 +198,26 @@ describe("a medicine with its own status after a pause costs no dose said before
       "Gave lisinopril and Tylenol, no wait, gave lisinopril and metformin",
       ["1 given 2:00 PM", "2 given 2:00 PM", "0 given 2:00 PM"],
     ],
-    // An "and" straight after the comma ends what is said of it.
-    ["Gave metformin. Wait, lisinopril, and she took it", ["1 given 2:00 PM"]],
+    // An "and" after the comma may go on to how it went.
+    ["Gave metformin. Wait, lisinopril, and she took it", ["0 given 2:00 PM", "1 given 2:00 PM"]],
+    ["Gave metformin. Wait, lisinopril, and then she refused it", ["0 given 2:00 PM", "1 refused 2:00 PM"]],
+    [
+      "Gave lisinopril and metformin. Wait, lisinopril, and she refused it",
+      ["0 given 2:00 PM", "1 refused 2:00 PM"],
+    ],
+    [
+      "Gave lisinopril and metformin. Wait, lisinopril, at 9, and she refused it",
+      ["1 given 2:00 PM", "0 given 2:00 PM", "1 refused 9:00 AM"],
+    ],
+    // One said given already and only confirmed is one dose; not where it was one more, or is taken back.
+    [
+      "Gave lisinopril and metformin. Wait, lisinopril, she took it too",
+      ["1 given 2:00 PM", "0 given 2:00 PM"],
+    ],
+    [
+      "Gave lisinopril and metformin. Wait, lisinopril, she took it again",
+      ["1 given 2:00 PM", "0 given 2:00 PM", "1 given 2:00 PM"],
+    ],
     ["Gave metformin. Wait, lisinopril, she took it too", ["0 given 2:00 PM", "1 given 2:00 PM"]],
     ["Gave metformin. Wait, lisinopril, she didn't take it", ["0 given 2:00 PM", "1 refused 2:00 PM"]],
     ["Gave metformin, wait, it was the lisinopril, she took it with food", ["1 given 2:00 PM"]],

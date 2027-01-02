@@ -55,7 +55,7 @@ import {
 } from "../../../domain/assistant/quickEntryFractions";
 import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
 import { spokenAsDigits } from "../../../domain/assistant/quickEntrySpokenNumbers";
-import { settleCorrections } from "../../../domain/assistant/quickEntryCorrection";
+import { settleCorrections, wholePressure } from "../../../domain/assistant/quickEntryCorrection";
 import { foldSearchText } from "../../../domain/search/search";
 import { readLabLine } from "../../../domain/labs/labLine";
 import { TODO_LIMITS } from "../todos/todo";
@@ -1137,13 +1137,15 @@ const findImplied = (tokens: readonly Token[], taken: ReadonlySet<number>, units
   const found: FoundVital[] = [];
   const used = new Set<number>();
   // "138 over 80" is a blood pressure where it is all that's said: in a sentence it may be anything.
-  const spoken = /^(\d{2,3}) over (\d{2,3})(?: mmhg)?$/.exec(tokens.map(({ w }) => w).join(" "));
-  if (spoken && !taken.size) {
-    const reading = { systolic: Number(spoken[1]), diastolic: Number(spoken[2]) };
-    if (isBarePressure(reading)) {
-      const all = tokens.map((_, i) => i);
-      return { found: [{ type: "bloodPressure" as const, reading, units, used: all }], used: new Set(all) };
-    }
+  const words = tokens.map(({ w }) => w);
+  const spoken = words.includes("over") && !taken.size ? wholePressure(words, 0) : null;
+  if (spoken && ["", "mmhg"].includes(words.slice(spoken.length).join(" "))) {
+    const { systolic, diastolic } = spoken;
+    const all = tokens.map((_, i) => i);
+    return {
+      found: [{ type: "bloodPressure" as const, reading: { systolic, diastolic }, units, used: all }],
+      used: new Set(all),
+    };
   }
   for (let i = 0; i < tokens.length; i++) {
     if (taken.has(i) || used.has(i)) continue;
