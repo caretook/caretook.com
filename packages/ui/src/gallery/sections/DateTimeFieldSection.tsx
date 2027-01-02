@@ -6,7 +6,7 @@ export function DateTimeFieldSection() {
     <>
       <Example label="Date and time">
         <div className="w-full max-w-sm">
-          <DateTimeField label="When" defaultValue="2026-11-21T17:30:00Z" />
+          <DateTimeField label="When" defaultValue="2026-11-21T17:30:00Z" timeZone="UTC" />
         </div>
       </Example>
       <Example label="A day alone, with an error">
@@ -15,6 +15,7 @@ export function DateTimeFieldSection() {
             label="Due"
             granularity="day"
             defaultValue="2026-11-21T17:30:00Z"
+            timeZone="UTC"
             error="Pick a day on or after today."
           />
         </div>

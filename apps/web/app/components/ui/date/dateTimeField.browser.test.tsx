@@ -1,4 +1,8 @@
 import { common } from "@caretook/data/i18n";
+import { KIT_GALLERY } from "@caretook/ui/gallery";
+import { resetLocalTimeZone, setLocalTimeZone } from "@internationalized/date";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderInRouter } from "../../../../test/device";
@@ -37,6 +41,36 @@ test("the zone shows only when it isn't the device's", async () => {
 
   await renderInRouter(<DateTimeField label="There" defaultValue={WHEN} timeZone={ELSEWHERE} />);
   await expect.poll(() => part("timeZoneName")?.textContent).toBeTruthy();
+});
+
+test.each([
+  { server: "UTC", browser: "America/Los_Angeles" },
+  { server: "America/Los_Angeles", browser: "UTC" },
+])("the gallery's examples, sent by a server in $server, are taken over in $browser", async (zones) => {
+  const { Section } = KIT_GALLERY.find(({ id }) => id === "date-time-field")!;
+  const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const mended = vi.fn<(error: unknown) => void>();
+  const host = document.body.appendChild(document.createElement("div"));
+  try {
+    setLocalTimeZone(zones.server);
+    host.innerHTML = renderToString(<Section />);
+    expect(part("timeZoneName")).not.toBeNull();
+    setLocalTimeZone(zones.browser);
+    const root = hydrateRoot(host, <Section />, { onRecoverableError: mended });
+    // Taken over, it goes by the browser's own zone again.
+    await expect.poll(() => !part("timeZoneName")).toBe(zones.browser === "UTC");
+    // A segment answers only once React has the page.
+    part("hour")!.focus();
+    await userEvent.keyboard("{ArrowUp}");
+    await expect.poll(() => part("hour")!.textContent).toBe("6");
+    expect(mended).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
+    root.unmount();
+  } finally {
+    resetLocalTimeZone();
+    said.mockRestore();
+    host.remove();
+  }
 });
 
 test("typing and arrow keys move through the parts, and the zoned value posts", async () => {

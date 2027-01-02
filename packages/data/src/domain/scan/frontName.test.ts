@@ -284,7 +284,7 @@ describe("a box's name", () => {
       expect(panelFirst.read()).toMatchObject({ asksFront: true, frontUnread: true });
       panelFirst.see(3, FRONT);
       expect(panelFirst.read().asksFront).toBeUndefined();
-      expect(panelFirst.read().frontFrom).toBeDefined();
+      expect(panelFirst.read().frontMs).toBeDefined();
       const frontFirst = scan();
       frontFirst.see(4, FRONT);
       frontFirst.see(8, PANEL, parts);
@@ -298,6 +298,25 @@ describe("a box's name", () => {
     unsure.see(BOX_LIMIT_MS / 200, PANEL, parts);
     expect(unsure.read()).toMatchObject({ photo: true });
     expect(unsure.read().asksFront).toBeUndefined();
+  });
+
+  it("counts a front's time only while its words are in view, and anew after the panel", () => {
+    let state: State = NOT_TURNED;
+    const moment = (at: number, lines?: ReturnType<typeof view>) => {
+      const look = lines && { reading: { values: {}, unsure: [] }, big: bigLines(lines) };
+      state = turnStep(SPEC, state, { at, words: lines?.length ? 9 : 0, blank: !lines, look });
+      return turnReading(SPEC, state).frontMs;
+    };
+    // A printed side passes by, then nothing readable while the box is turned.
+    expect(moment(1000, FRONT)).toBe(0);
+    expect(moment(1200)).toBe(200);
+    expect(moment(5000)).toBe(200);
+    expect(moment(5200, FRONT)).toBe(200);
+    // Held still, it goes on counting with no new look.
+    state = turnStep(SPEC, state, { at: 6200, words: 9 });
+    expect(turnReading(SPEC, state).frontMs).toBe(1200);
+    expect(moment(6400, PANEL)).toBeUndefined();
+    expect(moment(6600, FRONT)).toBe(0);
   });
 
   it("waits longer on an ingredient that one look only has named, but for a form of one read", () => {
