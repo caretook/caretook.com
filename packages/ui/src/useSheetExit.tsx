@@ -96,6 +96,8 @@ export function useSheetExit({
   const [phase, setPhaseState] = useState<Phase>("open");
   const phaseRef = useRef<Phase>("open");
   const discarded = useRef(false);
+  /** Counts the Discards that went with no exit (reduced motion): each may yet find the sheet kept open. */
+  const [wentAtOnce, setWentAtOnce] = useState(0);
   /** How the held navigation was made: only a new page (PUSH) waits for the close. */
   const heldAction = useRef<NavigationType | null>(null);
   /** A dismissal started this exit (Close, Escape, a tap outside, or the Discard it asked). */
@@ -206,6 +208,13 @@ export function useSheetExit({
     return () => clearTimeout(timer);
   }, [phase, isOpen, navigation, setPhase, router]);
 
+  // The same with no exit (reduced motion), where the phase never left "open": a sheet still here asks again.
+  useEffect(() => {
+    if (!wentAtOnce || !isOpen || navigation !== "idle") return;
+    const timer = setTimeout(() => (discarded.current = false), STILL_HERE_MS);
+    return () => clearTimeout(timer);
+  }, [wentAtOnce, isOpen, navigation]);
+
   useInertWhileClosing(panelRef, phase !== "open");
 
   const dismiss = useCallback(
@@ -213,7 +222,11 @@ export function useSheetExit({
       if (open) return latest.current.onOpenChange(open);
       if (phaseRef.current === "open") closeAsked.current = true;
       if (phaseRef.current === "open" && wouldAsk()) return setAsking(true);
-      if (!animates()) return latest.current.onOpenChange(open);
+      if (!animates()) {
+        // Only an exit reads it, and there is none.
+        closeAsked.current = false;
+        return latest.current.onOpenChange(open);
+      }
       if (phaseRef.current === "open") setPhase("exiting");
     },
     [setPhase, setAsking, wouldAsk],
@@ -274,6 +287,8 @@ export function useSheetExit({
     setAsking(false);
     discarded.current = true;
     if (animates()) return setPhase("exiting");
+    closeAsked.current = false;
+    setWentAtOnce((n) => n + 1);
     const blocker = held.current;
     held.current = null;
     if (blocker?.state === "blocked") blocker.proceed();
