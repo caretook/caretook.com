@@ -1178,6 +1178,9 @@ describe("what is no visit, and what is one", () => {
       "Appointment January 9, 2027 at 9:20 AM to replace your cancelled visit.",
       "Your visit on January 9, 2027 at 9:20 AM will replace the cancelled one.",
       "Visit January 9, 2027 at 9:20 AM to replace your eye visit that was cancelled.",
+      "Appointment January 9, 2027 at 9:20 AM to replace your visit because it was cancelled.",
+      "Appointment January 9, 2027 at 9:20 AM to replace the visit you have cancelled.",
+      "Appointment January 9, 2027 at 9:20 AM to replace the visit that had to be cancelled.",
       "This is a replacement for your cancelled visit: January 9, 2027 at 9:20 AM with Dr. Fenn.",
     ])
       expect(next(line), line).toHaveLength(1);
@@ -1187,6 +1190,9 @@ describe("what is no visit, and what is one", () => {
       "Therapy visits through January 9, 2027",
       "Your knee replacement on January 9, 2027 at 9:20 AM has been cancelled.",
       "Your visit on January 9, 2027 at 9:20 AM to replace your check-up is cancelled.",
+      "Your visit on January 9, 2027 at 9:20 AM to replace your check-up got cancelled.",
+      "Your visit on January 9, 2027 at 9:20 AM to replace your check-up had to be cancelled.",
+      "Your visit on January 9, 2027 at 9:20 AM to replace your check-up that you missed is cancelled.",
       "Your surgery to replace your knee on January 9, 2027 at 9:20 AM has been cancelled.",
     ])
       expect(next(line), line).toEqual([]);
@@ -1221,6 +1227,17 @@ describe("what is no visit, and what is one", () => {
     const at = ["3/9/2031 9:20 AM", "Location: Fictional Clinic"];
     expect(next(...at, "Main Campus", "Wound care")).toMatchObject([{ name: "Wound care" }]);
     expect(next(...at, "Wound care", "Main Campus")).toMatchObject([{ name: "Wound care" }]);
+    // A town, or a line of the address, wherever it stands.
+    for (const lines of [
+      ["Springfield", "Wound care"],
+      ["Wound care", "Springfield"],
+      ["Unit 4", "Wound care"],
+      ["123 Main Street", "Springfield, IL 62701", "Wound care"],
+    ])
+      expect(next(...at, ...lines), lines.join(" | ")).toMatchObject([
+        { name: "Wound care", doubt: "unsure" },
+      ]);
+    expect(next(...at, "Podiatry", "Fall risk")).toMatchObject([{ name: "Podiatry" }]);
   });
 
   it("is a second one of the day where only its place names it, and that is another's", () => {
