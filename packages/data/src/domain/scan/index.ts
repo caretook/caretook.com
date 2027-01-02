@@ -47,7 +47,7 @@ export {
 } from "./gatherLines";
 export { guessMedicationType, type TypeEvidence } from "./guessMedicationType";
 export { type ListedField } from "./medicationListRules";
-export { type AmountRead, type LineRead, type PanelSigns } from "./factsPanel";
+export { type AmountRead, amountsMended, type LineRead, type PanelSigns } from "./factsPanel";
 export { pairedLines } from "./joinScans";
 export { medicationListTarget, weighList } from "./medicationListTarget";
 export {
@@ -66,6 +66,7 @@ export {
   type NutritionField,
   packageVolume,
   type ScannedNutrition,
+  volumeGuesses,
   weighNutrition,
 } from "./nutritionTarget";
 export { type PageRow, pageRows } from "./pageRows";

@@ -67,6 +67,36 @@ describe("the names a front's rows may be, to pick", () => {
     expect(printedNames([row])).toEqual([name]);
   });
 
+  it.each([
+    [["CITRUS TWIST", "Handcrafted Since", "PAL CANE SUGAR"], ["Citrus Twist"]],
+    [["CITRUS TWIST", "MADE WITH REAL SUGAR", "NO SUGAR ADDED"], ["Citrus Twist"]],
+    [["ZINGERS", "GOOD SOURCE OF FIBER"], ["Zingers"]],
+    [["ZINGERS", "EXCELLENT SOURCE OF VITAMIN C"], ["Zingers"]],
+    [["ZINGERS", "BUENA FUENTE DE FIBRA"], ["Zingers"]],
+    [["ZINGO", "REFRIGERATE AFTER OPENING"], ["Zingo"]],
+    [["ZINGO", "HANDCRAFTED IN SMALL BATCHES"], ["Zingo"]],
+    [["ZINGO", "NATURALLY SWEETENED"], ["Zingo"]],
+    [["ZINGO", "GOOD SOURCE OF", "FIBER"], ["Zingo"]],
+    [["ZINGO", "EXCELLENT", "SOURCE OF VITAMIN C"], ["Zingo"]],
+    [["ZINGO", "REFRIGERATE", "AFTER OPENING"], ["Zingo"]],
+    [["ZINGO Handcrafted", "in small batches"], ["Zingo"]],
+    [["ZINGO", "NO", "SUGAR ADDED"], ["Zingo"]],
+    [["GOOD SOURCE OF FIBER", "ZINGO"], ["Zingo"]],
+    [["NATURALLY", "ZINGO"], ["Zingo"]],
+    [["ORGANIC CANE SUGAR"], ["Organic Cane Sugar"]],
+    [["NO SUGAR ADDED"], []],
+    [
+      ["ZINGORA", "HOT SAUCE"],
+      ["Zingora Hot Sauce", "Zingora", "Hot Sauce"],
+    ],
+    [
+      ["ZINGO", "SUGAR COOKIES"],
+      ["Zingo Sugar Cookies", "Zingo", "Sugar Cookies"],
+    ],
+  ])("have no scrap of a slogan or of what it is sweetened with: %j", (rows, names) => {
+    expect(printedNames(rows)).toEqual(names);
+  });
+
   it("have no row that is only a part of one alone", () => {
     expect(printedNames(["MACARONI AND", "CHEESE"])).toEqual(["Macaroni and Cheese", "Cheese"]);
   });

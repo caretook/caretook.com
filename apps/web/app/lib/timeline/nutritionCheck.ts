@@ -5,7 +5,7 @@ import type { StripAnswer, StripAsk } from "~/components/scan";
 import type { ReviewRow, ReviewRules } from "../scan/reviewRows";
 import type { NutritionTitle } from "./nutritionTitles.sync";
 
-import { joinFood, nutritionAsHad, packageVolume, servingVolume } from "@caretook/data/domain";
+import { joinFood, nutritionAsHad, packageVolume, servingVolume, volumeGuesses } from "@caretook/data/domain";
 import { ENGLISH, nutritionText, scan } from "@caretook/data/i18n";
 import {
   energyText,
@@ -221,6 +221,9 @@ type Around = {
   words?: Words;
 };
 
+/** A nutrient's name within a sentence. */
+const inSentence = (name: string) => name.charAt(0).toLowerCase() + name.slice(1);
+
 /** What one value is asked by: in its card, or in its line of the table. */
 export function foodAsk(scanned: Scanned, row: Row, key: FoodField, around: Around): FoodAsk {
   const { titles, listed = [], units, words = ENGLISH } = around;
@@ -278,43 +281,53 @@ export function foodAsk(scanned: Scanned, row: Row, key: FoodField, around: Arou
       inputMode: "decimal",
     };
   }
-  if (key === "volume")
+  const guessed = (read: readonly (string | number | null | undefined)[]) =>
+    guessesOf(read.map((one) => (one == null ? "" : acceptFood(key, String(one)))));
+  if (key === "volume") {
+    const answers = guessed(volumeGuesses(scanned)).map((value) => ({ value }));
     return {
       key,
       ask: t("food.ask.volume"),
       label: t("food.volume"),
       needed: true,
-      answers: [],
-      typed: true,
+      answers,
+      ...(!answers.length && { typed: true as const }),
       ...from,
       inputMode: "decimal",
     };
-  const read =
-    key === "serving"
-      ? scanned.serving?.text
-      : key === "calories"
-        ? scanned.calories?.amount
-        : isNutrient(key)
-          ? scanned.nutrients[key]?.amount
-          : null;
-  const value = read == null ? "" : acceptFood(key, String(read));
+  }
+  const { serving } = scanned;
+  const read = key === "calories" ? scanned.calories : isNutrient(key) ? scanned.nutrients[key] : undefined;
+  const all =
+    key === "serving" ? [serving?.text, ...(serving?.rivals ?? [])] : [read?.amount, ...(read?.rivals ?? [])];
   const name = isNutrient(key) ? words.of(nutritionText)(`nutrient.${key}`) : "";
   const label =
     key === "serving" ? words.of(nutritionText)("serving") : key === "calories" ? t("food.calories") : name;
-  // A total past what an entry holds was misread, whatever it was read as.
+  // A total past what an entry holds was misread, whatever it was read as: no such one is offered.
   const had = Number(row.values.had ?? 0);
-  const over = had > 0 && asHad({ values: row.values, unsure: [] }, had).over.some((one) => one === key);
+  const isOver = (values: Values) =>
+    had > 0 && asHad({ values, unsure: [] }, had).over.some((one) => one === key);
+  const over = isOver(row.values);
+  const answers = guessed(
+    all.filter((one) => one == null || !isOver({ [key]: acceptFood(key, String(one)) })),
+  );
   const asked = {
     key,
-    ask: isNutrient(key) ? t("check.ask.amount", { name }) : t(`food.ask.${key as "serving" | "calories"}`),
+    ask: isNutrient(key)
+      ? t("check.ask.amount", { name: inSentence(name) })
+      : t(`food.ask.${key as "serving" | "calories"}`),
     label,
     ...from,
     ...maybe,
     empty: t("check.table.left"),
     ...(key === "serving" ? { maxLength: SERVING_MAX } : { inputMode: "decimal" as const }),
   };
-  return value && !over
-    ? { ...asked, answers: [{ value }] }
+  return answers.length
+    ? {
+        ...asked,
+        answers: answers.map((value) => ({ value })),
+        ...(!printed && over && { says: t("food.tooMuch") }),
+      }
     : {
         ...asked,
         ...(!printed && { says: t(over ? "food.tooMuch" : "food.notRead") }),
@@ -323,6 +336,10 @@ export function foodAsk(scanned: Scanned, row: Row, key: FoodField, around: Arou
         beside: true,
       };
 }
+
+/** Whether a value is one of those its question offers, not one of the person's own. */
+export const isOffered = (scanned: Scanned, row: Row, key: FoodField, around: Around): boolean =>
+  foodAsk(scanned, row, key, around).answers.some(({ value }) => !!value && value === row.values[key]);
 
 /** What is asked, in order: what the food is, what the answers' calories hang on, how much of it, then the rest. */
 export function foodQuestions(

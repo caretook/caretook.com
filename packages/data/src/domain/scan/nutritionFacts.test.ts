@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isNutritionFacts, nutritionIn, servingVolume } from "./nutritionFacts";
+import { isNutritionFacts, measureVolume, nutritionIn, servingVolume } from "./nutritionFacts";
 import {
   APART,
   AS_PREPARED,
@@ -8,6 +8,8 @@ import {
   PLAIN,
   PLAIN_SAYS,
   POWDER,
+  RUNNING,
+  RUNNING_SAYS,
   TWO_COLUMNS,
 } from "./nutritionPanels.fixture";
 import type { ScanLine } from "./scanText";
@@ -46,6 +48,8 @@ describe("a Nutrition Facts panel", () => {
       amount: null,
       row: "Total Fat 89 10%",
       doubt: true,
+      // Its g may be read as a 9.
+      rivals: [8, 89],
     });
   });
 
@@ -107,6 +111,139 @@ describe("a Nutrition Facts panel", () => {
     expect(nutritionIn(PLAIN).insignificant).toBeUndefined();
   });
 
+  it("reads a small bottle's, one text whose facts go on from line to line, a line read in pieces or not", () => {
+    expect(amounts(RUNNING)).toEqual(RUNNING_SAYS);
+    const said = nutritionIn(RUNNING);
+    expect(said).toMatchObject({ serving: { text: "1 tsp (5mL)" }, servingsPerContainer: 47 });
+    expect(Object.values(said.nutrients).filter(({ doubt }) => doubt)).toEqual([]);
+    expect(said.nutrients.totalCarbohydrate!.row).toBe([RUNNING[3]!.text, RUNNING[4]!.text].join("\n"));
+    const halves = RUNNING.flatMap(({ text, box }) => {
+      const cut = text.indexOf(" ", text.length / 2);
+      const width = box!.width / 2;
+      return [
+        { text: text.slice(0, cut), box: { ...box!, width } },
+        { text: text.slice(cut), box: { ...box!, x: box!.x + width, y: box!.y + 0.004, width } },
+      ];
+    });
+    expect(amounts(halves)).toEqual(RUNNING_SAYS);
+  });
+
+  /** Made-up running text in lines of at most so many letters, the first of at most `first`; after a heading, or not. */
+  const wrapped = (most: number, first = most, after = "") => {
+    const words =
+      "Serving size: 1 tsp (5mL), Calories 5, Total Fat 2g (3% DV), Sodium 190mg (8% DV), Total Carb. 6g (2% DV), Total Sugars 4g (Incl. 3g Added Sugars, 6% DV), Protein 1g.";
+    const rows = [after];
+    for (const word of words.split(" ")) {
+      const longer = `${rows.at(-1)!} ${word}`.trim();
+      if (longer.length > (rows.length > 1 ? most : first) && rows.at(-1)) rows.push(word);
+      else rows[rows.length - 1] = longer;
+    }
+    return rows.map((text, i) => ({
+      text,
+      box: { x: 0.1, y: 0.2 + 0.024 * i, width: text.length * 0.008, height: 0.02 },
+    }));
+  };
+  const SAYS = {
+    calories: 5,
+    totalFat: 2,
+    sodium: 190,
+    totalCarbohydrate: 6,
+    totalSugars: 4,
+    addedSugars: 3,
+    protein: 1,
+  };
+  const heading = { text: "Nutrition Facts", box: { x: 0.1, y: 0.17, width: 0.2, height: 0.03 } };
+
+  it.each([
+    ["over it", (most: number, first: number) => [heading, ...wrapped(most, first)]],
+    ["in its first line", (most: number, first: number) => wrapped(most, first + 16, "Nutrition Facts")],
+    [
+      "beside it, read on its own",
+      (most: number, first: number) => {
+        const [line, ...rest] = wrapped(most, first + 16, "Nutrition Facts");
+        const { box } = line!;
+        const own = { text: "Nutrition Facts", box: { ...box, y: box.y - 0.005, width: 0.12, height: 0.03 } };
+        const left = line!.text.replace(/^Nutrition Facts\s*/, "");
+        return [own, ...(left ? [{ text: left, box: { ...box, x: 0.23 } }] : []), ...rest];
+      },
+    ],
+  ])("reads running text wherever its lines end, its heading %s", (_, panel) => {
+    for (const most of [24, 31, 38, 45, 52, 59, 66, 90])
+      for (let first = 1; first <= most; first++) {
+        const lines = panel(most, first);
+        expect([most, first, amounts(lines), nutritionIn(lines).serving?.text]).toEqual([
+          most,
+          first,
+          SAYS,
+          "1 tsp (5mL)",
+        ]);
+      }
+  });
+
+  it.each([0, -0.004, 0.004])("keeps what stands beside a heading read on its own, %s lower", (lower) => {
+    const [first, ...rest] = RUNNING;
+    const { y } = first!.box!;
+    const said = nutritionIn([
+      { text: "Nutrition Facts", box: { x: 0.1, y: y - 0.005, width: 0.12, height: 0.03 } },
+      {
+        text: first!.text.replace("Nutrition Facts ", ""),
+        box: { x: 0.23, y: y + lower, width: 0.25, height: 0.02 },
+      },
+      ...rest,
+    ]);
+    expect(said).toMatchObject({ serving: { text: "1 tsp (5mL)" }, servingsPerContainer: 47 });
+  });
+
+  it("puts two pieces in one row by how each leans", () => {
+    const lean = 0.1;
+    const halves = wrapped(50).flatMap(({ text, box }) => {
+      const cut = text.indexOf(" ", text.length / 2);
+      const width = box.width / 2;
+      return [text.slice(0, cut), text.slice(cut)].map((half, i) => ({
+        text: half,
+        tilt: Math.atan(lean),
+        box: { ...box, x: box.x + i * width, y: box.y + lean * (i + 0.5) * width, width },
+      }));
+    });
+    expect(amounts([heading, ...halves])).toEqual(SAYS);
+  });
+
+  it("pairs no name with an amount over a line of running text that wasn't read", () => {
+    const rows = [
+      "Calories 5, Sodium 190mg (8% DV), Iron 2mg, Total Fat",
+      "4g (5% DV), Trans Fat 0g, Cholest. 5mg (2% DV), Protein",
+      "3g, Calcium 10mg (0% DV), Total Carb. 6g",
+      "Added Sugars, 6% DV), Potas. 20mg (0% DV), Vit. D 0mcg",
+    ].map((text, i) => ({ text, box: { x: 0.1, y: 0.2 + 0.024 * i, width: 0.5, height: 0.02 } }));
+    const { nutrients } = nutritionIn(rows.filter((_, i) => i !== 1));
+    expect([nutrients.totalFat, nutrients.protein]).toEqual([undefined, undefined]);
+    expect(nutrients).toMatchObject({ iron: { amount: 2 }, totalCarbohydrate: { amount: 6 } });
+    expect(nutrients.addedSugars).toBeUndefined();
+  });
+
+  it("reads running text whose facts only their brackets part, and a last row parted by commas", () => {
+    const bare = wrapped(50).map((line) => ({ ...line, text: line.text.replace(/(?<=DV\)),/g, "") }));
+    expect(amounts([heading, ...bare])).toEqual(SAYS);
+    const vitamins = { text: "Vitamin D 2mcg 10%, Calcium 260mg 20%, Iron 8mg 45%, Potassium 235mg 6%" };
+    const last = PLAIN.findIndex(({ text }) => text.startsWith("Vitamin D"));
+    const lines = PLAIN.flatMap((line, i) =>
+      i === last ? [{ ...line, ...vitamins }] : /^(?:Iron|Potassium)/.test(line.text) ? [] : [line],
+    );
+    expect(amounts(lines)).toEqual(PLAIN_SAYS);
+  });
+
+  it("doubts what running text says twice with two amounts, and one with its unit misread", () => {
+    const lines = [
+      "Calories 5, Sodium 190mg, Total Fat 89, Protein 1g,",
+      "Calories 9, Sodium 380mg, Iron 0mg,",
+    ];
+    expect(nutritionIn(lines.map((text) => ({ text }))).nutrients).toMatchObject({
+      sodium: { amount: 190, doubt: true, rivals: [380] },
+      totalFat: { amount: null, doubt: true, rivals: [8, 89] },
+      protein: { amount: 1 },
+    });
+  });
+
   it("is known by its heading, a letter or two misread or not, and never under a supplement's", () => {
     expect(isNutritionFacts(PLAIN)).toBe(true);
     expect(isNutritionFacts([{ text: "Nutrltion Fact" }])).toBe(true);
@@ -146,5 +283,15 @@ describe("a Nutrition Facts panel", () => {
     ["=.5 L", 500],
   ])("reads the whole of a volume's number: %s", (serving, volume) => {
     expect(servingVolume(serving)).toBe(volume);
+  });
+
+  it.each([
+    ["1 cup", 240],
+    ["1 1/2 cups", 360],
+    ["2 Tbsp (30g)", 30],
+    ["1 can", null],
+    ["1/0 cup", null],
+  ])("knows what a kitchen measure holds: %s", (serving, volume) => {
+    expect(measureVolume(serving)).toBe(volume);
   });
 });

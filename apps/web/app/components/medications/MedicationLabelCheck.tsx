@@ -43,6 +43,7 @@ import { holds } from "~/lib/medications/addScannedMedications";
 import { offerSchedules } from "~/lib/medications/scheduleOffer";
 import {
   acceptChecked,
+  amountsMeant,
   amountsRead,
   answerFrom,
   checkLines,
@@ -71,6 +72,7 @@ import {
   strengthKey,
 } from "~/lib/medications/scannedMedications";
 import { nameAsRead } from "~/lib/medications/scanFill";
+import { guessesOf } from "~/lib/scan/guesses";
 import { undoNewMedication } from "~/lib/medications/undoNewMedication.sync";
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { getSync } from "~/lib/sync";
@@ -505,6 +507,13 @@ export function LabelCheck({
       maxLength: INGREDIENT_LIMITS.strength,
     };
     const as = scanned.ingredients?.lines[Number(key.slice("amount-".length))]?.strength;
+    const meant = most || as ? [] : guessesOf(amountsMeant(scanned, name));
+    if (meant.length)
+      return {
+        ...ask,
+        says: said("check.amount.unsure"),
+        answers: meant.map((value) => ({ value })),
+      };
     if (!most && !as)
       return {
         ...ask,
@@ -560,7 +569,9 @@ export function LabelCheck({
         return amount || readOnly ? undefined : said("check.table.notRead");
       if (!amount) return said("check.table.left");
       const isRead =
-        key === "strength" ? strengthAnswers(scanned) : amountsRead(scanned, name).map((one) => one.amount);
+        key === "strength"
+          ? strengthAnswers(scanned)
+          : [...amountsRead(scanned, name).map((one) => one.amount), ...amountsMeant(scanned, name)];
       return said(isRead.includes(amount) ? "check.table.picked" : "check.table.typed");
     };
     return (
