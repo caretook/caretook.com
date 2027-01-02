@@ -1252,7 +1252,7 @@ const STOPPED_AFTER =
   /^(?:[^.]{0,60}\s)?(?:(?:was|were|is|are|(?:has|have)\s+(?:(?:both|all|also|now)\s+)?been|should\s+(?:(?:both|all)\s+)?be|fue|fueron|ha\s+sido|han\s+sido|quedan?|estan?)\s+(?:(?:now|also|being|both|all|ya|amb[oa]s)\s+)?(?:stopped|discontinued|held|paused|on hold|put on hold|suspendid[oa]s?|descontinuad[oa]s?)|on hold)\b/;
 /** … and with no verb, where changes are told side by side: "Lisinopril stopped, metformin unchanged". */
 const BARE_STOPPED =
-  /^(?:stopped|discontinued|held|paused|suspendid[oa]s?|descontinuad[oa]s?)(?: (?:today|now|yesterday|hoy|ayer|(?:last|due to|because|per|by|on|por) .*))?$/;
+  /^(?:stopped|discontinued|held|paused|suspendid[oa]s?|descontinuad[oa]s?)(?!.*\b(?:restart|resum|reanud|reinici))(?: (?:today|now|yesterday|last \w+|hoy|ayer|(?:due to|because|per|by|on|por) .*))?$/;
 /** Medicines spoken of in general, as an example of their kind: nobody's own. */
 const IN_GENERAL =
   /\b(?:(?:some|many|most|other) (?:people|patients|adults)|(?:algunas|muchas) personas|such as|like|includ\w+|for example|sometimes|tales como|por ejemplo|incluy\w+|a veces)\b/;
