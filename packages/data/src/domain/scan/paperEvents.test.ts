@@ -1156,6 +1156,29 @@ describe("what is no visit, and what is one", () => {
   it("is none once called off, and one that only can be", () => {
     expect(told("Your appointment on January 9, 2027 at 9:20 AM will be cancelled.")).toEqual([]);
     expect(told("Your appointment on January 9, 2027 at 9:20 AM can be cancelled online.")).toHaveLength(1);
+    expect(
+      told("Your appointment on January 9, 2027 at 9:20 AM will be cancelled unless you confirm."),
+    ).toHaveLength(1);
+  });
+
+  it("is one that only speaks of cover, of results, or of a way to go through", () => {
+    for (const line of [
+      "Wellness visit January 9, 2027 at 9:20 AM, Medicare covers it",
+      "Medicare covers your visit on January 9, 2027 at 9:20 AM",
+      "Your results will be discussed after your visit January 9, 2027 at 9 AM",
+      "Follow up visit through telehealth January 9, 2027 at 9 AM",
+      "Office visit Monday through Friday January 9, 2027",
+    ])
+      expect(told(line), line).toHaveLength(1);
+  });
+
+  it("is none under a follow-up heading either, called off or only paid till", () => {
+    for (const line of [
+      "Your appointment on January 9, 2027 at 9:20 AM will be cancelled.",
+      "Your insurance covers visits through January 9, 2027.",
+      "Therapy visits through January 9, 2027",
+    ])
+      expect(next(line), line).toEqual([]);
   });
 
   it("is none on a day something only lasts till, is paid till, or has results after", () => {

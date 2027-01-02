@@ -337,22 +337,30 @@ const TO_KEEP =
 /** A sentence of what was, or of what a paper tells everybody. */
 const WAS =
   /\b(?:was|were|had|(?<!(?:\S\s+you|\bwho|\bthat)\s+)(?:saw|met|visited)|underwent|showed|did|ago|since|last|dated|expires?|valid|nothing by mouth|(?:most|some|many) (?:people|patients)|doctors often|goes away|results? (?:of|will)|for example|for everyone|fue|fueron|hace|desde|pasad[oa])\b/iu;
+const A_WEEKDAY = "(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:mon|tue|wed|thu|fri|sat|sun)\\b\\.?)";
+const A_DATE = String.raw`(?:${A_WEEKDAY},?\s+)?(?:(?:${MONTH_NAMES}|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.?\s+\d|\d{1,4}[/.-]\d)`;
 /** A visit called off, a result's day, or what is paid for until a day: a day to come, and no visit on it. */
-const NO_VISIT_THEN = new RegExp(
+const CALLED_OFF = new RegExp(
   [
     // Not what to do should it be: "If it must be cancelled, call us".
-    String.raw`(?<!\b(?:if|si)\b[^.;,]{0,30}|(?<!\b(?:will|shall)\s)\b(?:be|ser)\s)\b(?:cancell?ed|called off|postponed|cancelad[oa]s?|suspendid[oa]s?)\b`,
+    String.raw`(?<!\b(?:if|si)\b[^.;,]{0,30}|(?<!\b(?:will|shall)\s)\b(?:be|ser)\s)\b(?:cancell?ed|called off|postponed|cancelad[oa]s?|suspendid[oa]s?)\b(?![^.;]*\b(?:unless|a menos que|salvo que)\b)`,
     String.raw`\b(?:rescheduled(?!:| (?:to|for|on))|reprogramad[oa]s?(?!:| (?:para|al?|el)))\b`,
     String.raw`\b(?:not|no longer) cover\w*\b.*\b(?:after|past|beyond)\b|\bno cubr\w*.*\b(?:despu[eé]s|a partir)\b`,
     String.raw`\bresults? (?:(?:is|are) )?(?:due|expected|ready)\b`,
-    String.raw`(?:^|\n)(?:(?:your|the|all|test|lab)\s+)*results?(?!\s+(?:review|visit|appointment))\b[^.;]*\bafter\b`,
-    String.raw`\b(?:insurance|medicare|medicaid|health plan|seguro)\b[^.;]{0,30}\b(?:covers?|pays?|cubre|paga)\b`,
+    String.raw`(?:^|\n)(?:(?:your|the|all|test|lab)\s+)*results?(?!\s+(?:review|visit|appointment))\b[^.;]*\bafter\s+${A_DATE}`,
   ].join("|"),
   "iu",
 );
-/** A last day, by the word before it: "through April 9". */
+/** What somebody pays for, and the words of its last day: one that prints an hour and no last day is a visit. */
+const PAID_FOR =
+  /\b(?:insurance|medicare|medicaid|health plan|seguro)\b[^.;]{0,30}\b(?:covers?|pays?|cubre|paga)\b/iu;
+const UNTIL = /\b(?:through|thru|until|till|hasta)\b/iu;
+const AN_HOUR = /\b\d{1,2}(?::\d{2}|\s?[ap]\.?\s?m\b)/iu;
+const isNoVisitThen = (text: string) =>
+  CALLED_OFF.test(text) || (PAID_FOR.test(text) && (UNTIL.test(text) || !AN_HOUR.test(text)));
+/** A last day, by the word before it: "through April 9", and not "Monday through Friday April 9" or "through April 9 at 9 AM". */
 const LASTS_TILL = new RegExp(
-  String.raw`\b(?:through|thru)\s+(?:\p{L}+,?\s+)?(?:(?:${MONTH_NAMES}|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.?\s+\d|\d{1,4}[/.-]\d)`,
+  String.raw`(?<!\b${A_WEEKDAY}\s+)\b(?:through|thru)\s+${A_DATE}(?!.*${AN_HOUR.source})`,
   "iu",
 );
 /** Whether the day a sentence prints is only the last of something, with no first one: no visit is on it. */
@@ -1124,7 +1132,7 @@ function toldRows(
     .flatMap((part) => {
       const sentences = proseOf(part);
       return sentences.flatMap((sentence, i): ScanRow<PaperFindField>[] => {
-        if ([...NO_VISIT, WAS, NO_VISIT_THEN].some((words) => words.test(sentence))) return [];
+        if (isNoVisitThen(sentence) || [...NO_VISIT, WAS].some((words) => words.test(sentence))) return [];
         if (isLastDayOnly(sentence, how)) return [];
         if (DOSE.test(sentence) || /^begin\b/iu.test(sentence)) return [];
         const { moments, rest } = momentsAndRest(sentence, how);
@@ -1319,11 +1327,13 @@ export function paperEvents(
   const more = [
     ...plannedVisits(parts),
     ...nextRows(parts.filter(isLoose), day, foreign)
-      .filter(({ source }) => !NO_VISIT_THEN.test(source))
+      .filter(({ source }) => !isNoVisitThen(source))
       .map(({ byField: _, ...row }) => ({ ...row, doubt: "unsure" as const })),
     ...toldRows(parts, day, foreign),
   ];
-  const all: NextRow[] = [...found];
+  // A line of a follow-up part that says it is called off, paid till or only lasts till that day is no visit either.
+  const how = readAhead(day, foreign);
+  const all: NextRow[] = found.filter(({ source }) => !isNoVisitThen(source) && !isLastDayOnly(source, how));
   for (const row of more) if (!all.some((one) => isSaidTwice(one, row))) all.push(row);
   return [...stayRow(parts, foreign), ...namedByOther(all).map(namedByLine)];
 }
