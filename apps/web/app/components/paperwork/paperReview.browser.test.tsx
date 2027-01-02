@@ -934,6 +934,22 @@ describe("a paper's check", () => {
     expect((await row("Ketorolac")).textContent).toContain("Dec 13, 2026");
   });
 
+  test("Cancel asks first while a time may be either day's, and staying finds it as typed", async () => {
+    await open("owner", [], "2026-12-14T18:00:00.000Z");
+    await pick("pdf", [noDay()]);
+    await fix("Ketorolac");
+    const box = getByCss('[data-scan-open] [data-scan-box="times"]');
+    await userEvent.fill(box, "21:15 Dec 14, 2026 22:15");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await userEvent.click(button(scan.text.cancel));
+    await expect.element(button(scan.text.review.leave)).toBeVisible();
+    await userEvent.click(button(scan.text.review.stay));
+    await expect.element(box).toHaveValue("21:15 Dec 14, 2026 22:15");
+    await userEvent.click(button(scan.text.cancel));
+    await userEvent.click(button(scan.text.review.leave));
+    await expect.poll(() => document.querySelector("[data-scan-open]")).toBeNull();
+  });
+
   test("a time that loses its day gets the Day box once its box is left, and is told where to add it until then", async () => {
     await open("owner", [], "2026-12-14T18:00:00.000Z");
     await pick("pdf", [noDay()]);

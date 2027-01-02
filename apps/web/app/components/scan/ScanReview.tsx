@@ -1935,7 +1935,7 @@ export function ScanReview<Key extends string>({
     );
   };
   const leaveTo: LeaveReview = (to) => {
-    if (out.current) return;
+    if (out.current || rowStays()) return;
     flushSync(close);
     handOver();
     to(asLeft());
@@ -2490,6 +2490,10 @@ export function ScanReview<Key extends string>({
   // Never while a save is on its way: Escape and the phone's Back reach this too, and the write would finish.
   const cancel = () => {
     if (out.current) return;
+    // Words a box can't keep yet would go as its row closes, kept by the caller or not: the row stays open behind
+    // the question.
+    const box = openNow.current;
+    if (box && fields.some(({ key, waits }) => waits?.(box.draft[key] ?? ""))) return setLeaving(true);
     // What a box still open holds counts as touched: it is kept first, and then asked about.
     flushSync(close);
     takeBoxes();
@@ -2502,6 +2506,15 @@ export function ScanReview<Key extends string>({
     // Rows it opened with from an earlier look, held by nobody now, are the person's work too.
     if (isTouched(latest.current, opened) || earlier || held) setLeaving(true);
     else onCancel();
+  };
+  /** The person's yes to leaving: what the caller keeps goes to it, without the words no box could keep. */
+  const leave = () => {
+    if (!keep) return onCancel();
+    flushSync(close);
+    takeBoxes();
+    takeOthers();
+    handOver();
+    onCancel(isTouched(latest.current, opened) || earlier);
   };
   const skip = () => {
     if (out.current) return;
@@ -4195,7 +4208,7 @@ export function ScanReview<Key extends string>({
               ways={readAs.ways}
               disabled={saving}
               onChange={(as) => {
-                if (out.current || as === readAs.as) return;
+                if (out.current || as === readAs.as || rowStays()) return;
                 flushSync(close);
                 handOver();
                 // With nobody keeping them, rows the person has worked on go with the choice.
@@ -4321,7 +4334,7 @@ export function ScanReview<Key extends string>({
         message={t("review.leaveMessage")}
         confirmLabel={t("review.leave")}
         cancelLabel={t("review.stay")}
-        onConfirm={() => onCancel()}
+        onConfirm={leave}
         onClose={() => setLeaving(false)}
       />
     </ScanDialog>
