@@ -972,3 +972,112 @@ describe("a visit under its own heading is never lost, and no day is made up", (
     expect(under("Dr. Ada Sample 12/21/2026 9:00 AM")).toEqual([]);
   });
 });
+
+describe("a visit's day, its place and what it is for, each from its own line", () => {
+  const chart = (...lines: string[]) => read(title("Example Clinic"), h("Appointments"), p(...lines));
+
+  it("takes no name from a line that prints another day, over it or under it", () => {
+    const check = "Check after the stent change. Eats well.";
+    for (const lines of [
+      ["Seen 11/3/2030 ahead of the drainage", "3/9/2031", check],
+      ["3/9/2031", check],
+    ])
+      expect(chart(...lines), lines[0]).toEqual([
+        expect.objectContaining({ when: "2031-03-09", name: "Check after the stent change" }),
+      ]);
+    expect(chart("3/9/2031", "Seen 11/3/2030 for knee pain")[0]).not.toHaveProperty("name");
+    // Under a heading that may hold other things too, a day gone by is nobody's visit to come.
+    expect(under("Plan", "Seen 2/3/2026 for a cast check", "Thursday, April 2, 2026")).toEqual([
+      { part: "visit", when: "2026-04-02", doubt: "unsure" },
+    ]);
+  });
+
+  const under = (heading: string, ...lines: string[]) =>
+    read(title("Example Family Clinic"), p("Sent: 03/12/2026"), h(heading), p(...lines));
+
+  it("is still asked for by a sentence that says who saw them, or whom they met", () => {
+    for (const line of [
+      "See the cardiologist you met in the hospital in 2 weeks",
+      "Follow up with Dr. Ada Sample, who saw you in the ED, in 2 weeks",
+    ])
+      expect(under("Plan", line), line).toHaveLength(1);
+    expect(under("Plan", "Saw the cardiologist, back in 2 weeks")).toEqual([]);
+  });
+
+  it("is no name for its place, wherever the line that says it stands", () => {
+    const where = "Northside Clinic West";
+    for (const lines of [
+      [
+        "3/20/2031 2:15 PM",
+        `Location: ${where}`,
+        "Provider: Lena Okafor, MD",
+        "Reason for visit: Cast check",
+      ],
+      ["Cast check", `Location: ${where}`, "3/20/2031 2:15 PM"],
+      [`Location: ${where}`, "3/20/2031 2:15 PM", "Cast check"],
+      [`Cast check 3/20/2031 2:15 PM Location: ${where}`],
+    ])
+      expect(chart(...lines), lines.join(" | ")).toMatchObject([
+        { name: "Cast check", when: "2031-03-20T14:15", where },
+      ]);
+    expect(chart("3/20/2031 2:15 PM", `Location: ${where}`, "Lena Okafor, MD")).toMatchObject([
+      { name: "Lena Okafor, MD", who: "Lena Okafor, MD", where },
+    ]);
+  });
+
+  it("is left with no name where only its place and who somebody is stand under it", () => {
+    const [visit] = chart(
+      "3/20/2031 2:15 PM",
+      "Location: Northside Clinic West",
+      "DOB: 2/3/1949",
+      "Widowed / Language: English",
+    );
+    expect(visit).toMatchObject({ where: "Northside Clinic West" });
+    expect(visit).not.toHaveProperty("name");
+  });
+});
+
+describe("a visit's hour and place at the top and what it was for over its text", () => {
+  const top = ["3/9/2031 2:15 PM", "Location: Northside Clinic West"];
+  const visits = (...lines: string[]) =>
+    read(title("Example Clinic"), h("Appointments"), p(...lines)).map(({ when, name, where }) => ({
+      when,
+      name,
+      where,
+    }));
+
+  it("is one row with both, and only where one name may be its own", () => {
+    const named = { when: "2031-03-09T14:15", name: "Cast check", where: "Northside Clinic West" };
+    expect(visits(...top, "3/9/2031", "Cast check")).toEqual([named]);
+    expect(visits(...top, "3/9/2031", "Cast check", "3/9/2031", "Hearing test")).toHaveLength(3);
+    // The hour stays, whichever of the two says it, in either order.
+    const heart = expect.objectContaining({ when: "2031-03-20T09:00", name: "Cardiology" }) as unknown;
+    expect(visits("3/20/2031", "3/20/2031 9:00 AM Cardiology")).toEqual([heart]);
+    expect(visits("3/20/2031 9:00 AM Cardiology", "3/20/2031")).toEqual([heart]);
+    // Another day's is another visit, and so is one at another hour.
+    expect(visits(...top, "3/19/2031", "Cast check")).toHaveLength(2);
+    expect(visits(...top, "3/9/2031 4:00 PM", "Cast check")).toHaveLength(2);
+  });
+});
+
+describe("an order for a visit in a chart's words", () => {
+  it.each([
+    ["Patient had surgery, follow up in 2 weeks", "Follow up"],
+    ["Patient was seen in the ED and should follow up with PCP in 2 weeks", "PCP"],
+    ["Patient states she will see PCP in 2 weeks", "PCP"],
+    ["Cardiology to see patient in 2 weeks", "Cardiology"],
+    ["Recommend follow up with GI in 2 weeks", "GI"],
+  ])("%s is %s", (line, name) => expect(next(line)).toMatchObject([{ name, soon: "in 2 weeks" }]));
+
+  it("is read under any heading, and a story is not", () => {
+    const told = (line: string) =>
+      read(title("Discharge Instructions"), p("Date of visit: 12/21/2026"), h("Plan"), p(line));
+    expect(told("Patient to see cardiology in 3 weeks")).toMatchObject([{ name: "Cardiology" }]);
+    for (const line of [
+      "She saw the nurse in June",
+      "Patient had a stroke and was seen by neurology 2 weeks ago",
+      "Patient had surgery, and pain in 2 days",
+    ])
+      expect(told(line), line).toEqual([]);
+  });
+});

@@ -91,10 +91,12 @@ export type ReviewRules<Key extends string> = {
   /**
    * `page`: every row as it stands with this one, for a kind whose answer hangs on the others (a report's dates).
    * Always given: a row weighed without it can be "already here" by mistake, and is then left out unasked.
+   * `doubt`: the row's own, for a kind where what the page says of it (stopped) tells which entry it is.
    */
   isHere: (
     values: Partial<Record<Key, string>>,
     page: readonly Pick<ReviewRow<Key>, "values" | "unsure">[],
+    doubt?: ReviewRow<Key>["doubt"],
   ) => Here;
   /** A doubt on this value that no look settles, only an answer (a number that may be two): Done leaves it. */
   holds?: (key: Key, values: Partial<Record<Key, string>>) => boolean;
@@ -269,7 +271,7 @@ export function reviewRows<Key extends string>(
       ...(byField && { byField }),
       ...(told && { told }),
       ...(why && doubt && doubt !== "page" && { under: true as const }),
-      here: rules.isHere(reading.values, page),
+      here: rules.isHere(reading.values, page, doubt),
       twice: false,
       ticked: false,
       edited: false,
@@ -323,7 +325,7 @@ export const weighAgain = <Key extends string>(
   rules: ReviewRules<Key>,
 ): ReviewRow<Key>[] =>
   kept.map((row) => {
-    const here = rules.isHere(row.values, kept);
+    const here = rules.isHere(row.values, kept, row.doubt);
     if (here === row.here) return row;
     // A tick it takes away is the person's own no more: one given later is the app's.
     // One ticked over its marks is still asked about, but where it now reads as what the group has.
@@ -410,7 +412,7 @@ export function settleAll<Key extends string>(
     // A row it isn't said for stays as it is, but for its twin mark and whether it is in the group, which are
     // worked out afresh over every row each time: one that is either now loses its tick, and one that is no
     // more is weighed again as it opened (the person's own untick stands).
-    const now = { ...row, twice: twice[i]!, here: rules.isHere(row.values, said) };
+    const now = { ...row, twice: twice[i]!, here: rules.isHere(row.values, said, row.doubt) };
     // A twin already, unticked, or one new on a later page is ticked by nothing said for the page.
     const isTwin = second[i]! || (now.twice && !row.ticked && !row.waits && (row.twice || row.id >= before));
     if (!ids.has(row.id)) return besideAs(row, now, { isSecond: second[i]!, isTwin }, rules);
@@ -471,7 +473,7 @@ export function editRow<Key extends string>(
   });
   const twice = twins(edited, rules);
   return edited.map((row, i) => {
-    const here = row.id === id ? rules.isHere(row.values, edited) : row.here;
+    const here = row.id === id ? rules.isHere(row.values, edited, row.doubt) : row.here;
     const worse = (here && !row.here) || (twice[i]! && !row.twice);
     // The row just set right is ticked, where nothing is left against it: its name is there now, or the field
     // in doubt has been typed. A row the page itself leaves in doubt (or calls stopped) ticks for nobody: an

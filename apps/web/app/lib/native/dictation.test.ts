@@ -6,7 +6,9 @@ const plugin = vi.hoisted(() => ({
   loaded: 0,
   has: true,
   available: vi.fn(() => Promise.resolve({ able: true })),
-  start: vi.fn((_: { take: string; names: string[] }) => Promise.resolve()),
+  start: vi.fn((_: { take: string; names: string[] }) =>
+    Promise.resolve<{ spare?: string } | undefined>(undefined),
+  ),
   stop: vi.fn((_: { take: string }) => Promise.resolve({ text: "Gave metformin at 8", floor: -44 })),
   cancel: vi.fn((_: { take: string }) => Promise.resolve()),
   listeners: new Map<string, Set<(data: unknown) => void>>(),
@@ -122,6 +124,16 @@ describe("dictation", () => {
     expect(onEnded).not.toHaveBeenCalled();
   });
 
+  it("listens in the spare region as in any, and leaves a trace of it", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    plugin.start.mockResolvedValueOnce({ spare: "en-US" });
+    const { take } = await begin();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), "en-US");
+    expect(plugin.cancel).not.toHaveBeenCalled();
+    expect(await take.stop()).toEqual({ text: "Gave metformin at 8", floor: -44 });
+    warn.mockRestore();
+  });
+
   it("answers why it didn't start, an unknown reason as failed, and listens to nothing after", async () => {
     for (const [said, kind] of [
       ["denied", "denied"],
@@ -158,7 +170,7 @@ describe("dictation", () => {
 
   it("a start given up while the phone gets ready answers at once, and the phone is told", async () => {
     let ready = () => {};
-    plugin.start.mockImplementationOnce(() => new Promise<void>((resolve) => (ready = resolve)));
+    plugin.start.mockImplementationOnce(() => new Promise((resolve) => (ready = () => resolve(undefined))));
     const giveUp = new AbortController();
     const onPreview = vi.fn<(text: string) => void>();
     const starting = dictation.listen({
@@ -199,7 +211,7 @@ describe("dictation", () => {
       ["unready", 1],
     ] as const) {
       let refuse = (_: Error) => {};
-      plugin.start.mockImplementationOnce(() => new Promise<void>((_, reject) => (refuse = reject)));
+      plugin.start.mockImplementationOnce(() => new Promise<undefined>((_, reject) => (refuse = reject)));
       const giveUp = new AbortController();
       const signal = giveUp.signal;
       const starting = dictation.listen({

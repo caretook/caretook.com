@@ -156,6 +156,8 @@ describe("a medicine with its own status after a pause costs no dose said before
       "At lunch gave two Tylenol, wait, gave one Tylenol",
       "Gave two Tylenol, wait, gave one Tylenol before bed",
       "Gave Tylenol, she threw it up, wait, gave Tylenol",
+      "Gave Tylenol, wait, gave Tylenol because she threw it up",
+      "Gave Tylenol, wait, gave Tylenol, she threw up the other dose",
     ].map((line): [string, string[]] => [line, ["2 given 2:00 PM", "2 given 2:00 PM"]]),
     ["Gave two Tylenol, wait, one Tylenol refused", ["2 given 2:00 PM", "2 refused 2:00 PM"]],
     // How it went said past a comma.
@@ -163,6 +165,26 @@ describe("a medicine with its own status after a pause costs no dose said before
       "Gave lisinopril and metformin. Wait, lisinopril, she refused it",
       ["0 given 2:00 PM", "1 refused 2:00 PM"],
     ],
+    // Past words that say nothing of it, a time or a strength; and where "no wait" is said of one of several.
+    [
+      "Gave lisinopril and metformin. Wait, lisinopril, at 9, she refused it",
+      ["1 given 2:00 PM", "0 given 2:00 PM", "1 refused 9:00 AM"],
+    ],
+    [
+      "Gave lisinopril and metformin. Wait, the lisinopril, 10 mg, she refused it",
+      ["1 given 2:00 PM", "0 given 2:00 PM", "1 refused 2:00 PM"],
+    ],
+    ...[
+      "Gave lisinopril and metformin. Wait, the lisinopril, um, she refused it",
+      "Gave lisinopril and metformin. No wait, lisinopril, she refused it",
+    ].map((line): [string, string[]] => [line, ["0 given 2:00 PM", "1 refused 2:00 PM"]]),
+    ["Gave metformin, no wait, gave lisinopril", ["1 given 2:00 PM"]],
+    [
+      "Gave lisinopril and Tylenol, no wait, gave lisinopril and metformin",
+      ["1 given 2:00 PM", "2 given 2:00 PM", "0 given 2:00 PM"],
+    ],
+    // An "and" straight after the comma ends what is said of it.
+    ["Gave metformin. Wait, lisinopril, and she took it", ["1 given 2:00 PM"]],
     ["Gave metformin. Wait, lisinopril, she took it too", ["0 given 2:00 PM", "1 given 2:00 PM"]],
     ["Gave metformin. Wait, lisinopril, she didn't take it", ["0 given 2:00 PM", "1 refused 2:00 PM"]],
     ["Gave metformin, wait, it was the lisinopril, she took it with food", ["1 given 2:00 PM"]],
