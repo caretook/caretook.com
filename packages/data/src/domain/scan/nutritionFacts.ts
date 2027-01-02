@@ -288,8 +288,12 @@ export function servingVolume(serving: string): number | null {
   const of = (unit: string) => {
     const part = before(FRACTION, unit);
     if (part) return Number(part[3]) ? Number(part[1] ?? 0) + Number(part[2]) / Number(part[3]) : null;
-    const number = before(PLAIN_NUMBER, unit)?.[1];
-    return number === undefined ? null : numberOf(number);
+    const found = before(PLAIN_NUMBER, unit);
+    const number = found?.[1];
+    if (number === undefined) return null;
+    // "approx.5 L": its point may be a decimal's, and the digits alone would be ten times too much.
+    if (unit === "l" && /^\d+$/.test(number) && /[.,]/.test(said[found!.index - 1] ?? "")) return null;
+    return numberOf(number);
   };
   const [ml, liters, ounces] = [of("mls?"), of("l"), of(String.raw`fl\.?\s*oz`)];
   const volume = ml ?? (liters !== null ? liters * 1000 : ounces !== null ? ounces * FL_OZ : null);
