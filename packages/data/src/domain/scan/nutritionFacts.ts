@@ -33,12 +33,16 @@ export type NutritionValue = {
   /** Its printed row, as the words were read. */
   row?: string;
   doubt?: true;
+  /** Of one in doubt, what else it may be: as another look read it, or with its unit mended. Only ever to pick. */
+  rivals?: readonly number[];
 };
+/** The serving as printed. `rivals`: as another look read it, where it is in doubt. */
+export type NutritionServing = { text: string; row?: string; doubt?: true; rivals?: readonly string[] };
 /** What a panel says of one serving, as printed. */
 export type NutritionRead = {
   /** Why none of its rows is read: it has more than one column of amounts. */
   unread?: "columns";
-  serving?: { text: string; row?: string; doubt?: true };
+  serving?: NutritionServing;
   servingsPerContainer?: number;
   calories?: NutritionValue;
   nutrients: Partial<Record<Nutrient, NutritionValue>>;
@@ -137,10 +141,10 @@ const mended = (text: string) =>
   text
     .replace(/(?<![\p{L}\p{N}])[oO](?=\s*m?c?g(?![\p{L}\p{N}]))/gu, "0")
     .replace(/(\d\s*)meg(?!\p{L})/giu, "$1mcg");
-/** The pieces of a row that prints several totals beside each other ("Calcium 260mg 20% • Iron 8mg 45%"). */
+/** The pieces of a row that prints several totals beside each other ("Calcium 260mg 20% • Iron 8mg 45%", or a comma). */
 const piecesOf = (text: string) =>
   text
-    .replace(/(\d\s*%)\s+(?=\p{L})/gu, "$1•")
+    .replace(/(\d\s*(?:%|m?c?g))\s*,\s*(?=\p{L})|(\d\s*%)\s+(?=\p{L})/gu, "$1$2•")
     .split(/[•·|]/)
     .filter((piece) => piece.trim());
 
@@ -221,6 +225,184 @@ function insignificantIn(rows: readonly Placed[]): Nutrient[] {
     .flatMap((name) => nutrientOf(name) ?? []);
 }
 
+/** Facts of running text, each with what parts it from the next: "Sodium 190mg (8% DV),", or its bracket alone. */
+const PARTED =
+  /\d\s*m?c?g\s*(?:\(?\s*[<>]?\s*\d+\s*%\s*(?:dv)?\s*\)?\s*)?(?:[,;]|(?<=\)\s*)\.|(?<=dv\s*\)\s*)(?=\p{L}))/giu;
+const AMOUNTS = /\d\s*m?c?g(?![\p{L}\p{N}])/giu;
+/** So many of them, and at least half of its amounts, are running text, wherever its lines end. */
+const RUNNING = 2;
+const isRunning = (text: string) => {
+  const count = (of: RegExp) => text.match(of)?.length ?? 0;
+  return count(PARTED) >= RUNNING && 2 * count(PARTED) >= count(AMOUNTS);
+};
+
+/** What a number with its unit misread may be: "89" is 8 g with its g read as a 9, or 89. */
+const amountsMeant = (digits: string, name: Nutrient): number[] => {
+  const all = numberOf(digits);
+  const isUnit = NUTRIENT_UNITS[name] === "g" && /\d9$/.test(digits);
+  return [...(isUnit ? [numberOf(digits.slice(0, -1))] : []), all];
+};
+
+/** Pieces side by side whose heights differ by less, as a share of a line's, are one row. */
+const SAME_ROW = 0.6;
+/** A row so many times the usual step under the last has one between them that wasn't read: no fact goes on over it. */
+const MISSED_ROW = 1.6;
+type Printed = Placed & { printed: string };
+/** How far down a line is at a place beside it, by its own lean. */
+const downAt = (line: Placed, x: number) =>
+  middle(line) + Math.tan(line.tilt ?? 0) * (x - line.box.x - line.box.width / 2);
+const rightOf = ({ box }: Placed) => box.x + box.width;
+/** How far two pieces side by side are from one row, where they meet: round a bottle each leans its own way. */
+const offLevel = (left: Placed, right: Placed) => {
+  const meet = (rightOf(left) + right.box.x) / 2;
+  return Math.abs(downAt(left, meet) - downAt(right, meet));
+};
+/** The printed rows from the top, the pieces of each from the left. */
+function rowsOf(lines: readonly Printed[]): Printed[][] {
+  const rows: Printed[][] = [];
+  for (const line of [...lines].sort((a, b) => a.box.x - b.box.x)) {
+    const [nearest] = rows
+      .flatMap((row) => {
+        const last = row.at(-1)!;
+        const off = offLevel(last, line);
+        const isBeside = line.box.x > last.box.x + last.box.width / 2;
+        return isBeside && off < SAME_ROW * Math.min(last.box.height, line.box.height) ? [{ row, off }] : [];
+      })
+      .sort((a, b) => a.off - b.off);
+    if (nearest) nearest.row.push(line);
+    else rows.push([line]);
+  }
+  const from = Math.min(...lines.map(({ box }) => box.x));
+  return rows.sort(([a], [b]) => downAt(a!, from) - downAt(b!, from));
+}
+/** Running text as one, with the printed line each of its places is on. */
+function joinedRun(lines: readonly Printed[]): {
+  text: string;
+  rowAt: (from: number, to: number) => string;
+} {
+  const rows = rowsOf(lines);
+  const from = Math.min(...lines.map(({ box }) => box.x));
+  const steps = rows.slice(1).map((row, i) => downAt(row[0]!, from) - downAt(rows[i]![0]!, from));
+  const usual = [...steps].sort((a, b) => a - b)[Math.floor((steps.length - 1) / 2)] ?? 0;
+  let text = "";
+  const places: { from: number; printed: string }[] = [];
+  rows.forEach((row, i) => {
+    if (i > 0 && steps[i - 1]! > MISSED_ROW * usual) text += " • ";
+    for (const line of row) {
+      // A word parted at the line's end is one: "Sod-", "ium".
+      text = /\p{L}-$/u.test(text) && /^\p{Ll}/u.test(line.text) ? text.slice(0, -1) : `${text} `;
+      places.push({ from: text.length, printed: line.printed });
+      text += line.text;
+    }
+  });
+  return {
+    text,
+    rowAt: (from, to) =>
+      places
+        .filter((one, i) => one.from < to && (places[i + 1]?.from ?? Infinity) > from)
+        .map(({ printed }) => printed)
+        .join("\n"),
+  };
+}
+
+/** A panel's text as one where it prints its facts so; null where each has a row of its own. */
+function runOf(all: readonly Placed[], head: Placed | undefined): ReturnType<typeof joinedRun> | null {
+  const facts = all.filter(({ text }) => text.match(AMOUNTS));
+  if (!facts.length) return null;
+  const x = Math.min(...facts.map(({ box }) => box.x));
+  const block = { ...facts[0]!, box: { ...facts[0]!.box, x, width: Math.max(...facts.map(rightOf)) - x } };
+  /** Under the heading, or on beside it: its first facts may stand in its own line, which it is taller than. */
+  const isUnder = (line: Placed) =>
+    !head ||
+    line === head ||
+    middle(line) > downAt(head, line.box.x + line.box.width / 2) ||
+    (line.box.x > head.box.x + head.box.width / 2 &&
+      offLevel(head, line) < Math.max(SAME_ROW * line.box.height, head.box.height / 2));
+  const own = all.filter((line) => isUnder(line) && !isBesidePanel(line, block));
+  const said = ({ text }: Placed) =>
+    mended(text.replace(/^.*?nutrition\s*facts?\W*|^\W*(?:nutrition|facts)\W*$/i, ""));
+  const lines = own
+    .map((line) => ({ ...line, text: said(line), printed: line.text }))
+    .filter(({ text }) => text.trim());
+  const run = joinedRun(lines);
+  return isRunning(run.text) ? run : null;
+}
+
+/** Where the facts of running text end: what is under them may go on in their last line. */
+const RUN_ENDS = new RegExp(String.raw`${ENDS.source}|\bingredients?\s*:`, "i");
+/**
+ * A small panel's facts, which it prints as one text over several lines: "Calories 0, Total Fat 0g (0% DV), Sodium
+ * 190mg (8% DV), Total" and "Carb. 1g (0% DV)". Each is the words before its amount, back to the last comma or bracket.
+ */
+function runningIn(run: ReturnType<typeof joinedRun>): NutritionRead {
+  const end = run.text.search(RUN_ENDS);
+  const text = end < 0 ? run.text : run.text.slice(0, end);
+
+  const nutrients: NutritionRead["nutrients"] = {};
+  const add = (
+    name: Nutrient,
+    { amount, ...read }: Omit<NutritionValue, "row">,
+    from: number,
+    to: number,
+  ) => {
+    const had = nutrients[name];
+    if (had && had.amount !== null) {
+      // Printed twice with two amounts: which is one serving's can't be told.
+      if (amount !== null && amount !== had.amount)
+        nutrients[name] = { ...had, doubt: true, rivals: [...(had.rivals ?? []), amount] };
+      return;
+    }
+    if (had && amount === null) return;
+    nutrients[name] = { amount, row: run.rowAt(from, to), ...read };
+  };
+  let at = 0;
+  for (let found = amountIn(text); found; found = amountIn(text.slice(at))) {
+    const [since, from, to] = [at, at + found.at, at + found.end];
+    const pieces = [...text.slice(since, from).matchAll(/(?:(?<=\d),(?=\d{3})|[^,;:()•|])+/g)];
+    at = to;
+    const own = pieces.pop();
+    // "Total Fat 89," among them: its row is there, its unit misread.
+    for (const piece of pieces) {
+      const [, bare = "", digits = ""] =
+        /^(\D*\p{L}\D*?)\s*(\d+)\s*$/u.exec(piece[0].replace(PERCENT, " ")) ?? [];
+      const name = nutrientOf(bare);
+      const start = since + piece.index;
+      const end = start + piece[0].length;
+      if (name) add(name, { amount: null, doubt: true, rivals: amountsMeant(digits, name) }, start, end);
+    }
+    const label = (own?.[0] ?? "").replace(PERCENT, " ").replace(/\bdv\b/gi, " ");
+    const isLess = /less\s+than|</i.test(label);
+    // "(Incl. 2g Added Sugars": its name is after its amount, but for an amount with a name of its own.
+    const after = /^\W*(?:incl\p{L}*)?\W*$/iu.test(label)
+      ? /^\s*(added\s+sugars)\b/i.exec(text.slice(to))
+      : null;
+    const name = after ? "addedSugars" : nutrientOf(label.replace(/less\s+than/i, "").replace(/^.*\d/, ""));
+    if (!name) continue;
+    const [number, unit] = found.text?.split(" ") ?? [];
+    const amount = number === undefined ? null : numberOf(number);
+    const sure = amount !== null && !isLess && unit === NUTRIENT_UNITS[name];
+    const start = from - (own?.[0].trimStart().length ?? 0);
+    add(name, { amount, ...(!sure && { doubt: true as const }) }, start, to + (after?.[0].length ?? 0));
+  }
+
+  const calories =
+    /\bcalories(?:\s+per\s+serving)?\s*[:.]?\s*(\d[\d,]*\d|\d)(?!\s*\p{L}{1,3}\b|[\d.])/iu.exec(text);
+  const size =
+    /\bserv(?:ing|\.)?\s*size\s*:?\s*(.*?)(?=[\s,.;]*(?:amount|servings|about\s+\d+\s+serv|calories|;|$))/iu.exec(
+      text,
+    );
+  const serving = size && servingIn([{ text: `Serving size ${size[1]!.replace(/^about\s+(?=\d)/i, "")}` }]);
+  const count =
+    servingsIn([{ text }]) ?? Number(/\bservings\s*:?\s*(?:about\s+)?(\d+(?:\.\d+)?)/i.exec(text)?.[1] ?? 0);
+  const rowOf = (found: RegExpExecArray) => run.rowAt(found.index, found.index + found[0].length);
+  return {
+    ...(serving && { serving: { text: serving, row: rowOf(size) } }),
+    ...(count > 0 && { servingsPerContainer: count }),
+    ...(calories && { calories: { amount: numberOf(calories[1]!), row: rowOf(calories) } }),
+    nutrients,
+  };
+}
+
 /** What a Nutrition Facts panel says, from a photo's lines. The same rows with no heading read give the same. */
 export function nutritionIn(lines: readonly ScanLine[]): NutritionRead {
   const heading = headingOf(lines);
@@ -250,6 +432,9 @@ export function nutritionIn(lines: readonly ScanLine[]): NutritionRead {
     ...(servingsPerContainer && { servingsPerContainer }),
   };
 
+  const run = runOf(all, head);
+  if (run) return { ...(insignificant.length > 0 && { insignificant }), ...runningIn(run) };
+
   const nutrients: NutritionRead["nutrients"] = {};
   const doubled = new Set<Nutrient>();
   for (const row of rows)
@@ -258,9 +443,15 @@ export function nutritionIn(lines: readonly ScanLine[]): NutritionRead {
       const found = amountIn(plain);
       if (!found) {
         // "Total Fat 89": the row is there, its unit misread.
-        const bare = /^(\D*\p{L}\D*?)\s*\d/u.exec(plain)?.[1];
-        const name = bare === undefined ? null : nutrientOf(bare);
-        if (name) nutrients[name] ??= { amount: null, row: row.text, doubt: true };
+        const [, bare = "", digits = ""] = /^(\D*\p{L}\D*?)\s*(\d+(?:[.,]\d+)*)/u.exec(plain) ?? [];
+        const name = nutrientOf(bare);
+        if (name)
+          nutrients[name] ??= {
+            amount: null,
+            row: row.text,
+            doubt: true,
+            rivals: amountsMeant(digits, name),
+          };
         continue;
       }
       const rest = plain.slice(found.end);
@@ -313,6 +504,21 @@ export function servingVolume(serving: string): number | null {
   const [ml, liters, ounces] = [of("mls?"), of("l"), of(String.raw`fl\.?\s*oz`)];
   const volume = ml ?? (liters !== null ? liters * 1000 : ounces !== null ? ounces * FL_OZ : null);
   return volume ? Math.round(volume) : null;
+}
+
+/** What a US label takes a kitchen measure to hold, in mL. */
+const MEASURES: readonly [RegExp, number][] = [
+  [/^cups?$/i, 240],
+  [/^(?:tbsp|tablespoons?)$/i, 15],
+  [/^(?:tsp|teaspoons?)$/i, 5],
+];
+/** A serving in a kitchen measure as mL ("1 1/2 cups"), only ever a guess; null for any other. */
+export function measureVolume(serving: string): number | null {
+  const [, whole, top, under, plain, unit = ""] =
+    /(?<![\d/.,])(?:(?:(\d+)[\s-]+)?(\d+)\s*\/\s*(\d+)|(\d+(?:\.\d+)?))\s*(\p{L}+)/u.exec(serving) ?? [];
+  const each = MEASURES.find(([name]) => name.test(unit))?.[1];
+  const count = plain ? Number(plain) : Number(whole ?? 0) + Number(top) / Number(under);
+  return each && Number.isFinite(count) && count > 0 ? Math.round(count * each) : null;
 }
 
 /** Whether a serving says what it weighs: no drink's does. */

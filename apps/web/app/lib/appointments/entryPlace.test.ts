@@ -98,6 +98,13 @@ describe("placeSources", () => {
     }
   });
 
+  it("gives a person whose kind isn't set their office's address, which fills a place, and never their own", () => {
+    const person: PlaceProvider = { ...doctor, type: "person" };
+    expect(addresses(person, group)).toEqual(["12 Elm St, Springfield"]);
+    expect(placeToFill(null, person, group)).toBe("Elm Family Practice, 12 Elm St, Springfield");
+    expect(addresses({ ...person, placeIds: [] }, group)).toEqual([]);
+  });
+
   it("gives a removed provider none", () => {
     expect(addresses({ ...practice, deletedAt: removed }, group)).toEqual([]);
   });
