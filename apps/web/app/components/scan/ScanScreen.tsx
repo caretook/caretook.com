@@ -320,13 +320,7 @@ function Screen<Kind extends string>({
     spec && scan.panel && !isFood
       ? [...spec.links, ...spec.signs, ...(isPanel ? spec.vital.slice(1) : [])]
       : [];
-  const fields =
-    shown?.target.fields.filter(
-      ({ key, quiet }) =>
-        !quiet &&
-        !unprinted.includes(key) &&
-        (!isPanel || key === spec?.vital[0] || reading.values[key] !== undefined),
-    ) ?? [];
+  const fields = shown?.target.fields.filter(({ key, quiet }) => !quiet && !unprinted.includes(key)) ?? [];
   const unprintedRead = unprinted.filter((key) => reading.values[key] !== undefined).length;
   /** What a turn can never be sure of: said as read once it is over, with no tick and no "?". */
   const lesser: readonly string[] = shown?.target.turn?.filled ?? [];

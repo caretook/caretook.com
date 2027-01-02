@@ -1056,6 +1056,8 @@ describe("Scan label", () => {
       const fields = document.querySelector("[data-scan-fields]")?.textContent;
       expect(fields).not.toMatch(/Aspirin|Zinc/);
       expect(fields).not.toMatch(/Refills|Rx|Prescriber|Pharmacy|filled/);
+      // What its front may still say is waited for, however many ingredients it has.
+      expect(fields).toContain("Quantity");
       // Two ingredients' amounts are no one strength.
       expect(/Strength/.test(fields ?? "")).toBe(rows === DRUG);
       await clock.passes(12_000);
