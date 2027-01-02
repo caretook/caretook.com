@@ -83,6 +83,30 @@ describe("a note in pieces", () => {
     }
   });
 
+  it("parts short lines with breaks between them, in a list's item and in a quote", () => {
+    const lines: NoteBlock = {
+      kind: "paragraph",
+      content: Array.from({ length: 60 }, () => [
+        { kind: "text" as const, text: "Ice", marks: [] },
+        { kind: "break" as const },
+      ]).flat(),
+    };
+    const note: NoteBlock[] = [
+      { kind: "bulletList", children: [{ kind: "listItem", children: [lines] }] },
+      { kind: "blockquote", children: [lines] },
+    ];
+    const pieces = notePieces(note);
+    for (const [i, piece] of pieces.entries())
+      expect(
+        itemHeight(
+          notePieceLoad(piece, pieces[i - 1], () => null),
+          120,
+          1,
+        ),
+      ).toBeLessThan(60);
+    expect(joinNotePieces(pieces)).toEqual(note);
+  });
+
   it("counts a photo by its height, and a heading with what follows", () => {
     const pieces = notePieces(NOTE);
     const load = (i: number) => notePieceLoad(pieces.at(i)!, pieces.at(i - 1), () => 90);
