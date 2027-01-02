@@ -1025,9 +1025,16 @@ const OPENS_A_CLAUSE = new Set([
 const CONFIRMS = new Set(["too", "also", "did", "yes", "yeah", "already"]);
 /** A yes of its own clause: "lisinopril, yes, she took it". */
 const YES = new Set(["yes", "yeah", "yep"]);
+/** What was given or taken that is no dose: "took a walk", "took her to church", "gave her dinner", "ate lunch". In doubt it is one. */
+const TELLS_OF_ELSE = new RegExp(
+  [
+    "(?:took|taken|gave|given|had|ate|made)(?: (?:her|him|them|us|mom|dad|an?|the|his|some|short|long|little|quick|nice|hot|warm))*",
+    "(?:walk|nap|bath|shower|break|ride|drive|trip|rest|seat|stroll|picture|photo|dog|car|bus|trash|hug|massage|haircut|water|tea|juice|snack|breakfast|lunch|dinner|supper)",
+  ].join(" ") + "\\b|\\btook (?:her|him|them|us|mom|dad) (?:to|out|home|back|outside|shopping|for)\\b",
+);
 /** Words that point back at a dose said before: "then she threw it up", "two of them". */
 const POINTS_AT_IT =
-  /^(?:it|its|it's|that|that's|this|these|those|them|one|ones|both|another|again|more|half)$/;
+  /^(?:it|its|it's|that|that's|this|these|those|them|one|ones|both|another|again|more|half|doses?|meds?|medicines?|swallow\w*|chew\w*|gag\w*|chok\w*)$/;
 /** … and those that go on about it from a sentence's start: "With food", "For her headache". */
 const GOES_ON = /^(?:with|without|for|to|by|from|because|since|after|before|around|about|in|on|at|as|so)$/;
 /**
@@ -1047,17 +1054,18 @@ const standsAlone = (
       (w.length >= 3 && (isMedication(w) || isSymptom(w))) || NAMES_VITAL.has(w) || pressureAt(words, k) > 0,
   );
   if (hasEntry) return true;
+  const isElse = TELLS_OF_ELSE.test(words.join(" "));
   // With no entry, only a whole sentence of its own or thanks: "Twice", "Crushed in applesauce" and "She refused" go on
   // about the dose.
   if (/^thank(?:s|\b)/.test(words[0]!)) return true;
   return (
     words.length >= 3 &&
-    /^(?:she|he|they|i|we|mom|mum|dad|her|his)$/.test(words[0]!) &&
+    (isElse || /^(?:she|he|they|i|we|her|his)$/.test(words[0]!)) &&
     !words.some(
       (w, k) =>
-        statusAt(words, k) > 0 ||
+        (statusAt(words, k) > 0 && !(isElse && GIVEN.has(w))) ||
         isNegation(w) ||
-        SAYS_WHEN.test(w) ||
+        (SAYS_WHEN.test(w) && !(isElse && MEALS_AND_RESTS.includes(w))) ||
         numberAt(words, k) !== null ||
         UNITS.has(w) ||
         /\d/.test(w),
@@ -1082,12 +1090,15 @@ const confirmedAlready = (
   const isName = (w: string) => w.length >= 3 && reads.isMedication(w);
   const plain = sentence.map(({ w }) => w);
   const [name, ...others] = plain.filter(isName);
-  if (!name || others.length || !plain.some((w) => GIVEN.has(w))) return null;
-  // "Wait, gave lisinopril" may be one more.
+  // "Wait, gave lisinopril" may be one more; "I already gave lisinopril", "she already had her lisinopril" is the one said.
+  const already = plain.includes("already");
+  const isGiven = (w: string) => (GIVEN.has(w) && w !== "gave") || (already && (w === "gave" || w === "had"));
+  if (!name || others.length || !plain.some(isGiven)) return null;
   const onlyConfirms = plain.every(
     (w) =>
       w === name ||
-      (GIVEN.has(w) && w !== "gave") ||
+      isGiven(w) ||
+      (already && /^(?:i|we|her|his)$/.test(w)) ||
       (FILLERS.has(w) && w !== "no" && w !== "should") ||
       CONFIRMS.has(w) ||
       YES.has(w) ||
@@ -1095,9 +1106,9 @@ const confirmedAlready = (
   );
   if (!onlyConfirms) return null;
   // "it was the lisinopril, she took it" puts right which was given.
-  if (plain.slice(0, plain.indexOf(name)).some((w) => w === "was" || w === "it's")) return null;
+  if (plain.slice(0, plain.indexOf(name)).some((w, k) => w === "it's" || (w === "was" && k > 0))) return null;
   // "Wait, she took lisinopril" may be one she took herself; "she already took lisinopril" is the one given.
-  if (plain.findIndex((w) => GIVEN.has(w)) < plain.indexOf(name) && !plain.includes("already")) return null;
+  if (plain.findIndex(isGiven) < plain.indexOf(name) && !already) return null;
   // The doses said before, over the sentences that say only doses given: "Gave lisinopril. Gave metformin."
   const runFrom = (start: number, end: number) =>
     runOf(
@@ -1289,16 +1300,6 @@ const correctAt = (
     // "she didn't take it" says how it went too.
     const saysHow = (ws: readonly string[]) =>
       hasStatus(ws) || ws.some((w, k) => isNegation(w) && /^(?:take|have|want|get)$/.test(ws[k + 1] ?? ""));
-    // "lisinopril, and she took a walk", "he took her to church": no dose was taken there.
-    const isElsewhere = (ws: readonly string[]) =>
-      ws.some(
-        (w, k) =>
-          GIVEN.has(w) &&
-          /^(?:an?|her|him|the|his|my|us)$/.test(ws[k + 1] ?? "") &&
-          k + 2 < ws.length &&
-          !UNITS.has(ws[k + 2]!) &&
-          !/^(?:it|dose|one|half|the|her|his)$/.test(ws[k + 2]!),
-      );
     let nextFrom = doseEnd;
     let nextEnd = doseEnd;
     let asideEnd = doseEnd;
@@ -1325,8 +1326,7 @@ const correctAt = (
           saidTo = clauseEndOf(afterRun, said);
         }
         const words = plain.slice(said, saidTo);
-        if (saysHow(words) && !words.some(isName) && !isElsewhere(words))
-          [nextFrom, nextEnd] = [said, saidTo];
+        if (saysHow(words) && !words.some(isName)) [nextFrom, nextEnd] = [said, saidTo];
         break;
       }
       if (!isAside(nextFrom, nextEnd)) break;

@@ -269,12 +269,23 @@ describe("a medicine with its own status after a pause costs no dose said before
       "Gave lisinopril and metformin. Wait, lisinopril, yes, she took it",
       "Gave lisinopril and metformin. Wait, lisinopril, she took it too. BP 130/80",
       "Gave lisinopril and metformin. Wait, lisinopril, she took it too. She slept well",
+      "Gave lisinopril and metformin. Wait, lisinopril, she took it too. She ate lunch",
+      "Gave lisinopril and metformin. Wait, lisinopril, she took it too. She took a nap",
+      "Gave lisinopril and metformin. Wait, I already gave lisinopril",
+      "Gave lisinopril and metformin. Wait, she already had her lisinopril",
     ].map((said): [string, string[]] => [said, ["1 given 2:00 PM", "0 given 2:00 PM"]]),
     [
       "Gave lisinopril and metformin. Wait, lisinopril, she took it too. Gave Tylenol",
       ["1 given 2:00 PM", "0 given 2:00 PM", "2 given 2:00 PM"],
     ],
-    ...["Twice", "Crushed in applesauce", "She refused", "Two of them"].map((more): [string, string[]] => [
+    ...[
+      "Twice",
+      "Crushed in applesauce",
+      "She had a dose",
+      "Mom swallowed slowly",
+      "She refused",
+      "Two of them",
+    ].map((more): [string, string[]] => [
       `Gave lisinopril and metformin. Wait, lisinopril, she took it. ${more}`,
       ["1 given 2:00 PM", "0 given 2:00 PM", "1 given 2:00 PM"],
     ]),
@@ -283,6 +294,7 @@ describe("a medicine with its own status after a pause costs no dose said before
       ["No she didn't", "skipped"],
       ["Actually she didn't", "skipped"],
       ["Refused", "given"],
+      ["Wait, she refused", "refused"],
     ].map(([more, went]): [string, string[]] => [
       `Gave lisinopril and metformin. Wait, lisinopril, she took it too. ${more}`,
       ["1 given 2:00 PM", "0 given 2:00 PM", `1 ${went} 2:00 PM`],
@@ -299,7 +311,18 @@ describe("a medicine with its own status after a pause costs no dose said before
       `Gave lisinopril and metformin. Wait, ${how}`,
       ["0 given 2:00 PM", "1 refused 2:00 PM"],
     ]),
-    ["Gave lisinopril and metformin. Wait, lisinopril and she took a walk", ["1 given 2:00 PM"]],
+    ["Gave lisinopril and metformin. Wait, was lisinopril given?", ["1 given 2:00 PM", "0 given 2:00 PM"]],
+    ...[
+      "the whole dose",
+      "the full dose",
+      "her morning dose",
+      "a full tablet",
+      "the last one",
+      "a shower",
+    ].map((what): [string, string[]] => [
+      `Gave lisinopril and metformin. Wait, lisinopril, and she took ${what}`,
+      ["1 given 2:00 PM", "0 given 2:00 PM", "1 given 2:00 PM"],
+    ]),
     // Not where more is said of it, which would go to the other medicine.
     [
       "Gave Tylenol and metformin. Wait, Tylenol taken, two of them",
