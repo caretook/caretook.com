@@ -125,6 +125,8 @@ type PanelSteps = {
   /** The name off its front as last read, since when; and whether it has stood long enough to go on. */
   front?: { said: string; at: number; first: number };
   named: boolean;
+  /** How long words off the panel had been in view before the step: none of it counts for the step. */
+  frontBefore: number;
   /** The panel was read by the camera itself, all of it: no photo is asked for, and only the front waits. */
   live: boolean;
   photos: readonly StepPhoto[];
@@ -135,6 +137,7 @@ const STEPS = {
   asked: false,
   refused: false,
   live: false,
+  frontBefore: 0,
   photos: [],
   over: false,
 } satisfies Partial<PanelSteps>;
@@ -713,6 +716,7 @@ export function useScan<Kind extends string>({
         ...STEPS,
         since: at,
         live: !!food?.enough || !!said?.asksFront,
+        frontBefore: said?.frontMs ?? 0,
         // Words that name no food may be a side's: the front is read once it is named, or has had its time.
         named: food
           ? foodFront !== undefined
@@ -740,9 +744,12 @@ export function useScan<Kind extends string>({
       long.named =
         at - long.front.at >= NAME_HOLD_MS[next.doubt?.includes(nameKey) ? "doubt" : "sure"] ||
         at - long.front.first >= NAME_MOST_MS;
-    } else if (long?.live && !long.named && said?.frontFrom !== undefined)
+    } else if (long?.live && !long.named) {
       // No name can be made out on it: the box is called what its panel says.
-      long.named = at - Math.max(said.frontFrom, long.since) >= FRONT_MS;
+      const seenFor = said?.frontMs ?? 0;
+      long.frontBefore = Math.min(long.frontBefore, seenFor);
+      long.named = seenFor - long.frontBefore >= FRONT_MS;
+    }
     const waits = long && said && !long.over ? stepOf(long) : null;
     /** The last step was just done: the scan is over by that, whatever its clock says. */
     const closes = !!long && !!said && !long.over && !waits;
