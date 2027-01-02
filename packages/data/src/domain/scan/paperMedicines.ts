@@ -217,8 +217,7 @@ const STARTS_LATER =
   /(?<!\p{L})(?:do\s+not|don['’]?t|no)\s+(?:start|begin|empiece|comience|inicie)(?=\s+(?!(?:taking\s+)?(?:it|them)(?!\p{L}))(?:(?!(?<!\p{L})again(?!\p{L}))[^.;,])*(?<!\p{L})(?:until|till|before|hasta|antes)(?!\p{L}))/giu;
 /**
  * A text with each order not to stop as the word to go on, each stop only spoken of left out, and a start of later as
- * a start. As long as it was, so
- * that a place in one is the same place in the other.
+ * a start. As long as it was, so that a place in one is the same place in the other.
  */
 const withoutNoStops = (text: string) =>
   text
