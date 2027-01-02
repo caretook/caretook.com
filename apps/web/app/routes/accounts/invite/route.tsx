@@ -5,8 +5,9 @@ import type { Route } from "./+types/route";
 import { auth, joining } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
 import { FOR_NOBODY } from "~/lib/auth/forNobody";
+import { answerOf } from "~/lib/auth/signInLimit";
 import { authClient } from "~/lib/auth/auth-client";
-import { authMessages, newPasswordProblem, requestFailure, unreached } from "~/lib/auth/authMessages";
+import { authMessages, newPasswordProblem, requestFailure } from "~/lib/auth/authMessages";
 import { cookieSession } from "~/lib/auth/pendingSignOut";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
 import { sessionOutcome } from "~/lib/auth/sessionRules";
@@ -146,9 +147,9 @@ async function signUp(token: string, invite: UsableAppInvite, form: FormData): P
   }
   accountMade.set(token, { app, email });
   // Verified already, so this signs straight in, unless someone has since.
-  const { error } = await authClient.signIn
-    .email({ email, password, fetchOptions: FOR_NOBODY })
-    .catch(unreached);
+  const { error } = await answerOf((fetchOptions) =>
+    authClient.signIn.email({ email, password, fetchOptions: { ...FOR_NOBODY, ...fetchOptions } }),
+  );
   // Whoever is signed in now, the next check asks the server.
   sessionChanged();
   if (error) {

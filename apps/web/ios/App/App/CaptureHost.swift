@@ -122,7 +122,7 @@ class CaptureHostController: UIViewController {
     }
 
     private lazy var hold = PictureHold(
-        live: { [weak self] in (self?.scanner).map { Self.previews(in: $0.view.layer) } ?? false },
+        live: { [weak self] in (self?.scanner).map { $0.view.layer.cameraPreview?.isPreviewing == true } ?? false },
         lift: { [weak self] slowly in
             guard let held = self?.frame else { return }
             self?.frame = nil
@@ -130,12 +130,6 @@ class CaptureHostController: UIViewController {
             UIView.animate(withDuration: 0.2) { held.alpha = 0 } completion: { _ in held.removeFromSuperview() }
         }
     )
-
-    /// Whether a camera's picture under this layer is moving.
-    private static func previews(in layer: CALayer) -> Bool {
-        if let picture = layer as? AVCaptureVideoPreviewLayer { return picture.isPreviewing }
-        return (layer.sublayers ?? []).contains { previews(in: $0) }
-    }
 
     func removeScanner(keepingFrame: Bool = false) {
         removeStand()
@@ -186,4 +180,15 @@ class CaptureHostController: UIViewController {
     override var childForStatusBarHidden: UIViewController? { web }
     override var childForHomeIndicatorAutoHidden: UIViewController? { web }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { web.supportedInterfaceOrientations }
+}
+
+extension CALayer {
+    /// The layer at or under this one with a camera's picture, where it has a session.
+    @MainActor var cameraPreview: AVCaptureVideoPreviewLayer? {
+        if let own = self as? AVCaptureVideoPreviewLayer, own.session != nil { return own }
+        for one in sublayers ?? [] {
+            if let found = one.cameraPreview { return found }
+        }
+        return nil
+    }
 }

@@ -739,6 +739,30 @@ describe("passkey sign-in", () => {
     expect(paths).not.toContain("/api/auth/sign-in/email");
   });
 
+  test("a server that never answers the passkey picked is said, and the button is free again", async () => {
+    device({ picked: () => Promise.resolve(assertion()) });
+    server();
+    const answer = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const request = new Request(input, init);
+      if (!request.url.endsWith("/passkey/verify-authentication")) return answer(input, init);
+      return new Promise((_resolve, reject) =>
+        request.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))),
+      );
+    };
+    const wait = window.setTimeout.bind(window);
+    const timers = vi
+      .spyOn(window, "setTimeout")
+      .mockImplementation(((run: () => void, ms?: number, ...rest: []) =>
+        wait(run, ms === SIGN_IN_ANSWER_MS ? 50 : ms, ...rest)) as typeof window.setTimeout);
+    onTestFinished(() => timers.mockRestore());
+    await open(accountUrls.signIn("password", TO));
+    await userEvent.click(page.getByRole("button", { name: "Sign in with a passkey" }));
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
+    await expect.element(page.getByRole("button", { name: "Sign in with a passkey" })).toBeEnabled();
+    expect(document.querySelector("[data-landed]")).toBeNull();
+  });
+
   test("a passkey picked from the email box's autofill signs in too", async () => {
     device({ autofill: true });
     server();
