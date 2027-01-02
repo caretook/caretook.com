@@ -33,6 +33,7 @@ describe("a symptom after what a note tells", () => {
     ["Mom walked to Target and she was dizzy after", "Mom walked to Target", "Dizziness"],
     ["Mom sat in Central Park and she was dizzy after", "Mom sat in Central Park", "Dizziness"],
     ["Mom flew to Boston and she was tired after", "Mom flew to Boston", "Fatigue"],
+    ["Mom splashed at Lakeside and she was tired after", "Mom splashed at Lakeside", "Fatigue"],
     ["Mom walked to Ann Arbor and she was tired after", "Mom walked to Ann Arbor", "Fatigue"],
     // Any of the parser's own symptom words that say how somebody was.
     ["Mom walked to the park and was coughing after", "Mom walked to the park", "Cough"],

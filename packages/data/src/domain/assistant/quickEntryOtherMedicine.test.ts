@@ -105,6 +105,8 @@ describe("a medicine the group doesn't have, said with one of theirs", () => {
     ["Gave metformin, gave metoprolol, lisinopril at 8", [NOW, NOW, EIGHT]],
     ["Gave metformin, skipped metoprolol, lisinopril at 8", [NOW, NOW, EIGHT]],
     ["Gave metformin at 8, metoprolol, lisinopril at 9", [EIGHT, NOW, "2026-11-20T17:00:00.000Z"]],
+    ["Skipped metformin, gave metoprolol, lisinopril, tylenol at 8", [NOW, EIGHT, EIGHT, EIGHT]],
+    ["Gave metformin, gave metoprolol, lisinopril, tylenol at 8", [NOW, EIGHT, EIGHT, EIGHT]],
     // The same one twice at one time would be one dose.
     ["Gave metformin, metoprolol, metformin at 8", [NOW, NOW, EIGHT]],
   ])("nor do commas alone join these: %s", (line, all) => {

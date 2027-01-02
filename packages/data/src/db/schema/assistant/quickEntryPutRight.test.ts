@@ -285,6 +285,8 @@ describe("a medicine with its own status after a pause costs no dose said before
         "She was nauseous and refused lunch",
         "Took her morning BP 130/80",
         "She had two headaches",
+        "She was tired and refused to eat",
+        "Nana slept well",
       ].map((more) => `Gave lisinopril and metformin. Wait, lisinopril, she took it. ${more}`),
     ].map((said): [string, string[]] => [said, ["1 given 2:00 PM", "0 given 2:00 PM"]]),
     [
@@ -306,6 +308,9 @@ describe("a medicine with its own status after a pause costs no dose said before
       "Her pain was bad so she skipped",
       "BP was high so she took two",
       "She was dizzy so she didn't",
+      "She was nauseous and declined",
+      "She was nauseous and could not",
+      "Her pain was bad, two tablets",
     ].map((more): [string, string[]] => [
       `Gave lisinopril and metformin. Wait, lisinopril, she took it. ${more}`,
       ["1 given 2:00 PM", "0 given 2:00 PM", "1 given 2:00 PM"],
@@ -377,7 +382,10 @@ describe("a medicine with its own status after a pause costs no dose said before
         return action.type === "logDose" ? action.note : action.type;
       });
     expect(notes("Gave metformin. Mom slept well")).toEqual([null, "addNote"]);
+    expect(notes("Gave metformin. Nana slept well")).toEqual([null, "addNote"]);
     expect(notes("Skipped metformin. Mom was asleep")).toEqual(["Mom was asleep"]);
+    for (const amount of ["Mom had two", "Dad had 2"])
+      expect(notes(`Gave metformin. ${amount}`)).toHaveLength(1);
   });
 
   test("yesterday's dose is not the one given now", () => {

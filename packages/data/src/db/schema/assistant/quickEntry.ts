@@ -55,7 +55,11 @@ import {
 } from "../../../domain/assistant/quickEntryFractions";
 import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
 import { spokenAsDigits } from "../../../domain/assistant/quickEntrySpokenNumbers";
-import { settleCorrections, wholePressure } from "../../../domain/assistant/quickEntryCorrection";
+import {
+  settleCorrections,
+  THEIR_PEOPLE,
+  wholePressure,
+} from "../../../domain/assistant/quickEntryCorrection";
 import { foldSearchText } from "../../../domain/search/search";
 import { readLabLine } from "../../../domain/labs/labLine";
 import { TODO_LIMITS } from "../todos/todo";
@@ -8058,7 +8062,7 @@ const shareTime = (chunk: string, reads: readonly ReadCandidate[], context: Quic
       const one = reads[from - 1]!;
       // One with a verb of its own opens the list: "gave metformin, gave metoprolol, lisinopril at 8".
       const next = tokenize(reads[from]!.text);
-      if (from < k && next.some((t) => Object.hasOwn(DOSE_VERBS, t.w))) return false;
+      if (from < k && next.some((t) => Object.hasOwn(DOSE_VERBS, t.w))) break;
       if (!isGiven(one) || wentOtherwise(one, reads[k]!) || saysTime(one.text) || isTold(one)) return false;
       // The same one again at one time would be read as one dose.
       const medication = medicationOf(one);
@@ -8436,9 +8440,12 @@ const OWN_SUBJECT = new RegExp(
   "iu",
 );
 
-/** … and one that opens with who it is about: "Mom slept well.", not "Mom too." */
-const OWN_PERSON =
-  /^(?:mom|mum|mommy|mama|dad|daddy|papa|grandma|grandpa)\s+(?!(?:and|or|too|also|only|again)(?![\p{L}\p{N}]))\p{L}/iu;
+/** … and one that opens with who it is about: "Mom slept well.", not "Mom too." or "Mom had two", how much it was. */
+const OWN_PERSON = new RegExp(
+  String.raw`^(?:${THEIR_PEOPLE.join("|")})\s+(?!(?:and|or|too|also|only|again)(?![\p{L}\p{N}]))` +
+    String.raw`(?!.*(?<![\p{L}\p{N}])(?:\d|one|two|three|four|five|half)(?!\p{L}))\p{L}`,
+  "iu",
+);
 
 /** What a part's best reading logs: its kind, the medication, pass, vitals or providers it names, its status and time. */
 const entryOf = (part: QuickEntryPart) => {
@@ -8651,8 +8658,10 @@ const namesMedicationWord = (context: QuickEntryContext) => (word: string) =>
   matchMedications(context, [{ raw: word, w: word }], [0]).length > 0;
 
 /** Who a line of care is about, as it opens: "Mom walked …", "This morning she walked …", "My wife walked …". */
-const ABOUT_THEM =
-  /^(?:(?:this|in|the|at|on|today|yesterday|tonight|earlier|later|last|night|morning|afternoon|evening|after|before|breakfast|lunch|dinner|ok|so|um|and|then|my|our|\d[\d:]*(?:[ap]m)?|[ap]m)[\s,]+)*(?:she|he|mom|mum|mommy|mama|dad|daddy|papa|mother|father|wife|husband|gran|granny|grandma|grandpa|nana|client|patient|resident)(?![\p{L}\p{N}'’])(?!\s+(?:and|or|&)\s)/iu;
+const ABOUT_THEM = new RegExp(
+  String.raw`^(?:(?:this|in|the|at|on|today|yesterday|tonight|earlier|later|last|night|morning|afternoon|evening|after|before|breakfast|lunch|dinner|ok|so|um|and|then|my|our|\d[\d:]*(?:[ap]m)?|[ap]m)[\s,]+)*(?:she|he|${THEIR_PEOPLE.join("|")})(?![\p{L}\p{N}'’])(?!\s+(?:and|or|&)\s)`,
+  "iu",
+);
 /** Words that say a thing didn't happen, may, is somebody's word, or was of another time or person. */
 const NOT_PLAINLY =
   /(?<![\p{L}\p{N}])(?:no|not|never|none|nor|without|\p{L}+n['’]?t|if|unless|whether|can|could|may|might|will|would|should|when(?:ever)?|always|usually|often|sometimes|says?|said|tells?|told|thinks?|thought|asked|reports?|reported|denie[sd]|worr\p{L}+|afraid|last\s+(?:week|month|year|time)|ago|used\s+to|i|i['’]\p{L}+|im|ive|me|my|we|we['’]\p{L}+|us|our)(?![\p{L}\p{N}])/iu;
@@ -8661,8 +8670,23 @@ const NOT_PLAINLY =
  * the cold ("chilly") and crying ("sob").
  */
 const NOT_HOW_ONE_WAS = new Set<string>([
-  ...["pain", "ache", "headache", "migraine", "rash", "insomnia", "fever", "tremor", "heartburn", "reflux"],
-  ...["low mood", "diarrh", "threw up", "burning", "hurt", "chill", "sob"],
+  "pain",
+  "ache",
+  "headache",
+  "migraine",
+  "rash",
+  "insomnia",
+  "fever",
+  "tremor",
+  "heartburn",
+  "reflux",
+  "low mood",
+  "diarrh",
+  "threw up",
+  "burning",
+  "hurt",
+  "chill",
+  "sob",
 ] satisfies (typeof SYMPTOM_STEMS)[number][]);
 /** The other stems as words for how somebody was: "dizz" as "dizzy", "fatigu" as "fatigued", "itch" as "itching". */
 const HOW_ONE_WAS = SYMPTOM_STEMS.filter((stem) => !NOT_HOW_ONE_WAS.has(stem))
@@ -8690,7 +8714,7 @@ const NAMED_WITHIN = /\p{Ll}[,;]?\s+\p{Lu}\p{Ll}/u;
 const AT_A_PLACE = new RegExp(
   "(?<=(?<![\\p{L}\\p{N}])(?:" +
     "(?:walk\\p{L}*|went|go|drove|ran|rode|flew|travell?ed|hiked|jogged|strolled|got|been|trip)\\s+(?:back\\s+|over\\s+|down\\s+|up\\s+)?(?:to|into|around|through)" +
-    "|(?<!(?:confid|believ|trust|faith|interest|disappoint|delight)\\p{L}*\\s+)in|(?<!(?:" +
+    "|(?<!(?<![\\p{L}\\p{N}])(?:confid|believ|trust|faith|interest|disappoint|delight)\\p{L}*\\s+)in|(?<!(?<![\\p{L}\\p{N}])(?:" +
     "look|wav|yell|smil|shout|laugh|star|glanc|scream|snap|swear|swore|curs|growl|hiss|bark|lash|point|nod|grin|frown" +
     "|scowl|mad|angry|upset|furious|annoyed)\\p{L}*\\s+(?:back\\s+|out\\s+)?)at" +
     ")\\s+(?:the\\s+)?)\\p{Lu}[\\p{L}\\p{N}&-]*(?:\\s+\\p{Lu}[\\p{L}\\p{N}&-]*)*(?!['’]s?)(?![\\p{L}\\p{N}])",

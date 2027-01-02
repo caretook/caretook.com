@@ -2517,7 +2517,7 @@ export function ScanReview<Key extends string>({
     onCancel(isTouched(latest.current, opened) || earlier);
   };
   const skip = () => {
-    if (out.current) return;
+    if (out.current || rowStays()) return;
     flushSync(close);
     takeBoxes();
     takeOthers();

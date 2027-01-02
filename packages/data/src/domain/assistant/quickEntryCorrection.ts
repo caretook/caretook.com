@@ -1053,8 +1053,13 @@ const GOES_ON = /^(?:with|without|for|to|by|from|because|since|after|before|arou
 /** Words that open another clause: "… so she took two". */
 const OPENS_MORE = /^(?:so|then|because|since|after|before)$/;
 const opensMore = (w: string) => BREAKS.includes(w) || OPENS_MORE.test(w);
+/** Words for the person cared for, as a family or a helper says them. */
+export const THEIR_PEOPLE: readonly string[] = (
+  "mom mum mommy mama dad daddy papa mother father wife husband gran granny grandma grandpa nana " +
+  "client patient resident"
+).split(" ");
 /** Who a sentence of its own opens with. */
-const OPENS_ITS_OWN = /^(?:she|he|they|i|we|her|his|mom|mum|mama|dad|papa|grandma|grandpa)$/;
+const OPENS_ITS_OWN = new Set(["she", "he", "they", "i", "we", "her", "his", ...THEIR_PEOPLE]);
 /** "she didn't", "couldn't": of something done, where "isn't" and "wasn't" are of how someone is. */
 const NOT_DONE = /^(?:(?:did|do|does|would|wo|could|ca)n't|cannot)$/;
 /** What is not done with a dose: "didn't want to", "wouldn't take". */
@@ -1074,7 +1079,10 @@ const goesOnAboutDose = (words: readonly string[], isEntry: (k: number) => boole
       return at < words.length && isEntry(at);
     };
     const next = words[k + 1];
-    if (NOT_DONE.test(w) || (w === "not" && words[k - 1] === "did"))
+    if (
+      NOT_DONE.test(w) ||
+      (w === "not" && /^(?:did|does|do|would|could|can|will)$/.test(words[k - 1] ?? ""))
+    )
       return (
         (!next || opensMore(next) || DONE_WITH_A_DOSE.test(next)) &&
         // "the pain didn't get better"
@@ -1086,7 +1094,13 @@ const goesOnAboutDose = (words: readonly string[], isEntry: (k: number) => boole
       const past = k + 1 + number.length;
       return past >= words.length || UNITS.has(words[past]!) || opensMore(words[past]!);
     }
-    const status = statusAt(words, k);
+    // "two tablets", whatever stands before it.
+    const count = numberAt(words, k);
+    if (count && UNITS.has(words[k + count.length] ?? "")) return true;
+    const status = statusAt(words, k) || (/^(?:declined|withheld|rejected|omitted)$/.test(w) ? 1 : 0);
+    // "refused to eat", "refused to get up"; not "refused to take".
+    if (words[k + status] === "to" && !/^(?:take|have|swallow)$/.test(words[k + status + 1] ?? ""))
+      return false;
     // "held her head": a dose said so is named, or "it".
     if (!status || isOfEntry(k + status - 1) || (w === "held" && /^(?:her|his|my)$/.test(next ?? "")))
       return false;
@@ -1122,7 +1136,7 @@ const standsAlone = (
   // about the dose.
   if (/^thank(?:s|\b)/.test(words[0]!)) return true;
   const start = words.findIndex((_, k) => elseAt(words, k) > 0);
-  if (words.length < 3 || (start < 0 && !OPENS_ITS_OWN.test(words[0]!))) return false;
+  if (words.length < 3 || (start < 0 && !OPENS_ITS_OWN.has(words[0]!))) return false;
   // What tells of something else, and the time in its own clause: "ate lunch at 12", not "then took at 1".
   const ofElse = new Set<number>();
   if (start >= 0) {
