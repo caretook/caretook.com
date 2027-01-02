@@ -129,11 +129,37 @@ describe("a food's check", () => {
     expect(rest.textContent).toContain("Calcium");
     expect(rest.textContent).not.toContain("Iron");
     expect(waiting()).toBe("2");
-    await press("[data-scan-not-seen]");
+    await page.viewport(320, 640);
+    // As on an iPhone, which holds no scroll by itself.
+    const scroller = rest.closest<HTMLElement>("[data-scan-scroll]")!;
+    scroller.style.overflowAnchor = "none";
+    rest.scrollIntoView({ block: "center" });
+    const top = rest.getBoundingClientRect().top;
+    // Not by the test's own click, which scrolls to what it clicks.
+    rest.click();
+    await expect.poll(() => rest.ariaExpanded).toBe("true");
+    expect(Math.abs(rest.getBoundingClientRect().top - top)).toBeLessThan(2);
     await press('[data-ingredient="calcium"] button');
     await type("calcium", "260");
     await expect.poll(() => at('[data-ingredient="calcium"]')?.textContent).toMatch(/260\smg/);
     expect(at("[data-scan-not-seen]")?.textContent).not.toContain("Calcium");
+  });
+
+  test("an amount still being typed is not lost by folding the lines, and is saved", async () => {
+    const { saved } = await open();
+    await answer("name", "Oat & Honey Crunch");
+    await answer("had", "1");
+    await press("[data-scan-table-fold]");
+    await press("[data-scan-not-seen]");
+    await press('[data-ingredient="calcium"] button');
+    const ask = await found(() => at('[data-scan-ask="calcium"]'));
+    await userEvent.click(await found(() => ask.querySelector("[data-scan-other]")));
+    await userEvent.fill(await found(() => ask.querySelector("input")), "260");
+    await press("[data-scan-not-seen]");
+    await expect.poll(() => at('[data-ingredient="iron"]')).toBeNull();
+    await press("[data-scan-save]");
+    await expect.poll(async () => (await saved()).length).toBe(1);
+    expect(await saved()).toMatchObject([{ details: { nutrients: { protein: 3.5, calcium: 260 } } }]);
   });
 
   test("a food turned into a drink is asked how much its serving is before it is saved", async () => {

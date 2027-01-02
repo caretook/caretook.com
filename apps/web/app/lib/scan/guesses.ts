@@ -1,6 +1,7 @@
 /** How many answers a question gives, before "Other". */
 export const MOST_ANSWERS = 3;
 
+/** Closer than a name's own fold: two answers that differ by an accent or a space alone are one to whoever picks. */
 const fold = (text: string) =>
   text
     .normalize("NFD")

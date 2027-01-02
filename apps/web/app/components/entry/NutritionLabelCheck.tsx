@@ -8,6 +8,7 @@ import type { FoodField } from "~/lib/timeline/nutritionCheck";
 
 import { nutritionText, scan, timelineForms } from "@caretook/data/i18n";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { IngredientTable } from "~/components/medications/IngredientTable";
 import { RetakePhoto, ScanReview } from "~/components/scan";
 import { Chevron } from "~/components/ui";
@@ -75,6 +76,13 @@ export function NutritionLabelCheck({
   const nameOf = (key: FoodField) => (isNutrient(key) ? named(`nutrient.${key}`) : "");
   /** The nutrients the scan never saw have lines too, to add one. */
   const [restOpen, setRestOpen] = useState(false);
+  /** Their lines come in over the one tapped: it stays under the finger (the iPhone holds no scroll by itself). */
+  const turnRest = (tapped: HTMLElement) => {
+    const was = tapped.getBoundingClientRect().top;
+    flushSync(() => setRestOpen(!restOpen));
+    const scroller = tapped.closest<HTMLElement>("[data-scan-scroll]");
+    if (scroller) scroller.scrollTop += tapped.getBoundingClientRect().top - was;
+  };
   /** A name within a sentence: Spanish writes it small. */
   const inList = (name: string) =>
     words.language === "es" ? name.charAt(0).toLowerCase() + name.slice(1) : name;
@@ -83,9 +91,16 @@ export function NutritionLabelCheck({
   const table = (row: ReviewRow<FoodField>, at: ReviewTable<FoodField>) => {
     const { values: opened, unsure: asked } = found[0]!.reading;
     const left = NUTRIENT_KEYS.filter((key) => row.unsure.includes(key)).length;
-    /** A small panel leaves some out: no line stands for what it never showed, until the person wants to add it. */
+    /**
+     * A small panel leaves some out: no line stands for what it never showed, until the person wants to add it. One
+     * being asked stays, folded too: its box may hold what nobody confirmed yet.
+     */
     const isSeen = (key: FoodField) =>
-      !!row.values[key] || !!opened[key] || asked.includes(key) || row.unsure.includes(key);
+      !!row.values[key] ||
+      !!opened[key] ||
+      asked.includes(key) ||
+      row.unsure.includes(key) ||
+      at.asking?.key === key;
     const notSeen = NUTRIENT_KEYS.filter((key) => !isSeen(key) && !scanned.insignificant?.includes(key));
     const underOf = (key: FoodField) => {
       const value = row.values[key];
@@ -138,7 +153,7 @@ export function NutritionLabelCheck({
             aria-expanded={restOpen}
             disabled={at.disabled}
             data-scan-not-seen={notSeen.length}
-            onClick={() => setRestOpen(!restOpen)}
+            onClick={(e) => turnRest(e.currentTarget)}
           >
             <span className="min-w-0 grow">
               {t("food.notSeen", { names: notSeen.map((key) => inList(nameOf(key))).join(", ") })}

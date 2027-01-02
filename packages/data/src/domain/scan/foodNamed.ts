@@ -120,17 +120,33 @@ export function foodNamer(listed: readonly FoodName[], own: readonly FoodName[] 
   return Object.assign(namer, { mend: menderOf(listed) });
 }
 
-/** What stands large on a front and is no name: since when, how it is made, what it claims. */
-const CLAIMS =
-  /\b(?:since|est|estd|established|made\s+(?:with|in|from|by)|source\s+of|great\s+taste|new\s+look|serving\s+suggestion|keep\s+refrigerated|shake\s+well|non[\s-]?gmo|(?:gluten|dairy|fat|sugar)[\s-]free|usda|family\s+size|net\s+wt|desde|hech[oa]\s+(?:con|en|a)|fuente\s+de|sin\s+(?:gluten|az[uú]car)|ag[ií]tese)\b/iu;
-/** Long enough to be told with two letters misread. */
+/** What stands large on a front and is no name: what it claims, since when, and how it is made, to the line's end. */
+const CLAIMS = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:(?:made\s+(?:with|in|from|by)|source\s+of|net\s+wt|hech[oa]\s+(?:con|en|a)|fuente\s+de)(?![\p{L}\p{N}]).*|(?:since|estd?|established|desde)(?![\p{L}\p{N}])[\s.:]*(?:\d{4})?|(?:great\s+taste|new\s+look|serving\s+suggestion|keep\s+refrigerated|shake\s+well|non[\s-]?gmo|(?:gluten|dairy|fat|sugar)[\s-]free|usda(?:\s+organic)?|family\s+size|sin\s+(?:gluten|az[uú]car)|ag[ií]tese)(?![\p{L}\p{N}]))`,
+  "giu",
+);
+/** Long enough to be told with two letters misread; what is flavored so goes with it. */
 const CLAIM_WORDS = ["handcrafted", "naturally", "artificially", "refrigerate", "artesanal"];
-const isClaim = (line: string) =>
-  CLAIMS.test(line) ||
-  (line.toLowerCase().match(/\p{L}+/gu) ?? []).some((word) =>
-    // Never a shorter word of its own ("natural").
-    CLAIM_WORDS.some((claim) => word.length >= claim.length - 1 && lettersApart(word, claim, 2) <= 2),
-  );
+const FLAVORED = /^flavou?red$/i;
+/** A row without its claims; "" where nothing else of it is a word. */
+function unclaimed(row: string) {
+  let after = false;
+  const words = row
+    .replace(CLAIMS, " ")
+    .split(/\s+/)
+    .filter((printed) => {
+      const word = printed.toLowerCase().replace(/[^\p{L}]/gu, "");
+      // Never a shorter word of its own ("natural").
+      const isClaim = CLAIM_WORDS.some(
+        (claim) => word.length >= claim.length - 1 && lettersApart(word, claim, 2) <= 2,
+      );
+      const goes = isClaim || (after && FLAVORED.test(word));
+      after = isClaim;
+      return !goes;
+    });
+  const left = words.join(" ").replace(/^[\s,.:•|-]+|[\s,.:•|-]+$/gu, "");
+  return /\p{L}{3}/u.test(left) ? left : "";
+}
 /** Small inside a name; a line that starts or ends with one is only a part of it. */
 const SMALL = "and|of|with|the|for|in|y|de|del|con|la|el|en|para";
 const IS_SMALL = new RegExp(`^(?:${SMALL})$`, "i");
@@ -168,9 +184,15 @@ export function printedNames(
       0,
       ...lines.filter(({ text }) => squeezed(text).includes(squeezed(row))).map((one) => one.height),
     );
-  const named = rows.map((row) => row.trim()).filter((row) => row && !isClaim(row));
-  const together = named.join(" ");
-  const alone = [...named].sort((a, b) => heightOf(b) - heightOf(a)).filter((row) => !IS_PART.test(row));
+  const named = rows.flatMap((row) => {
+    const name = unclaimed(row);
+    return name ? [{ name, height: heightOf(row) }] : [];
+  });
+  const together = named.map(({ name }) => name).join(" ");
+  const alone = [...named]
+    .sort((a, b) => b.height - a.height)
+    .map(({ name }) => name)
+    .filter((name) => !IS_PART.test(name));
   const all = [...(together.split(/\s+/).length <= NAME_WORDS ? [together] : []), ...alone];
   return [...new Set(all.filter(Boolean).map((row) => asWritten(row, mend)))];
 }

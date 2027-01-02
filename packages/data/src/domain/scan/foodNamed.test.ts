@@ -57,6 +57,16 @@ describe("the names a front's rows may be, to pick", () => {
     expect(printedNames(["Natural", "BBQ CHIPS"])[0]).toBe("Natural BBQ Chips");
   });
 
+  it.each([
+    ["CITRUS TWIST Handcrafted Since", "Citrus Twist"],
+    ["ZINGO EST. 1922", "Zingo"],
+    ["SUGAR FREE ZINGO", "Zingo"],
+    ["NATURALLY FLAVORED ZINGO", "Zingo"],
+    ["LECHE ESTÁNDAR", "Leche Estándar"],
+  ])("keep what a row says beside its claim: %s", (row, name) => {
+    expect(printedNames([row])).toEqual([name]);
+  });
+
   it("have no row that is only a part of one alone", () => {
     expect(printedNames(["MACARONI AND", "CHEESE"])).toEqual(["Macaroni and Cheese", "Cheese"]);
   });
