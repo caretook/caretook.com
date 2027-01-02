@@ -15,7 +15,7 @@
 3. **Checked:** all answered or left out, newest on top (first, in page order, a group with every row named by hand: no line); a question over rows and its rows, one typed too, one block. No "?" or amber (`Settled`); rows are short (`CheckedItem`). "Change", at the right, is the one way back, asking again there. The card hides (`changed`) till the foot's count is tapped. Last, a paper's choice about a kind with none read clearly.
 4. **Other lines, left out:** closed and unticked: past results, a test the page says twice, and lines that may be no result (`doubt: "missed"`). They ask nothing and never hold Save; a tap adds one. Open only where the page has nothing else.
 
-A row whose tick stops or changes what the group has, one its page holds, and one the group has but the page says otherwise (`seen`; a list's at another strength, with nothing to say which of the group's it is) are to check, never other lines. A list's stopped line that fits two of the group's asks which (`which`); one on hold, or to stop later, stands in sight, says so, no tick (`stays`).
+A row whose tick stops or changes what the group has, one its page holds, and one the group has but the page says otherwise (`seen`; a list's at another strength, with nothing to say which of the group's it is) are to check, never other lines. A list's stopped line fitting two of the group's asks which (`which`); one on hold, or to stop later, stands in sight, says so, no tick (`stays`).
 
 **The next card takes the last one's place:** the focus goes to its question, not an answer, and no tap counts for a moment (`tapGuard`).
 
