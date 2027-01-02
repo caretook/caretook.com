@@ -136,10 +136,11 @@ const servingsOf = (row: Placed, rows: readonly Placed[]): Placed | undefined =>
       Math.abs(middle(one) - middle(row)) < 0.6 * Math.max(one.box.height, row.box.height),
   );
 
-/** What the reader takes for other letters in a panel's small amounts: "Og" is 0 g, "2meg" is 2 mcg. */
+/** What the reader takes for other letters in a panel's small amounts: "Og" is 0 g, "Calories O" none, "2meg" is 2 mcg. */
 const mended = (text: string) =>
   text
     .replace(/(?<![\p{L}\p{N}])[oO](?=\s*m?c?g(?![\p{L}\p{N}]))/gu, "0")
+    .replace(/(\bcalories\W{1,3})o(?![\p{L}\p{N}])/giu, "$10")
     .replace(/(\d\s*)meg(?!\p{L})/giu, "$1mcg");
 /** The pieces of a row that prints several totals beside each other ("Calcium 260mg 20% • Iron 8mg 45%", or a comma). */
 const piecesOf = (text: string) =>
@@ -520,6 +521,10 @@ export function measureVolume(serving: string): number | null {
   const count = plain ? Number(plain) : Number(whole ?? 0) + Number(top) / Number(under);
   return each && Number.isFinite(count) && count > 0 ? Math.round(count * each) : null;
 }
+
+/** Whether a serving is a drink's: a volume, but by the spoon, as a sauce or a dressing is ("1 tsp (5 mL)"). */
+export const isDrunk = (serving: string): boolean =>
+  servingVolume(serving) !== null && !/\b(?:tsps?|tbsps?|teaspoons?|tablespoons?)\b/i.test(serving);
 
 /** Whether a serving says what it weighs: no drink's does. */
 export const servingWeighs = (serving: string): boolean => /\d\s*(?:g|grams?|oz)(?!\p{L})/iu.test(serving);

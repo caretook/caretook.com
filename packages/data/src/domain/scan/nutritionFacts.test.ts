@@ -232,6 +232,13 @@ describe("a Nutrition Facts panel", () => {
     expect(amounts(lines)).toEqual(PLAIN_SAYS);
   });
 
+  it("reads no calories whose 0 is read as a letter, in running text and on a row of its own", () => {
+    for (const panel of [RUNNING, DRINK]) {
+      const lines = panel.map((line) => ({ ...line, text: line.text.replace(/(Calories) \d+/, "$1 O") }));
+      expect(nutritionIn(lines).calories).toMatchObject({ amount: 0 });
+    }
+  });
+
   it("doubts what running text says twice with two amounts, and one with its unit misread", () => {
     const lines = [
       "Calories 5, Sodium 190mg, Total Fat 89, Protein 1g,",

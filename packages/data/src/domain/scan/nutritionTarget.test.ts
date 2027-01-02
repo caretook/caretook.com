@@ -1,7 +1,7 @@
 import type { ScanLine } from "./scanText";
 
 import { describe, expect, it } from "vitest";
-import { APART, CAN, DRINK, FRONT, PLAIN, PLAIN_SAYS } from "./nutritionPanels.fixture";
+import { APART, CAN, DRINK, FRONT, PLAIN, PLAIN_SAYS, RUNNING } from "./nutritionPanels.fixture";
 import { foodNamer, type FoodName } from "./foodNamed";
 import { nutritionTarget, packageVolume, volumeGuesses } from "./nutritionTarget";
 import { NOT_TURNED, turnReading, turnStep, type TurnState } from "./turn";
@@ -28,6 +28,10 @@ describe("a food's photos", () => {
     });
     expect(Object.keys(draft.nutrients)).toHaveLength(Object.keys(PLAIN_SAYS).length - 1);
     expect(photo(DRINK).item).toBe("drink");
+  });
+
+  it("take a sauce served by the spoon for a food, whatever that is in mL", () => {
+    expect(photo(RUNNING)).toMatchObject({ item: "food", serving: { text: "1 tsp (5mL)" } });
   });
 
   it("give the front's words for the name, which is only ever a food we know", () => {
