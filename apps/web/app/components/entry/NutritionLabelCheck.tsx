@@ -34,6 +34,7 @@ import {
   printedFood,
 } from "~/lib/timeline/nutritionCheck";
 import { useNutritionTitles } from "~/lib/timeline/nutritionTitles.sync";
+import { useFoodList } from "~/lib/timeline/useFoodList";
 
 type Review = ComponentProps<typeof ScanReview<FoodField>>;
 const NONE: readonly ScanPicture[] = [];
@@ -102,7 +103,7 @@ export function FoodCheck({
   const named = useText(nutritionText);
   const form = useText(timelineForms);
   const words = useWords();
-  const around = { titles, units, words };
+  const around = { titles, listed: useFoodList(), units, words };
   // One list for good: its pieces are cut once.
   const [pictures] = useState(() => (front ? [...panel, front] : panel));
   const [found] = useState(() => [foodRow(scanned, new Date())]);

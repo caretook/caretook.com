@@ -1,7 +1,7 @@
-// Sharing an entry's link. No React or DOM globals here: the caller passes
+// Sharing a page's link (an entry's, the site's video). No React or DOM globals here: the caller passes
 // the browser's `navigator` (or a fake, in web:unit tests).
 //
-// A link grants no access: a signed-out member signs in and lands on the
+// An entry's link grants no access: a signed-out member signs in and lands on the
 // entry; anyone outside the group gets "Not found".
 
 /** The web URL of a path. Native apps use the web origin (`VITE_API_ORIGIN`), not `capacitor://`. */

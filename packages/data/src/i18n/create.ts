@@ -7,17 +7,22 @@ import { MAX_FILE_SIZE_TEXT } from "../domain/documents/fileLimit";
 import { LANGUAGES } from "../db/schema/app-shell/language";
 import { SOURCE_LANGUAGE } from "./namespace";
 
+type LookedUp = { count?: unknown; context?: unknown; ordinal?: unknown };
+
 /**
  * Two things are "both", never "all 2": a count of 2 looks for its key's `_two` first, which no rule of
  * English or Spanish asks for. Every other lookup is i18next's own: the count's form, the plain key, `_other`.
- * (No text here has a context or an ordinal.)
+ * No text here has a context or an ordinal: asking for one throws, since this looks neither up.
  */
 const sayBoth = {
   type: "i18nFormat",
   // As without a format: a key may stand for an object.
   handleAsObject: true,
   /** The last added is looked for first. */
-  addLookupKeys: (keys: string[], key: string, code: string, _ns: string, { count }: { count?: unknown }) => {
+  addLookupKeys: (keys: string[], key: string, code: string, _ns: string, asked: LookedUp) => {
+    const { count } = asked;
+    if (asked.context !== undefined || asked.ordinal)
+      throw new Error(`${key}: no text has a context or an ordinal`);
     if (typeof count !== "number") return keys;
     const form = pluralForm(code, count);
     if (form !== "other") keys.unshift(`${key}_other`);

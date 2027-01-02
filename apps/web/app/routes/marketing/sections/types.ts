@@ -204,6 +204,8 @@ export type JotFilmContent = {
   captions: string;
   /** The sound button, by what its press does. */
   sound: { on: string; off: string };
+  /** The Share button, its words once the link is copied, and those over the address when it can't be. */
+  share: { label: string; copied: string; byHand: string };
   story: { heading: string; body: string[] };
 };
 

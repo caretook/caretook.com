@@ -1048,12 +1048,18 @@ describe("Scan label", () => {
     ["Drug Facts", DRUG],
     ["Supplement Facts", ["Supplement Facts", "Serving Size 1 capsule", "Zinc 11 mg", "Iron 18 mg"]],
   ])(
-    "a simple %s box read live asks for its front alone, waits for it, and is called by it",
+    "a simple %s box read live asks for its front alone, shows no field such a box never prints, and is called by its front",
     async (heading, rows) => {
       const { show } = await simplePanel(rows);
       expect(document.querySelector("[data-scan-band] [aria-live]")?.textContent).toContain(heading);
       // No ingredient stands where its name belongs.
-      expect(document.querySelector("[data-scan-fields]")?.textContent).not.toMatch(/Aspirin|Zinc/);
+      const fields = document.querySelector("[data-scan-fields]")?.textContent;
+      expect(fields).not.toMatch(/Aspirin|Zinc/);
+      expect(fields).not.toMatch(/Refills|Rx|Prescriber|Pharmacy|filled/);
+      // What its front may still say is waited for, however many ingredients it has.
+      expect(fields).toContain("Quantity");
+      // Two ingredients' amounts are no one strength.
+      expect(/Strength/.test(fields ?? "")).toBe(rows === DRUG);
       await clock.passes(12_000);
       expect([scanCue(), isResting(), filled()]).toEqual(["front", false, undefined]);
       show("Example", "Daily", "made up");
@@ -1063,6 +1069,20 @@ describe("Scan label", () => {
       await expect.poll(() => value("name")?.textContent).toBe("Example Daily");
     },
   );
+
+  test("a simple box scanned front first drops the fields it never prints once its panel is seen", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    let side = { lines: [{ text: "Aspirin" }, { text: "500 mg tablets" }] };
+    clock.eachRead((read) => void capture.turn(side, read));
+    const fields = () => document.querySelector("[data-scan-fields]")?.textContent ?? "";
+    await expect.poll(fields).toContain("Aspirin");
+    expect(fields()).toContain("Refills left");
+    side = { lines: DRUG.map((text) => ({ text })) };
+    await expect.poll(fields).not.toMatch(/Refills|Rx|Prescriber|Pharmacy|filled/);
+    expect(fields()).toContain("500 mg");
+  });
 
   test("a simple box whose front says no name ends on its own, called by its ingredient", async () => {
     const { show } = await simplePanel(DRUG);

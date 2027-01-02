@@ -314,11 +314,14 @@ function Screen<Kind extends string>({
   const isFood = scan.panel?.kind === "nutrition";
   const big = guide?.includes("food") ? BIG_OVER_SIX : BIG;
   const isPanel = (scan.panel?.count ?? 0) > 1 && !isFood;
-  const fields =
-    shown?.target.fields.filter(
-      ({ key, quiet }) =>
-        !quiet && (!isPanel || key === shown.target.turn?.vital[0] || reading.values[key] !== undefined),
-    ) ?? [];
+  const spec = shown?.target.turn;
+  /** What a box with a facts panel prints none of, and of several ingredients the one joined strength: "Ingredients" counts them. */
+  const unprinted: readonly string[] =
+    spec && scan.boxed
+      ? [...new Set([...spec.links, ...spec.signs, ...(isPanel ? spec.vital.slice(1) : [])])]
+      : [];
+  const fields = shown?.target.fields.filter(({ key, quiet }) => !quiet && !unprinted.includes(key)) ?? [];
+  const unprintedRead = unprinted.filter((key) => reading.values[key] !== undefined).length;
   /** What a turn can never be sure of: said as read once it is over, with no tick and no "?". */
   const lesser: readonly string[] = shown?.target.turn?.filled ?? [];
   // The example drawings: two rounds as the camera opens, gone for the sitting at the first photo or once
@@ -478,7 +481,7 @@ function Screen<Kind extends string>({
         words={words}
         given={given}
         near={near}
-        besides={(isPanel || (isFood && scan.panel?.count) ? 1 : 0) - (nameHides ? 1 : 0)}
+        besides={(isPanel || (isFood && scan.panel?.count) ? 1 : 0) - (nameHides ? 1 : 0) - unprintedRead}
       />
     );
   // Where the camera may see a label or a page (`scan.kind` is told), nothing says which until one is known, and
@@ -912,40 +915,44 @@ function Screen<Kind extends string>({
               data-scan-window=""
               className={`pointer-events-none absolute inset-x-0 top-0 landscape:h-full ${big}`}
             />
-            {running && !scan.resting && (
-              <ScanOutline
-                // A facts panel to photograph fills the picture as a page does.
-                size={scan.kind === "page" || asks === "photo" || asks === "another" ? "page" : "small"}
-                ahead={showsExamples && example === "list" ? photoHint : 0}
-              >
-                {showsExamples && (
-                  <ScanExamples
-                    kinds={drawn}
-                    onShow={(kind) => {
-                      onShow(kind);
-                      if (!kind) setExamples(false);
-                    }}
-                  />
-                )}
-              </ScanOutline>
-            )}
-            {/* The boxes stand where the phone says the words are, and never outside the picture: clipped to it. None
-                while a photo is asked for: what the camera still reads is no help in lining it up. */}
-            {running && !scan.asksPhoto && asks !== "photo" && !scan.resting && (
-              <div aria-hidden="true" className="pointer-events-none absolute inset-0 [clip-path:inset(0)]">
-                {lines.map(
-                  ({ box: at, id }, i) =>
-                    at && (
-                      <span
-                        key={id ?? i}
-                        data-scan-line=""
-                        className="border-primary fixed rounded-sm border-2"
-                        style={{ left: at.x, top: at.y, width: at.width, height: at.height }}
-                      />
-                    ),
-                )}
-              </div>
-            )}
+            {/* The room over the band: the outline's, and the boxes'. */}
+            <div className="relative flex min-h-0 grow flex-col">
+              {running && !scan.resting && (
+                <ScanOutline
+                  // A facts panel to photograph fills the picture as a page does.
+                  size={scan.kind === "page" || asks === "photo" || asks === "another" ? "page" : "small"}
+                  ahead={showsExamples && example === "list" ? photoHint : 0}
+                >
+                  {showsExamples && (
+                    <ScanExamples
+                      kinds={drawn}
+                      onShow={(kind) => {
+                        onShow(kind);
+                        if (!kind) setExamples(false);
+                      }}
+                    />
+                  )}
+                </ScanOutline>
+              )}
+              {/* The boxes stand where the phone says the words are, clipped to this room: never outside the picture,
+                  nor under the band and its words. None while a photo is asked for: what the camera still reads is no
+                  help in lining it up. */}
+              {running && !scan.asksPhoto && asks !== "photo" && !scan.resting && (
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0 [clip-path:inset(0)]">
+                  {lines.map(
+                    ({ box: at, id }, i) =>
+                      at && (
+                        <span
+                          key={id ?? i}
+                          data-scan-line=""
+                          className="border-primary fixed rounded-sm border-2"
+                          style={{ left: at.x, top: at.y, width: at.width, height: at.height }}
+                        />
+                      ),
+                  )}
+                </div>
+              )}
+            </div>
             {/* A trial build says which commit it is (VITE_SCAN_BUILD): the store's builds have none. */}
             {import.meta.env.VITE_SCAN_BUILD && (
               <span

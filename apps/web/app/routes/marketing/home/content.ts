@@ -70,6 +70,7 @@ export const homeContent = {
       label: "Video: We wanted an easier way",
       play: "Watch the video",
       captions: "English",
+      share: { label: "Share", copied: "Link copied", byHand: "Copy this link:" },
       sound: { on: "Turn sound on", off: "Turn sound off" },
       story: {
         heading: "Read what the video shows",

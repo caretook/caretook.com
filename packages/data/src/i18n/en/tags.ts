@@ -44,6 +44,8 @@ export const tags = defineNamespace("tags", {
     choose: "Choose the tag that takes its place.",
     message_one:
       "“{{into}}” goes on the {{count}} record tagged “{{from}}”, for everyone in the group, and “{{from}}” is deleted.",
+    message_two:
+      "“{{into}}” goes on both records tagged “{{from}}”, for everyone in the group, and “{{from}}” is deleted.",
     message_other:
       "“{{into}}” goes on the {{count}} records tagged “{{from}}”, for everyone in the group, and “{{from}}” is deleted.",
     unused: "No record is tagged “{{from}}”, so it is just deleted.",

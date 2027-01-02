@@ -58,6 +58,15 @@ const waiting = () => at("[data-scan-to-check]")?.dataset.scanToCheck;
 const line = (key: string) => at(`[data-scan-value="${key}"]`)?.textContent;
 
 describe("a food's check", () => {
+  test("the name's box suggests the plain foods the food form does, and no drink", async () => {
+    await open();
+    await press('[data-scan-ask="name"] [data-scan-other]');
+    const box = await found(() => document.querySelector<HTMLInputElement>('[data-scan-ask="name"] input'));
+    const offered = () => [...(box.list?.options ?? [])].map(({ value }) => value);
+    await expect.poll(offered).toContain("Oatmeal");
+    expect(offered()).not.toContain("Coffee");
+  });
+
   test("what was read surely stands as lines; the amount alone holds the save, and no name is needed", async () => {
     const { saved, onSaved } = await open();
     expect(waiting()).toBe("2");
