@@ -79,6 +79,10 @@ describe("a value put right in speech", () => {
       "Gave two Tylenol tablets to mom for her headache, wait, gave one Tylenol",
     ].map((line): [string, string] => [line, "dose 2 one tablet 2:00 PM"]),
     ["Gave two Tylenol. Wait, gave one Tylenol. BP 130/80 at 9", "dose 2 one tablet 2:00 PM,bp 130/80"],
+    [
+      "Gave two Tylenol. Wait, gave one Tylenol. Gave metformin at 9",
+      "dose 2 one tablet 2:00 PM,dose 0 1 tablet 9:00 AM",
+    ],
     ["Gave metformin at 8. Wait, it was 9", "dose 0 1 tablet 9:00 AM"],
     ["Tylenol at three. Hang on. It was two thirty", "dose 2 1 tablet 2:30 AM"],
     ["Tylenol at three, no, two thirty", "dose 2 1 tablet 2:30 AM"],
@@ -179,6 +183,19 @@ describe("a medicine with its own status after a pause costs no dose said before
       "Gave Tylenol, wait, gave Tylenol, she threw up the other dose",
     ].map((line): [string, string[]] => [line, ["2 given 2:00 PM", "2 given 2:00 PM"]]),
     ["Gave two Tylenol, wait, one Tylenol refused", ["2 given 2:00 PM", "2 refused 2:00 PM"]],
+    // … and by a time in a sentence that only goes on about the new one.
+    ["Gave two Tylenol. Wait, gave one Tylenol. At 9.", ["2 given 2:00 PM", "2 given 9:00 AM"]],
+    ["Gave two Tylenol. Wait, gave one Tylenol. An hour ago", ["2 given 2:00 PM", "2 given 1:00 PM"]],
+    ...["That was at 9", "After lunch.", "It was later", "She is fine. That was after lunch"].map(
+      (more): [string, string[]] => [
+        `Gave two Tylenol. Wait, gave one Tylenol. ${more}`,
+        ["2 given 2:00 PM", "2 given 2:00 PM"],
+      ],
+    ),
+    // "too" with no other medicine before may be one more.
+    ...["Tylenol taken too", "Tylenol, she took it too", "Tylenol, she also took it"].map(
+      (again): [string, string[]] => [`Gave Tylenol. Wait, ${again}`, ["2 given 2:00 PM", "2 given 2:00 PM"]],
+    ),
     // Told apart by whom it was for.
     ["Gave two Tylenol to mom, wait, gave one Tylenol to dad", ["2 given 2:00 PM", "2 given 2:00 PM"]],
     // How it went said past a comma.

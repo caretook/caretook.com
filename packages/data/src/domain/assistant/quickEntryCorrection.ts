@@ -2,7 +2,7 @@ import type { TimeSpec } from "./quickEntryTime";
 
 import { spelledNumber } from "./quickEntryNumberWords";
 import { findTime } from "./quickEntryTime";
-import { UNIT_WORDS, VITAL_WORDS } from "./quickEntryVitalWords";
+import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "./quickEntryVitalWords";
 
 // A line's self-corrections ("cough is 3 no sorry 4", "Metformin refused at
 // 12:30, I mean 12:15", "Donepezil taken, no, she refused it"), settled
@@ -305,7 +305,7 @@ const CAME_BACK =
 const BESIDE_A_TIME = new Set(["at", "about", "around", "oh", "so", "ok", "okay"]);
 /** Words that say when a dose was, which no clock does: "after lunch", "with dinner", "before bed". */
 const SAYS_WHEN =
-  /^(?:after|before|with|at|by|during|when|while|until|since|once|then|later|earlier|first|last|next|this|ago|upon|morning|noon|afternoon|evening|night|midnight|bed|bedtime|breakfast|brunch|lunch|lunchtime|dinner|dinnertime|supper|snack|meals?|food|nap|sleep|shower|waking|(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tonight|yesterday)$/;
+  /^(?:o'clock|after|before|with|at|by|during|when|while|until|since|once|then|later|earlier|first|last|next|this|ago|upon|morning|noon|afternoon|evening|night|midnight|bed|bedtime|breakfast|brunch|lunch|lunchtime|dinner|dinnertime|supper|snack|meals?|food|nap|sleep|shower|waking|(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tonight|yesterday)$/;
 const isNegation = (w: string) => w === "no" || w === "not" || w === "never" || w.endsWith("n't");
 
 /** The blood pressure said whole from word `i` ("130/80", "130 over 80") and how many words it takes, if one is. */
@@ -834,6 +834,30 @@ const isSameTime = (one: ReturnType<typeof pressureTime>, other: ReturnType<type
   );
 };
 
+/** Words that name a vital by themselves ("pulse", "bpm"), not a unit that may be a dose's or a time's ("ml", "hours"). */
+const NAMES_VITAL = new Set([...VITAL_WORDS.flatMap(([words]) => words), ...Object.keys(IMPLYING_UNITS)]);
+/**
+ * Where what is said of a dose ends, whose own sentence ends at `from`: past each sentence that has nothing of its own
+ * to log ("At 9.", "That was after lunch."), up to one that names a medicine, a vital or a symptom.
+ */
+const toldEnd = (text: string, from: number, { isMedication, isSymptom }: Reads) => {
+  let end = from;
+  while (end < text.length) {
+    const next = sentenceEnd(text, end + 1);
+    const words = wordsOf(text.slice(end + 1, next)).map(({ w }) => w);
+    // "An hour ago": a time's own words are no vital's.
+    const times = timesIn(words);
+    const isEntry = (w: string, k: number) =>
+      !times.has(k) &&
+      ((w.length >= 3 && (isMedication(w) || isSymptom(w))) ||
+        NAMES_VITAL.has(w) ||
+        pressureAt(words, k) > 0);
+    if (words.some(isEntry)) break;
+    end = next;
+  }
+  return end;
+};
+
 /** Whether all a run says of how doses went is that they were given. */
 const isGivenOnly = (run: Run, { isMedication, isSymptom }: Reads) => {
   const said = valuesIn(run, isMedication, isSymptom).filter((v) => v.kind === "status");
@@ -864,7 +888,7 @@ const isBareDoses = (run: Run, reads: Reads) => {
  * said between them ("she threw it up"), and the new one isn't one more, nor said to be for the old one's sake: the words
  * of each, for the new ones to take the old ones' place. Null otherwise, for both to stay: a dose too many is seen,
  * one lost isn't. `dose`: the clause after the pause that names it; `how`: that and, past a comma, how it went;
- * `sentence`: the new one's own, for when it was; `rest`: all that follows the pause.
+ * `sentence`: the new one's own and those that only go on about it, for when it was; `rest`: all that follows the pause.
  */
 const sameDoseAgain = (
   before: Run,
@@ -1129,7 +1153,7 @@ const correctAt = (
         {
           dose: upTo(doseEnd),
           how: upTo(own ? doseEnd : nextEnd),
-          sentence: upTo(sentence.length),
+          sentence: upTo(after.filter((w) => w.end <= toldEnd(text, ownEnd, reads)).length),
           rest: upTo(),
         },
         reads,
@@ -1140,6 +1164,8 @@ const correctAt = (
       const isConfirmed =
         !again &&
         beforeRun.words.includes(doseName) &&
+        // With no other medicine before, "she took it too" may be one more.
+        beforeRun.words.some((w) => isName(w) && w !== doseName) &&
         // One of another time, or that came back up, is another dose: both stay.
         isGivenOnly(beforeRun, reads) &&
         isBareDoses(beforeRun, reads) &&
