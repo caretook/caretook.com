@@ -119,17 +119,21 @@ describe("who prescribed it and which pharmacy", () => {
 });
 
 describe("the answers to a name or a strength in doubt", () => {
-  test("as read, as other looks read it, the nearest listed, each once and three at most", () => {
+  test("as read, as other looks read it, the nearest listed, then the unlisted name itself, three at most", () => {
     const read = {
       ...scanned,
       name: "",
       nameRead: { text: "Lisinopral", nearest: ["Lisinopril", "Fosinopril", "Enalapril"] },
       others: { name: ["LISINOPRAL", "Lisinopril"], strength: ["10MG", "16 mg"] },
     };
-    expect(nameAnswers(read)).toEqual(["Lisinopril", "Fosinopril", "Enalapril"]);
+    expect(nameAnswers(read)).toEqual(["Lisinopril", "Fosinopril", "Lisinopral"]);
     expect(strengthAnswers(read)).toEqual(["10 mg", "16 mg"]);
     // Each says where it comes from, but the one the label's own row gives.
-    expect(nameAnswers(read).map((one) => answerFrom(read, "name", one))).toEqual(["look", "near", "near"]);
+    expect(nameAnswers(read).map((one) => answerFrom(read, "name", one))).toEqual(["look", "near", null]);
+    // With nothing like it listed, it is still there to tap.
+    expect(nameAnswers({ ...read, others: {}, nameRead: { text: "Lisinopral", nearest: [] } })).toEqual([
+      "Lisinopral",
+    ]);
     const rows = { ...read, othersFrom: { strength: { "16 mg": ["TAB 16 MG"] } } };
     expect(strengthAnswers(rows).map((one) => answerFrom(rows, "strength", one))).toEqual([
       null,

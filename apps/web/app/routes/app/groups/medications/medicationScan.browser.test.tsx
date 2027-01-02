@@ -1413,11 +1413,9 @@ describe("Scan label", () => {
       await expect.poll(() => capture.held).toBe(true);
       await checked();
       await expect.poll(() => strip("name")).toBe("words");
-      // With no name near it to offer, the box is open with what was read, and has not taken the focus.
-      const box = at('[data-scan-ask="name"] [data-scan-other-box]') as HTMLInputElement;
-      expect(box.value).toBe("LISINQPRYX");
-      expect(document.activeElement).not.toBe(box);
-      await press('[data-scan-ask="name"] [data-scan-use]');
+      // With no name near it to offer, what was read is there to tap, and no box is open.
+      expect(at('[data-scan-ask="name"] [data-scan-other-box]')).toBeNull();
+      await press('[data-scan-ask="name"] [data-scan-answer="LISINQPRYX"]');
       await expect.poll(() => at('[data-scan-answered="name"]')?.textContent).toContain("LISINQPRYX");
     });
 
