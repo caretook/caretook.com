@@ -344,6 +344,7 @@ describe("a wipe that leaves deleted rows in the file", () => {
   ])("fails for %s, all else done, and goes through the next time", async (_, step) => {
     vi.stubGlobal("window", {});
     vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response("wasm")));
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     onTestFinished(() => {
       vi.unstubAllGlobals();
@@ -354,6 +355,27 @@ describe("a wipe that leaves deleted rows in the file", () => {
     await expect(closeSync()).rejects.toThrow();
     expect(localStorage.getItem("caretook:sync-owner")).toBeNull();
     expect(await closeSync()).toBe(true);
+  });
+});
+
+describe("a wipe with no database open, whose SQLite can't be fetched", () => {
+  it.each([
+    ["the connection drops", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["the server has it no more", () => Promise.resolve(new Response("", { status: 404 }))],
+  ])("is told as unloaded and leaves the copy as it was: %s", async (_, answer) => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("fetch", answer);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+    localStorage.setItem("caretook:sync-owner", "u1");
+    disconnectAndClear.mockClear();
+    expect(await closeSync()).toBe("unloaded");
+    expect(disconnectAndClear).not.toHaveBeenCalled();
+    expect(localStorage.getItem("caretook:sync-owner")).toBe("u1");
   });
 });
 
@@ -466,6 +488,7 @@ describe("clear: whose file it wipes", () => {
   beforeEach(() => {
     vi.stubGlobal("window", {});
     vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response("wasm")));
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     for (const f of [disconnectAndClear, closed, vacuumed]) f.mockReset().mockResolvedValue(undefined);
   });

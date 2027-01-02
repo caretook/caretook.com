@@ -18,6 +18,7 @@ import { holdCopy, releaseCopy, startWipe, takeOverSync } from "./copyHold";
 import { isOthersCopy, isTaken, isTokenOf, nextOwner, readOwner, uploadFor } from "./ownCopy";
 import { watchFileLocked } from "./fileLocked";
 import { releaseSyncLocksWhenCached } from "./pageCache";
+import { fetchSqlite } from "./sqliteFile";
 import { setStartupLocked } from "./startup";
 import { recordStream } from "./streamRecord";
 import { guardSyncSteps, hasGivenUpTurn, keepOwnStatus, watchSyncLocks, watchTurnOf } from "./syncTurn";
@@ -416,8 +417,17 @@ const deleteOpfsFile = () =>
  * (`FILE_TURN`); without Web Locks, one between them still loses its rows.
  * Throws, all else done, when the search index or the freed pages are left: a
  * sign-out is then wiped again (`finishOwedWipe`).
+ * On the web, with no database open, SQLite is fetched first: `unloaded`, nothing touched, when it can't be.
+ * PowerSync's worker would fail as a broken file does, or, its own script missing too, never answer.
  */
-export const clear = async (db: SyncDb | null, whose = wiping.whose ?? [readOwner()]): Promise<boolean> => {
+export const clear = async (
+  db: SyncDb | null,
+  whose = wiping.whose ?? [readOwner()],
+): Promise<boolean | "unloaded"> => {
+  if (!db && import.meta.env.BUILD_TARGET !== "native" && !(await fetchSqlite())) {
+    console.error("Couldn't load SQLite to clear the local database");
+    return "unloaded";
+  }
   const powersync = db?.powersync ?? (await createDatabase());
   const taken = () => isTaken(whose);
   const spare = () => letGo(powersync).then(() => false);
