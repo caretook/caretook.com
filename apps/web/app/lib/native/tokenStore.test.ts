@@ -39,6 +39,9 @@ vi.mock("capacitor-secure-storage-plugin", () => ({
 
 import { resetTokenCache, tokenStore } from "./tokenStore";
 
+/** The app's own storage, which goes with a deleted app as the keychain doesn't. */
+let stored: Map<string, string>;
+
 const runAs = (platform: "ios" | "android" | "web") => {
   vi.stubEnv("BUILD_TARGET", platform === "web" ? "web" : "native");
   vi.stubGlobal(
@@ -50,6 +53,13 @@ const runAs = (platform: "ios" | "android" | "web") => {
 beforeEach(() => {
   keychain.items.clear();
   resetTokenCache();
+  // An app opened before, unless a test installs it anew.
+  stored = new Map([["caretook:token-looked", "1"]]);
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => void stored.set(key, value),
+    removeItem: (key: string) => void stored.delete(key),
+  });
 });
 
 afterEach(() => {
@@ -114,6 +124,45 @@ describe("tokenStore", () => {
     keychain.get.mockClear();
     expect(await tokenStore.header()).toEqual({ authorization: "Bearer signed.token" });
     expect(keychain.get).not.toHaveBeenCalled();
+  });
+
+  describe("installed again on an iPhone whose keychain kept the last install's token", () => {
+    beforeEach(() => {
+      runAs("ios");
+      stored.clear();
+      keychain.items.set("caretook.session-token", "earlier.token");
+    });
+
+    it("drops that token, and keeps the one of whoever signs in next", async () => {
+      expect(await tokenStore.header()).toEqual({});
+      expect(keychain.items.size).toBe(0);
+      await tokenStore.set("signed.token");
+      resetTokenCache();
+      expect(await tokenStore.get()).toBe("signed.token");
+    });
+
+    it("never sends it while it can't be removed, and drops it at a later try", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      keychain.remove.mockRejectedValueOnce(new Error("errSecInteractionNotAllowed"));
+      expect(await tokenStore.readable()).toBe(false);
+      resetTokenCache();
+      expect(await tokenStore.get()).toBeNull();
+      expect(keychain.items.size).toBe(0);
+    });
+
+    it("keeps a sign-in made while it couldn't be removed", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      keychain.remove.mockRejectedValueOnce(new Error("errSecInteractionNotAllowed"));
+      expect(await tokenStore.readable()).toBe(false);
+      await tokenStore.set("signed.token");
+      resetTokenCache();
+      expect(await tokenStore.get()).toBe("signed.token");
+    });
+
+    it("keeps the token where the app's own storage keeps nothing, so can't tell", async () => {
+      vi.stubGlobal("localStorage", undefined);
+      expect(await tokenStore.get()).toBe("earlier.token");
+    });
   });
 
   it("tells Android's failing keystore, which answers as if nothing were stored, from an empty one", async () => {
