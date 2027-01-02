@@ -2,7 +2,7 @@
 // Spanish og-default.es.svg to PNGs beside them at 1200×630, in headless Chromium through Playwright, with
 // the site's typeface (apps/web/app/fonts/) so the words look as they do on
 // the site, and the horizon the SVG links to (components/brand/blue-ridge.svg)
-// put inline. Run it by hand after changing any, and commit the SVGs and PNGs:
+// put inline; the video page's card, og-video.svg, the same way. Run it by hand after changing any, and commit the SVGs and PNGs:
 //
 //   node scripts/build/share-image.mjs
 //
@@ -41,7 +41,7 @@ ${card.replace(HORIZON, `data:image/svg+xml;base64,${horizon}`)}`;
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
-  for (const name of ["og-default", "og-default.es"]) {
+  for (const name of ["og-default", "og-default.es", "og-video"]) {
     await page.setContent(pageOf(name));
     await page.evaluate(() => document.fonts.ready);
     const out = file(`public/${name}.png`);

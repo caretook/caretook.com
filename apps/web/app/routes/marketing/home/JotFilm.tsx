@@ -4,8 +4,10 @@ import { flushSync } from "react-dom";
 import { Button } from "~/components/ui/plain";
 import type { JotFilmContent } from "../sections/types";
 import { useSiteLanguage } from "../site/language";
+import { pagePath } from "../site/pages";
 import { HOME_FILM } from "../site/screenshotManifest";
 import still from "./jot-film.jpg";
+import { ShareLink } from "./ShareLink";
 
 const FRAME = "h-auto w-full rounded-4xl border border-(--line)";
 
@@ -21,6 +23,8 @@ const notPlayed = (error: unknown) => {
  * for, and it never plays by itself. Before that it is its still with our own Play under the jot
  * circle drawn on it: phones lay their own play button over the middle, on that circle. From the first play
  * the browser's own controls take over. The still alone until the film is uploaded.
+ *
+ * Under it, Share hands out the address of the video's own page (`/video`), from Home too.
  *
  * It starts muted. Our sound button comes under it with the first play, clear of the controls along its
  * bottom and the captions along its top, and follows the browser's own volume control.
@@ -86,11 +90,12 @@ export function JotFilm({ content, film = HOME_FILM }: { content: JotFilmContent
           </div>
         )}
       </div>
-      {/* Its room is there from the start, so Play moves nothing below. */}
-      <div className="mt-2 flex min-h-12 justify-center">
+      {/* Sound at the left edge, Share at the right: Share is there from the start, so nothing moves on Play. */}
+      <div className="mt-2 flex min-h-12 flex-wrap justify-end gap-x-2">
         {asked ? (
           <Button
             variant="ghost"
+            className="me-auto px-3"
             icon={silent ? VolumeX : Volume2}
             onClick={() => {
               const player = video.current;
@@ -103,6 +108,7 @@ export function JotFilm({ content, film = HOME_FILM }: { content: JotFilmContent
             {silent ? content.sound.on : content.sound.off}
           </Button>
         ) : null}
+        <ShareLink words={content.share} title={content.label} path={pagePath("video", language)} />
       </div>
       <details className="sr-only open:not-sr-only open:mt-2 focus-within:not-sr-only focus-within:mt-2">
         <summary className="min-h-12 cursor-pointer py-3 text-base font-semibold text-primary-ink hover:underline">

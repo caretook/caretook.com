@@ -52,5 +52,6 @@ export const layoutContentEs = {
     "delete-account": "Eliminar tu cuenta",
     accessibility: "Accesibilidad",
     support: "Apóyanos",
+    video: "Video",
   },
 } satisfies LayoutContent;

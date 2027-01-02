@@ -164,7 +164,7 @@ describe("the waitlist form", () => {
     vi.setSystemTime(Date.now() + MIN_FORM_MS + 500);
     await userEvent.click(screen.getByRole("button", { name: copy.submit }));
 
-    const thanks = screen.getByRole("status");
+    const thanks = screen.getByRole("status").filter({ hasText: copy.thanks.heading });
     await expect.element(thanks.getByText(copy.thanks.heading)).toBeVisible();
     await expect.element(thanks).toHaveAttribute("aria-live", "polite");
     expect(box()?.querySelector("form"), "the thanks replaces the form").toBeNull();
