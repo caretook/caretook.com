@@ -1,6 +1,6 @@
 {
   "name": "caretook",
-  "risaVersion": "0.69.2",
+  "risaVersion": "0.70.0",
   "pin": {
     "package": "risa"
   },
