@@ -28,10 +28,11 @@ const clearAnswers = (card: HTMLElement) => {
   const room = scroller.getBoundingClientRect();
   const hidden = answer.getBoundingClientRect().bottom + EDGE - room.bottom;
   const fade = parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0;
-  const above = card.getBoundingClientRect().top - room.top - fade;
+  const top = card.getBoundingClientRect().top - room.top;
+  // The answers come first: for them its edge may go under the fade.
+  if (hidden > 0 && top > 0) scroller.scrollTop += Math.min(hidden, top);
   // The last one was scrolled through (a photo over its question): the next is seen from its top.
-  if (above < 0) scroller.scrollTop += above;
-  if (hidden > 0 && above > 0) scroller.scrollTop += Math.min(hidden, above);
+  else if (top < fade) scroller.scrollTop += Math.max(top - fade, Math.min(top, hidden));
 };
 
 /**
