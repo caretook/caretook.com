@@ -4,7 +4,15 @@ import type { FoodField } from "./nutritionCheck";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_UNITS, nutritionDetailsZSchema } from "@caretook/data/schema";
 import { editRow, reviewRows } from "../scan/reviewRows";
-import { acceptFood, checkedFood, foodQuestions, foodRow, foodRules, nearTitles } from "./nutritionCheck";
+import {
+  acceptFood,
+  checkedFood,
+  foodQuestions,
+  foodRow,
+  foodRules,
+  nearTitles,
+  retakenFood,
+} from "./nutritionCheck";
 
 // A made-up oat cereal, a can of a made-up drink, and the group's own foods.
 
@@ -175,4 +183,47 @@ it("a past food is near by a whole word it shares, the most logged first", () =>
   expect(nearTitles(past("Oatmeal", "Oat Bread", "oat & honey crunch"), "Oat & Honey Crunch")).toEqual([
     "Oat Bread",
   ]);
+});
+
+describe("a food's panel photographed again from its check", () => {
+  it("has the new photo's numbers, and what the person answered as they left it", () => {
+    const { say, row } = check({ ...CEREAL, calories: { amount: 20, row: "Calories 20", doubt: true } });
+    say("name", "Crunch");
+    say("had", "2");
+    say("protein", "4 g");
+    const photo = {
+      ...CEREAL,
+      name: null,
+      nutrients: { ...CEREAL.nutrients, iron: { amount: 8, row: "Iron 8mg", doubt: true as const } },
+    };
+    const now = retakenFood(CEREAL, photo, row());
+    expect(now.scanned.name).toEqual(CEREAL.name);
+    expect(now.row.values).toMatchObject({
+      name: "Crunch",
+      had: "2",
+      calories: "230",
+      protein: "4 g",
+      iron: "8 mg",
+    });
+    expect(now.row.unsure).toEqual(["iron"]);
+  });
+});
+
+it("a can's size off its front is its amount, asked of nobody; a name no list has is typed, over the words read", () => {
+  const net = { volume: 355, row: "12 FL OZ (355 mL)" };
+  const drink: ScannedNutrition = {
+    ...CAN,
+    name: { text: "", rows: ["MADE-UP SMILES"] },
+    item: "drink",
+    servingsPerContainer: 1,
+    net,
+  };
+  const can = check(drink);
+  expect(can.open()).toEqual(["name", "had"]);
+  const [name] = can.asks();
+  expect(name).toMatchObject({ answers: [], typed: true, printed: "MADE-UP SMILES" });
+  can.say("name", "Fizz");
+  can.say("had", "1");
+  expect(can.saved()?.details).toMatchObject({ item: "drink", volume: 355 });
+  expect(check({ ...drink, servingsPerContainer: 12 }).open()).toContain("volume");
 });

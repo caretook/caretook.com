@@ -17,6 +17,7 @@ import { proposedSchedule } from "./directionsSchedule";
 import {
   FACTS_PANEL,
   factsIn,
+  factsSigns,
   type LineRead,
   listedName,
   nearListed,
@@ -311,6 +312,7 @@ export function medicationTarget({
         safe: [],
         lists: { listed: (line) => listedName(line, matchName), near: mended },
         signs: ["rxNumber", "refillsLeft", "lastFilledOn", "prescriberName"],
+        whole: factsSigns,
         look(text, reading) {
           const { nameRead: _, ...from } = rowsOf(text, reading.values);
           const values = { ...reading.values };

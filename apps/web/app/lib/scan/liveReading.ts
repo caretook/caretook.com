@@ -66,6 +66,8 @@ export type LiveReading<Key extends string> = {
   turn(): LiveTurn<Key> | null;
   /** "Keep scanning": another turn, with all that was read kept. Nothing for a target with no turn. */
   goOn(): void;
+  /** The last views, for another reader to go on with (`earlier`). */
+  recent(): readonly ScanText[];
 };
 
 /** How often a scan is read: the camera says only what changed, and a steady label changes nothing. */
@@ -74,17 +76,21 @@ export const READ_EVERY_MS = 200;
 const CLOCK_BY_MS = 2000;
 /** The most views looked at in one reading: with no reading for a while (a device in view) they would pile up. */
 const MOST_VIEWS = 6;
+/** So many of the last views go on to a reader that takes over: a front shown before its panel names the food. */
+const RECENT_VIEWS = 12;
 /** Looks that must have shown a kept word ("ER") for it to stand with no "?": a view held for two readings is two. */
 const KEPT_AFTER = 2;
 
 /**
  * A new scan. `knowsWord`: the target's, to tell where rows start from where the edge of view cut them.
  * `fillFirst`: what is read fills at once and stays (`FILL_FIRST`); `false` is the careful way, a field ticked
- * only after like readings and left empty when unsure.
+ * only after like readings and left empty when unsure. `earlier`: views another reader had of the same thing, which
+ * its turn counts first.
  */
 export function liveReading<Key extends string>(
   knowsWord?: KnowsWord,
   fillFirst: boolean = FILL_FIRST,
+  earlier: readonly ScanText[] = [],
 ): LiveReading<Key> {
   let gathered: Gathered = NOTHING_GATHERED;
   let numbered: Numbered = NOTHING_NUMBERED;
@@ -219,6 +225,8 @@ export function liveReading<Key extends string>(
   // A target with a turn: each view with other rows than the one before is one look, however long it is held.
   let turned: TurnState<Key> = NOT_TURNED;
   let looks: ScanText[] = [];
+  let before = earlier;
+  let recent: readonly ScanText[] = earlier;
   let lastLook = "";
   let turnOf: LiveTarget<Key>["turn"];
   /** What the gathered rows say of what the turn doesn't count: the directions, the type, the name as read. */
@@ -232,7 +240,10 @@ export function liveReading<Key extends string>(
       .join("\n");
     if (rows === lastLook) return;
     lastLook = rows;
-    if (lines.length) looks = [...looks, { lines, barcodes: [] }].slice(-MOST_VIEWS);
+    if (!lines.length) return;
+    const look = { lines, barcodes: [] };
+    looks = [...looks, look].slice(-MOST_VIEWS);
+    recent = [...recent, look].slice(-RECENT_VIEWS);
   };
   let wordsSince: number | null = null;
   const countLooks = (target: LiveTarget<Key>, at: number, known: boolean) => {
@@ -246,13 +257,15 @@ export function liveReading<Key extends string>(
       wordsSince !== null && at - wordsSince >= CLOCK_BY_MS && Object.keys(beneath.values).length > 0;
     const words = known || waited ? inView : 0;
     const blank = !inView;
-    for (const text of looks) {
+    const all = [...before, ...looks];
+    before = [];
+    for (const text of all) {
       const reading = readAlone(target, text.lines);
       for (const [key, value] of Object.entries<string | undefined>(reading.values) as [Key, string][])
         if (value.length > (aloneSaid[key]?.length ?? 0)) aloneSaid[key] = value;
       turned = turnStep(spec, turned, { at, words, blank, look: spec.look(text, reading) });
     }
-    if (!looks.length) turned = turnStep(spec, turned, { at, words, blank });
+    if (!all.length) turned = turnStep(spec, turned, { at, words, blank });
     looks = [];
   };
   /** The turn's reading, with what it doesn't count laid in from the rows gathered. */
@@ -336,6 +349,7 @@ export function liveReading<Key extends string>(
     },
     final: () => (turnOf ? turnSays(turnOf) : fillFirst ? asked(lookedFor) : finalReading(settled)),
     text,
+    recent: () => recent,
     turn: () => {
       if (!turnOf) return null;
       const {
@@ -350,6 +364,7 @@ export function liveReading<Key extends string>(
         photo,
         facts,
         frontUnread,
+        food,
       } = turnReading(turnOf, turned);
       const { phase, why } = turned;
       return {
@@ -365,6 +380,7 @@ export function liveReading<Key extends string>(
         ...(photo && { photo }),
         ...(facts && { facts }),
         ...(frontUnread && { frontUnread }),
+        ...(food && { food }),
         stands: turnOf.vital.filter((key) => turned.past?.stood[key] && !reading.doubt?.includes(key)),
       };
     },

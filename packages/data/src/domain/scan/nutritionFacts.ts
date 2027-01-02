@@ -2,7 +2,7 @@ import type { Nutrient, NUTRIENTS } from "../../db/schema/timeline/nutrition";
 import type { ML_PER_FL_OZ } from "../../db/schema/timeline/vitals";
 import type { ScanBox, ScanLine } from "./scanText";
 
-import { amountIn, FACTS_PANEL, nameNear, servingIn } from "./factsPanel";
+import { amountIn, FACTS_PANEL, nameNear, panelSigns, type PanelSigns, servingIn } from "./factsPanel";
 import { lettersApart } from "./gatherLines";
 
 // The rows of a Nutrition Facts panel: what a package's food has in one serving. A standard US panel of one column
@@ -38,7 +38,7 @@ export type NutritionValue = {
 export type NutritionRead = {
   /** Why none of its rows is read: it has more than one column of amounts. */
   unread?: "columns";
-  serving?: { text: string; row?: string };
+  serving?: { text: string; row?: string; doubt?: true };
   servingsPerContainer?: number;
   calories?: NutritionValue;
   nutrients: Partial<Record<Nutrient, NutritionValue>>;
@@ -143,6 +143,21 @@ const piecesOf = (text: string) =>
     .replace(/(\d\s*%)\s+(?=\p{L})/gu, "$1•")
     .split(/[•·|]/)
     .filter((piece) => piece.trim());
+
+/** The signs of a Nutrition Facts panel: whole from its heading to its footnote, or an ingredients list under it. */
+export function nutritionSigns(lines: readonly ScanLine[], frame: ScanBox): PanelSigns {
+  const placed = lines.flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
+  const head = headingOf(placed) as Placed | undefined;
+  const end =
+    head &&
+    placed
+      .filter(
+        (line) =>
+          ENDS.test(line.text) && middle(line) > middle(head) + head.box.height && !isBesidePanel(line, head),
+      )
+      .sort((a, b) => middle(a) - middle(b))[0];
+  return panelSigns(placed, head, end, frame);
+}
 
 type Placed = ScanLine & { box: ScanBox };
 const middle = ({ box }: Placed) => box.y + box.height / 2;
@@ -298,6 +313,28 @@ export function servingVolume(serving: string): number | null {
   const [ml, liters, ounces] = [of("mls?"), of("l"), of(String.raw`fl\.?\s*oz`)];
   const volume = ml ?? (liters !== null ? liters * 1000 : ounces !== null ? ounces * FL_OZ : null);
   return volume ? Math.round(volume) : null;
+}
+
+/** Whether a serving says what it weighs: no drink's does. */
+export const servingWeighs = (serving: string): boolean => /\d\s*(?:g|grams?|oz)(?!\p{L})/iu.test(serving);
+
+/** How much is in the package, off its front: its volume in mL, and the printed line. */
+export type NetContents = { volume: number; row: string };
+/** A volume beside one of these is no package's: a claim's, a serving's, or one can's of several. */
+const NO_NET =
+  /\bper\b|\bpor\b|serving|porci|makes|\beach\b|\bpack\b|\b(?:cans|bottles|latas|botellas)\b|\d\s*[x×]\s*\d|\d\s*m?c?g\b/i;
+/** Less than this is a misreading ("2 FL OZ" of "12"), or a taste. */
+const NET_LEAST = 50;
+/** The package's volume as its front prints it, its mL before its fluid ounces; none where two lines say two. */
+export function netContentsIn(lines: readonly ScanLine[]): NetContents | null {
+  const all = lines.flatMap(({ text }) => {
+    if (NO_NET.test(text)) return [];
+    const volume = servingVolume(text.replace(/\b(?:liters?|litres?|litros?)\b/gi, "L"));
+    return volume && volume >= NET_LEAST ? [{ volume, row: text }] : [];
+  });
+  const printed = all.filter(({ row }) => /\d\s*ml(?!\p{L})/iu.test(row));
+  const [first, ...others] = printed.length ? printed : all;
+  return first && others.every(({ volume }) => volume === first.volume) ? first : null;
 }
 
 /** So many of a panel's rows, its calories among them, are a panel though its heading isn't read. Never what proves one. */

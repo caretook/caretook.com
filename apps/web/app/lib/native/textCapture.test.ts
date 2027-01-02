@@ -168,9 +168,13 @@ describe("text capture", () => {
     plugin.photo.mockResolvedValueOnce({ failed: "the lens said MADE-UP WORDS", times: { scanner: 700 } });
     expect(await capture.takeStill()).toBe("again");
     expect(warned.mock.calls).toEqual([["The camera gave no still", "failed"]]);
+    // One nobody tapped for, the camera not at rest yet: nothing failed.
+    plugin.photo.mockResolvedValueOnce({ failed: "unsettled" });
+    expect(await capture.takeStill({ settled: true })).toBe("unsettled");
+    expect(warned).toHaveBeenCalledTimes(1);
     plugin.photo.mockResolvedValueOnce({ data: btoa("abc"), width: 4000, height: 3000, by: "own" });
     const still = await capture.takeStill();
-    if (!still || still === "again") throw new Error("no still");
+    if (!still || typeof still === "string") throw new Error("no still");
     expect([still.picture.size, still.picture.type, still.pixels]).toEqual([3, "image/jpeg", 12_000_000]);
     warned.mockRestore();
   });
@@ -182,7 +186,7 @@ describe("text capture", () => {
       for (let tap = 0; tap < 20; tap += 1) {
         plugin.photo.mockResolvedValueOnce({ data: btoa("abc"), width: 4000, height: 3000 });
         const came = await capture.takeStill();
-        expect(came && came !== "again" && came.pixels).toBe(12_000_000);
+        expect(came && typeof came !== "string" && came.pixels).toBe(12_000_000);
         plugin.photo.mockRejectedValueOnce(new Error("made up"));
         expect(await capture.takeStill()).toBeNull();
         // A camera that says nothing: the page has its answer at the limit, and not a moment before.
