@@ -81,7 +81,8 @@ const wholePhotos = (folder, photos) =>
  * too; every other goes to `dir` whole.
  * One that can't be read as a recording is copied as it is to the folder's `unreadable`, named in `unread`, and
  * left on the phone: never named to it, so the phone never deletes what nobody could read. One whose photos don't
- * all come whole is not kept either, and stays on the phone (`left`). The filled sheets come
+ * all come whole is not kept either, and stays on the phone (`left`); where one is gone from the phone it never
+ * will be, so its text is copied to `unreadable` as it is (`gone`). The filled sheets come
  * too, whether or not there is a recording (`sheets`, their own counts). Answers the counts. `wanted`: the iPhone
  * meant, by name or id (`connectedPhone`).
  */
@@ -105,6 +106,7 @@ export async function pull(run, dir, committed, wanted = null) {
     unreadable: 0,
     unread: [],
     left: [],
+    gone: [],
     photos: 0,
   };
   // What a pull that was killed left: each piece can hold a label's words.
@@ -133,10 +135,13 @@ function fetchFolder({ run, phone, dir, committed, temp, counts, folder, listed 
     // The photos first: a recording is here once its own file is.
     const { photos = [] } = parsed.recording;
     if (!wholePhotos(dir, photos)) {
-      const there = photos.every(({ file }) => listed.includes(file));
-      if (there)
-        for (const { file } of photos) copyFromPhone(run, phone, `${folder}/${file}`, join(temp, file));
-      if (!there || !wholePhotos(temp, photos)) {
+      if (!photos.every(({ file }) => listed.includes(file))) {
+        keepUnreadable(dir, name, join(temp, name));
+        counts.gone.push(name);
+        continue;
+      }
+      for (const { file } of photos) copyFromPhone(run, phone, `${folder}/${file}`, join(temp, file));
+      if (!wholePhotos(temp, photos)) {
         counts.left.push(name);
         continue;
       }
@@ -195,7 +200,10 @@ export const unreadLine = (dir, unread) =>
 
 /** What a pull says of the recordings whose photos didn't come whole, by name. */
 export const leftLine = (left) =>
-  `${left.length} stayed on the phone, with a photo missing there or not whole: ${left.join(", ")}. Run scan:pull again.`;
+  `${left.length} stayed on the phone, with a photo that didn't come whole: ${left.join(", ")}. Run scan:pull again.`;
+/** What a pull says of the recordings with a photo that is gone from the phone, by name. */
+export const goneLine = (dir, gone) =>
+  `${gone.length} on the phone lost a photo there, which no pull can bring: ${gone.join(", ")}. Each stays on the phone, and a copy of it without its photos lies in ${join(dir, UNREADABLE_FOLDER)}.`;
 
 const many = (count) => `${count} recording${count === 1 ? "" : "s"}`;
 
@@ -212,7 +220,7 @@ export async function main(
   }
   const { wanted, args } = phoneArg(argv);
   if (args.length) throw new Error('usage: scan:pull [--phone "<name>"] | --forget [<file>]');
-  const { onPhone, written, printed, already, unread, left, photos, sheets } = await pull(
+  const { onPhone, written, printed, already, unread, left, gone, photos, sheets } = await pull(
     run,
     dir,
     committed,
@@ -237,6 +245,7 @@ export async function main(
     );
   if (unread.length) say(unreadLine(dir, unread));
   if (left.length) say(leftLine(left));
+  if (gone.length) say(goneLine(dir, gone));
   say(`${rawNames(dir).length} here in all. Now open Label check on the phone once: that clears its copies.`);
 }
 
