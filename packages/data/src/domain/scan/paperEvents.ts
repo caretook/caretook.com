@@ -514,7 +514,21 @@ function byLabel(words: string) {
 }
 /** Who somebody is, as a paper's head says it. */
 const PERSONAL =
-  /^(?:(?:fe)?male|married|single|widow(?:ed|er)?|divorced|english|spanish|mujer|hombre|femenino|masculino|casad[oa]|solter[oa]|viud[oa])$/iu;
+  /^(?:(?:fe)?male|married|single|widow(?:ed|er)?|divorced|english|spanish|mother|father|wife|husband|spouse|daughter|son|retired|medicare|medicaid|mujer|hombre|femenino|masculino|casad[oa]|solter[oa]|viud[oa]|madre|padre|espos[oa]|hij[oa]|jubilad[oa])$/iu;
+/** Words of a line that tells of somebody, or how to get there, and never what a visit is. */
+const TELLS_OF =
+  /(?<!\p{L})(?:is|are|has|have|lives?|language|interpreter|insurance|allerg\p{L}*|none|floor|parking|entrance|es|est[aá]|tiene|vive|idioma|int[eé]rprete|seguro|al[eé]rgi\p{L}*)(?!\p{L})/iu;
+/** Whether a line under a visit's place may be what the visit is: a few words with no number, label or order in them. */
+const mayName = (line: string) => {
+  const words = line.split(/\s+/);
+  return (
+    /^\p{Lu}/u.test(line) &&
+    words.length <= 5 &&
+    !/[\d:;.!?]/.test(line) &&
+    !words.some((word) => PERSONAL.test(word)) &&
+    ![TELLS_OF, TELLS, PLACE, OTHER_THING, MEDICINE].some((one) => one.test(line))
+  );
+};
 /** Words that name a visit by themselves: what or whom it is, or one word alone ("Podiatry"). */
 const isVisitWords = (words: string) =>
   [TO_KEEP, GOES_TO].some((one) => one.test(words)) ||
@@ -522,6 +536,37 @@ const isVisitWords = (words: string) =>
 /** What happened or how somebody is, which names no visit beside it. */
 const tellsPast = (sentence: string) =>
   STORY.test(sentence) || (WAS.test(sentence) && !TO_KEEP.test(sentence));
+
+/** A line that opens with who was seen, or that they were: "Seen 11/3/2030 for knee pain". */
+const SEEN = /^(?:last )?(?:seen|vist[oa]|atendid[oa])(?!\p{L})/iu;
+/** Whether a sentence tells of a day before `than`, and prints no later one. */
+const tellsEarlier = (sentence: string, than: string, foreign: PaperDates) => {
+  if (!than || !(SEEN.test(sentence) || tellsPast(sentence))) return false;
+  const days = momentsAndRest(sentence, { foreign }).moments.flatMap(({ day }) => day ?? []);
+  return days.length > 0 && days.every((day) => day < than && tellsYear(sentence, day, foreign));
+};
+/** A line without the clause that tells of a day before `than`, and what follows it: "Cardiology, last seen 11/3/2030". */
+const cutEarlier = (line: string, than: string, foreign: PaperDates) => {
+  for (const at of [0, ...[...line.matchAll(/[,;(]\s*/g)].map((mark) => mark.index + mark[0].length)])
+    if (tellsEarlier(line.slice(at), than, foreign)) {
+      const clause = line.slice(at).split(/[,;(]/)[0]!;
+      if (SEEN.test(clause) || tellsPast(clause)) return line.slice(0, at).replace(/[\s,;(]+$/u, "");
+    }
+  return line;
+};
+/** A visit's line without what it tells of an earlier day: "3/9/2031 Seen 11/3/2030 for knee pain". */
+const withoutEarlier = (sentence: string, foreign: PaperDates) => {
+  for (const gap of [...sentence.matchAll(/\s+/g)].slice(0, 8).reverse()) {
+    const head = sentence.slice(0, gap.index);
+    const { moments, rest } = momentsAndRest(head, { foreign });
+    const [moment] = moments;
+    if (moments.length !== 1 || !moment?.day || wordsOf(rest)) continue;
+    const told = sentence.slice(gap.index).replace(/^[\s,:–—-]+/u, "");
+    const kept = cutEarlier(told, moment.day, foreign);
+    return kept === told ? sentence : `${head} ${kept}`.trim();
+  }
+  return sentence;
+};
 
 /** How far over a visit its own name may stand. */
 const NAME_ABOVE = 8;
@@ -592,7 +637,11 @@ type Item = {
   empty: boolean | "maybe";
   /** What tells a visit with no day. */
   sentences: readonly string[];
+  /** The line under its place that may be its name, where nothing else says one. */
+  mayBe?: string;
 };
+/** A row of what comes next, with the words that may name it. */
+type NextRow = ScanRow<PaperFindField> & { mayBe?: string };
 /** A printed row; `box`: whether the box it stood behind is ticked, null with none; `line`: the last that wrapped into it; `soon`: a cell of its own that says when, with no day. */
 type Printed = { text: string; place?: string; box: boolean | null; line?: string; soon?: string };
 /** A table's cell that says when a visit with no day is to be. */
@@ -730,9 +779,17 @@ function nextRows(
         [last, over] = [null, null];
         continue;
       }
-      for (const { sentence, maybe } of (part.loose ? proseSentences : sentencesOf)(text).flatMap((one) =>
-        visitsIn(one, how),
+      for (const { sentence: line, maybe } of (part.loose ? proseSentences : sentencesOf)(text).flatMap(
+        (one) => visitsIn(withoutEarlier(one, foreign), how),
       )) {
+        // What a visit's text tells of an earlier day is no visit, and no name: it leaves the one over it as it is.
+        const above: Item | null = last;
+        const visitDay: string =
+          above?.kind === "visit" ? (above.row.reading.values.when ?? "").slice(0, 10) : "";
+        const latest = [end ?? top ?? "", visitDay].sort().at(-1)!;
+        const cut = part.loose ? line : cutEarlier(line, latest, foreign);
+        if (!cut) continue;
+        const sentence: string = visitDay ? cut : line;
         const { moments, rest } = momentsAndRest(sentence, how);
         const [moment] = moments.filter(({ day }) => day);
         // Under a heading that may hold other things, a day gone by is another thing's, and so may one with no year be.
@@ -889,6 +946,13 @@ function nextRows(
             };
             continue;
           }
+          // Not plainly a visit's words, but nothing else may say what it is: kept until the rows are whole.
+          const asLine = sentence.replace(/\.$/, "");
+          if (!values.name && values.where && !named && !moments.length && !visit.mayBe && mayName(asLine)) {
+            visit.mayBe = asLine;
+            visit.row = { ...visit.row, source: `${visit.row.source}\n${sentence}` };
+            continue;
+          }
           // Other words with an hour, and nobody else's name: it may be this visit's.
           if (one && (!named || again) && !visit.row.doubt)
             visit.row = {
@@ -919,13 +983,11 @@ function nextRows(
     if (values.name || !values.who) return { ...item, row };
     return { ...item, row: { ...row, reading: { ...row.reading, values: { ...values, name: values.who } } } };
   });
-  return named.flatMap(({ row: { byField, ...row }, empty }) =>
-    !empty
-      ? [{ ...row, ...(byField && { byField }) }]
-      : empty === true && parts.some(({ ticks }) => ticks)
-        ? []
-        : [{ ...row, doubt: "unsure" as const }],
-  );
+  return named.flatMap(({ row: { byField, ...row }, empty, mayBe }): NextRow[] => {
+    const whole = { ...row, ...(mayBe && { mayBe }) };
+    if (!empty) return [{ ...whole, ...(byField && { byField }) }];
+    return empty === true && parts.some(({ ticks }) => ticks) ? [] : [{ ...whole, doubt: "unsure" as const }];
+  });
 }
 
 /** What a labelled line under a visit gives it, or null where the visit has it already: the line is another's. */
@@ -1143,7 +1205,7 @@ function isNamedBy(
   );
 }
 /** The rows with each such visit in one: its nameless row takes the name of the row that says what it was for. */
-function namedByOther(rows: readonly ScanRow<PaperFindField>[]) {
+function namedByOther(rows: readonly NextRow[]): NextRow[] {
   const gone = new Set<ScanRow<PaperFindField>>();
   const whole = rows.map((row) => {
     const named = rows.filter((other) => isNamedBy(row, other));
@@ -1152,12 +1214,31 @@ function namedByOther(rows: readonly ScanRow<PaperFindField>[]) {
     if (!other || named.length > 1 || gone.has(other)) return row;
     gone.add(other);
     // Whichever says the hour: a day alone never takes the other's away.
-    const when = [row, other].map((one) => one.reading.values.when).find((one) => one?.includes("T"));
+    const hour = [row, other].find((one) => one.reading.values.when?.includes("T"));
+    const when = hour?.reading.values.when;
     const values = { ...other.reading.values, ...row.reading.values, ...(when && { when }) };
-    return { ...row, reading: { ...row.reading, values }, source: `${row.source}\n${other.source}` };
+    const source = `${row.source}\n${other.source}`;
+    if (hour !== other) return { ...row, reading: { ...row.reading, values }, source };
+    // An hour the other row doubts stays doubted here: by its field alone only where neither doubts more.
+    const { byField: _, ...bare } = row;
+    const doubts = [row, other].filter((one) => one.doubt);
+    return {
+      ...bare,
+      reading: { values, unsure: [...new Set([...row.reading.unsure, ...other.reading.unsure])] },
+      source,
+      ...(doubts[0] && { doubt: doubts[0].doubt }),
+      ...(doubts.length > 0 && doubts.every((one) => one.byField) && { byField: true as const }),
+    };
   });
   return whole.filter((_, at) => !gone.has(rows[at]!));
 }
+/** A visit that nothing else names, or only whom it is with, by the line under its place, which waits for a look. */
+const namedByLine = ({ mayBe, ...row }: NextRow): ScanRow<PaperFindField> => {
+  const { values } = row.reading;
+  if (!mayBe || (values.name && values.name !== values.who)) return row;
+  const { byField: _, ...bare } = row;
+  return { ...bare, reading: { ...row.reading, values: { ...values, name: mayBe } }, doubt: "unsure" };
+};
 /**
  * The stay a paper is about, the visits it prints a day for and what it says to book, in the paper's order. Then what
  * it says of them where nobody knows its heading to speak of them: for a look, and none the paper says elsewhere too.
@@ -1181,7 +1262,7 @@ export function paperEvents(
       .map(({ byField: _, ...row }) => ({ ...row, doubt: "unsure" as const })),
     ...toldRows(parts, day, foreign),
   ];
-  const all = [...found];
+  const all: NextRow[] = [...found];
   for (const row of more) if (!all.some((one) => isSaidTwice(one, row))) all.push(row);
-  return [...stayRow(parts, foreign), ...namedByOther(all)];
+  return [...stayRow(parts, foreign), ...namedByOther(all).map(namedByLine)];
 }
