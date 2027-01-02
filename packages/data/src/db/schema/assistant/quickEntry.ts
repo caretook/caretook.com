@@ -55,7 +55,11 @@ import {
 } from "../../../domain/assistant/quickEntryFractions";
 import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
 import { spokenAsDigits } from "../../../domain/assistant/quickEntrySpokenNumbers";
-import { settleCorrections, wholePressure } from "../../../domain/assistant/quickEntryCorrection";
+import {
+  settleCorrections,
+  THEIR_PEOPLE,
+  wholePressure,
+} from "../../../domain/assistant/quickEntryCorrection";
 import { foldSearchText } from "../../../domain/search/search";
 import { readLabLine } from "../../../domain/labs/labLine";
 import { TODO_LIMITS } from "../todos/todo";
@@ -8017,6 +8021,7 @@ const isPlainDoseWord = (tokens: readonly Token[], i: number, names?: (word: str
  * The doses told with one before "and", "with" or "plus" and a dose whose time ends the line, given then too:
  * "gave metformin and lisinopril at 8". Not one with a time or a verb of its own, nor "then lisinopril at 8",
  * nor one with more told of it, which may say when: "gave metformin now and lisinopril at 8"; every word of the first must be one known to say no time.
+ * Commas alone join a list of three or more ("gave metformin, metoprolol, lisinopril at 8"); of two the first may be now.
  */
 const shareTime = (chunk: string, reads: readonly ReadCandidate[], context: QuickEntryContext) => {
   const theirs = namesMedicationWord(context);
@@ -8028,21 +8033,57 @@ const shareTime = (chunk: string, reads: readonly ReadCandidate[], context: Quic
     return r.lead && action && "occurredAt" in action ? action.occurredAt : doseTimeOf(r.part);
   };
   const isGiven = (r: ReadCandidate) => !!r.lead || best(r.part).actions[0]?.type === "logDose";
+  // "lisinopril was given and metformin at 8": the first is told whole before the second.
+  const isTold = (r: ReadCandidate) => {
+    const first = tokenize(r.text);
+    const name = first.findIndex((t) => names(t.w));
+    return first.some((t, i) =>
+      i < name
+        ? DOSE_VERBS[t.w] === undefined &&
+          (!DOSE_FILLER.has(t.w) || /^(?:just|at|on|in|for|with)$/.test(t.w)) &&
+          !isPlainDoseWord(first, i, names)
+        : !isPlainDoseWord(first, i, names) || Object.hasOwn(DOSE_VERBS, t.w),
+    );
+  };
+  const wentOtherwise = (one: ReadCandidate, other: ReadCandidate) => {
+    const [a, b] = [one, other].map((r) => best(r.part).actions[0]);
+    return a?.type === "logDose" && b?.type === "logDose" && a.status !== b.status;
+  };
+  const medicationOf = (r: ReadCandidate) => {
+    const action = best(r.part).actions[0];
+    return action?.type === "logDose" ? action.medicationId : null;
+  };
+  const betweenAt = (k: number) => chunk.slice(reads[k - 1]!.end, reads[k]!.start);
+  /** Whether the dose at `k` ends three or more told with commas alone, from the one that opens the list. */
+  const endsList = (k: number) => {
+    let from = k;
+    const told = new Set([medicationOf(reads[k]!)]);
+    while (from > 0 && /^\s*,\s*$/.test(betweenAt(from))) {
+      const one = reads[from - 1]!;
+      // One with a verb of its own opens the list: "gave metformin, gave metoprolol, lisinopril at 8".
+      const next = tokenize(reads[from]!.text);
+      if (from < k && next.some((t) => Object.hasOwn(DOSE_VERBS, t.w))) break;
+      if (!isGiven(one) || wentOtherwise(one, reads[k]!) || saysTime(one.text) || isTold(one)) return false;
+      // The same one again at one time would be read as one dose.
+      const medication = medicationOf(one);
+      if (medication && told.has(medication)) return false;
+      told.add(medication);
+      from--;
+    }
+    // "currently giving metformin, …": what stands before the first may say when.
+    return k - from >= 2 && (from === 0 || isGiven(reads[from - 1]!));
+  };
   const shared = new Set<ReadCandidate>();
   for (let k = reads.length - 1; k > 0; k--) {
     const piece = reads[k]!;
     const before = reads[k - 1]!;
-    const action = best(piece.part).actions[0];
-    const earlier = best(before.part).actions[0];
-    if (!isGiven(piece) || !isGiven(before)) continue;
-    if (action?.type === "logDose" && earlier?.type === "logDose" && action.status !== earlier.status)
-      continue;
-    const between = chunk.slice(before.end, piece.start);
+    if (!isGiven(piece) || !isGiven(before) || wentOtherwise(before, piece)) continue;
+    const between = betweenAt(k);
     // In "metformin, metoprolol and lisinopril at 8" the comma joins one to a list that shares its time.
     const linked =
       piece.joins ||
       /^\s*,?\s*(?:and|&|\+)\s*$/i.test(between) ||
-      (shared.has(piece) && /^\s*,\s*$/.test(between));
+      (/^\s*,\s*$/.test(between) && (shared.has(piece) || endsList(k)));
     if (!linked || saysTime(before.text) || timeOf(before) !== context.now.toISOString()) continue;
     const tokens = tokenize(piece.text);
     const words = tokens.map((t) => t.w);
@@ -8050,19 +8091,9 @@ const shareTime = (chunk: string, reads: readonly ReadCandidate[], context: Quic
     // Nor "at 8am for swelling since Monday", whose day is the reason's.
     // Only a medication with its amount and the time: "and skippd lisinopril last night" tells its own story.
     const plain = tokens.every((_, i) => !!own?.used.has(i) || isPlainDoseWord(tokens, i, names));
-    // "lisinopril was given and metformin at 8": the first is told whole before the second.
-    const first = tokenize(before.text);
-    const name = first.findIndex((t) => names(t.w));
-    const told = first.some((t, i) =>
-      i < name
-        ? DOSE_VERBS[t.w] === undefined &&
-          (!DOSE_FILLER.has(t.w) || /^(?:just|at|on|in|for|with)$/.test(t.w)) &&
-          !isPlainDoseWord(first, i, names)
-        : !isPlainDoseWord(first, i, names) || Object.hasOwn(DOSE_VERBS, t.w),
-    );
     // "currently giving metformin and lisinopril at 8": what stands before the first may say when, too.
     if (k > 1 && !isGiven(reads[k - 2]!)) continue;
-    if (!plain || told) continue;
+    if (!plain || isTold(before)) continue;
     const at = timeOf(piece);
     // "and at 8 lisinopril" is lisinopril's alone.
     if (own ? Math.min(...own.used) <= words.findIndex(names) : !shared.has(piece)) continue;
@@ -8409,6 +8440,13 @@ const OWN_SUBJECT = new RegExp(
   "iu",
 );
 
+/** … and one that opens with who it is about: "Mom slept well.", not "Mom too." or "Mom had two", how much it was. */
+const OWN_PERSON = new RegExp(
+  String.raw`^(?:${THEIR_PEOPLE.join("|")})\s+(?!(?:and|or|too|also|only|again)(?![\p{L}\p{N}]))` +
+    String.raw`(?!.*(?<![\p{L}\p{N}])(?:\d|one|two|three|four|five|half)(?!\p{L}))\p{L}`,
+  "iu",
+);
+
 /** What a part's best reading logs: its kind, the medication, pass, vitals or providers it names, its status and time. */
 const entryOf = (part: QuickEntryPart) => {
   const { kind, actions } = best(part);
@@ -8449,6 +8487,8 @@ const mayJoin = (
   read.every(addsNothing) &&
   (run.every(addsNothing) ||
     (!OWN_SUBJECT.test(sentence.chunk) &&
+      // After one not given it may be why: "Skipped metformin. Mom was asleep."
+      !(OWN_PERSON.test(sentence.chunk) && run.length > 0 && doseStatusOf(run.at(-1)!) === "given") &&
       !saysDose(sentence.chunk, context) &&
       !(opensNegated(sentence) && mentionsMedication(sentence, context)) &&
       tokenize(sentence.chunk).length <= DETAIL_WORDS));
@@ -8618,14 +8658,50 @@ const namesMedicationWord = (context: QuickEntryContext) => (word: string) =>
   matchMedications(context, [{ raw: word, w: word }], [0]).length > 0;
 
 /** Who a line of care is about, as it opens: "Mom walked …", "This morning she walked …", "My wife walked …". */
-const ABOUT_THEM =
-  /^(?:(?:this|in|the|at|on|today|yesterday|tonight|earlier|later|last|night|morning|afternoon|evening|after|before|breakfast|lunch|dinner|ok|so|um|and|then|my|our|\d[\d:]*(?:[ap]m)?|[ap]m)[\s,]+)*(?:she|he|mom|mum|mommy|mama|dad|daddy|papa|mother|father|wife|husband|gran|granny|grandma|grandpa|nana|client|patient|resident)(?![\p{L}\p{N}'’])(?!\s+(?:and|or|&)\s)/iu;
+const ABOUT_THEM = new RegExp(
+  String.raw`^(?:(?:this|in|the|at|on|today|yesterday|tonight|earlier|later|last|night|morning|afternoon|evening|after|before|breakfast|lunch|dinner|ok|so|um|and|then|my|our|\d[\d:]*(?:[ap]m)?|[ap]m)[\s,]+)*(?:she|he|${THEIR_PEOPLE.join("|")})(?![\p{L}\p{N}'’])(?!\s+(?:and|or|&)\s)`,
+  "iu",
+);
 /** Words that say a thing didn't happen, may, is somebody's word, or was of another time or person. */
 const NOT_PLAINLY =
   /(?<![\p{L}\p{N}])(?:no|not|never|none|nor|without|\p{L}+n['’]?t|if|unless|whether|can|could|may|might|will|would|should|when(?:ever)?|always|usually|often|sometimes|says?|said|tells?|told|thinks?|thought|asked|reports?|reported|denie[sd]|worr\p{L}+|afraid|last\s+(?:week|month|year|time)|ago|used\s+to|i|i['’]\p{L}+|im|ive|me|my|we|we['’]\p{L}+|us|our)(?![\p{L}\p{N}])/iu;
+/**
+ * The symptom stems that don't say how somebody was after something: nouns ("pain", "fever"), an injury ("got hurt"),
+ * the cold ("chilly") and crying ("sob").
+ */
+const NOT_HOW_ONE_WAS = new Set<string>([
+  "pain",
+  "ache",
+  "headache",
+  "migraine",
+  "rash",
+  "insomnia",
+  "fever",
+  "tremor",
+  "heartburn",
+  "reflux",
+  "low mood",
+  "diarrh",
+  "threw up",
+  "burning",
+  "hurt",
+  "chill",
+  "sob",
+] satisfies (typeof SYMPTOM_STEMS)[number][]);
+/** The other stems as words for how somebody was: "dizz" as "dizzy", "fatigu" as "fatigued", "itch" as "itching". */
+const HOW_ONE_WAS = SYMPTOM_STEMS.filter((stem) => !NOT_HOW_ONE_WAS.has(stem))
+  .map((stem) => (stem === "lightheaded" ? "light[- ]?headed" : stem.replaceAll(" ", "\\s+")))
+  .join("|");
 /** How the person was after what a line tells: "… and was dizzy after", "…, then she felt a bit nauseous". */
-const WAS_AFTER =
-  /(?:\s*,\s*(?:(?:and|but)\s+)?(?:then\s+)?|\s+(?:and|but)\s+(?:then\s+)?|\s+then\s+)((?:she|he)\s+)?(?:was|felt|got|looked|seemed)\s+(?:(?:a\s+(?:bit|little)|very|really|so|pretty|quite|super|extremely|slightly|kind\s+of|kinda)\s+)?(dizzy|light[- ]?headed|faint|nauseous|nauseated|tired|fatigued|exhausted|weak|confused|disoriented|anxious|agitated|restless|itchy|swollen|shaky|achy|sore|feverish|sweaty|tearful|drowsy|sleepy|lethargic|groggy|unwell|sick|stiff|breathless|short\s+of\s+breath)(?:\s+(?:right\s+)?after(?:wards?)?)?\s*[.!]*$/iu;
+const WAS_AFTER = new RegExp(
+  "(?:\\s*,\\s*(?:(?:and|but)\\s+)?(?:then\\s+)?|\\s+(?:and|but)\\s+(?:then\\s+)?|\\s+then\\s+)((?:she|he)\\s+)?" +
+    "(?:was|felt|got|looked|seemed)\\s+" +
+    "(?:(?:a\\s+(?:bit|little)|very|really|so|pretty|quite|super|extremely|slightly|kind\\s+of|kinda)\\s+)?" +
+    // "was confusing", "was exhausting": how the thing was.
+    `((?!(?:confus|exhaust|depress|agitat)ing)(?:${HOW_ONE_WAS})(?:y|e?d|ous|ated|ing)?)` +
+    "(?:\\s+(?:right\\s+)?after(?:wards?)?)?\\s*[.!]*$",
+  "iu",
+);
 
 /** Somebody else a line names, whom "she" or "he" after it may mean: a relative, a helper, a name within a sentence. */
 const SOMEBODY_ELSE =
@@ -8633,14 +8709,26 @@ const SOMEBODY_ELSE =
 const NAMED_WITHIN = /\p{Ll}[,;]?\s+\p{Lu}\p{Ll}/u;
 /**
  * A place by its name, where somebody went or was: "walked to Target", "sat in Central Park"; not "talked to Ann",
- * "waved at Ann", "went to Ann's".
+ * "waved at Ann", "confided in Ann", "went to Ann's".
  */
 const AT_A_PLACE = new RegExp(
   "(?<=(?<![\\p{L}\\p{N}])(?:" +
     "(?:walk\\p{L}*|went|go|drove|ran|rode|flew|travell?ed|hiked|jogged|strolled|got|been|trip)\\s+(?:back\\s+|over\\s+|down\\s+|up\\s+)?(?:to|into|around|through)" +
-    "|in|(?<!(?:look|wav|yell|smil|shout|laugh|star|glanc|mad|angry|upset)\\p{L}*\\s+)at" +
+    "|(?<!(?<![\\p{L}\\p{N}])(?:confid|believ|trust|faith|interest|disappoint|delight)\\p{L}*\\s+)in|(?<!(?<![\\p{L}\\p{N}])(?:" +
+    "look|wav|yell|smil|shout|laugh|star|glanc|scream|snap|swear|swore|curs|growl|hiss|bark|lash|point|nod|grin|frown" +
+    "|scowl|mad|angry|upset|furious|annoyed)\\p{L}*\\s+(?:back\\s+|out\\s+)?)at" +
     ")\\s+(?:the\\s+)?)\\p{Lu}[\\p{L}\\p{N}&-]*(?:\\s+\\p{Lu}[\\p{L}\\p{N}&-]*)*(?!['’]s?)(?![\\p{L}\\p{N}])",
   "gu",
+);
+/** First names many have that are no town's or shop's: "walked to Ann" went to a person. */
+const FIRST_NAMES = new Set(
+  (
+    "ann anna anne annie mary maria marie linda susan sue barbara betty helen ruth carol nancy karen lisa sarah sara " +
+    "emily emma laura julie julia kate katie kathy cathy amy jane joan alice ellen megan rachel maggie debbie diane " +
+    "donna sharon judy sophie ana john james jim bob robert bill william mike michael dave david tom thomas steve " +
+    "mark paul peter joe george dan daniel matt matthew chris kevin brian eric jeff greg tim andrew ben sam harry " +
+    "charlie luke adam nick tony frank fred jose juan carlos luis"
+  ).split(" "),
 );
 /** Whether a name stands within a line, that of somebody else: not the one it opens with, nor a place's. */
 const namesSomebody = (rest: string, context: QuickEntryContext) => {
@@ -8655,7 +8743,10 @@ const namesSomebody = (rest: string, context: QuickEntryContext) => {
     rest
       .replace(ABOUT_THEM, (opening) => opening.toLowerCase())
       .replace(AT_A_PLACE, (place) =>
-        place.split(/\s+/).some((word) => people.has(word.toLowerCase())) ? place : "there",
+        FIRST_NAMES.has(place.toLowerCase()) ||
+        place.split(/\s+/).some((word) => people.has(word.toLowerCase()))
+          ? place
+          : "there",
       ),
   );
 };

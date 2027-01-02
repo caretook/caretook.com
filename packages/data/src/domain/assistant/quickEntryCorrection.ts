@@ -1025,21 +1025,99 @@ const OPENS_A_CLAUSE = new Set([
 const CONFIRMS = new Set(["too", "also", "did", "yes", "yeah", "already"]);
 /** A yes of its own clause: "lisinopril, yes, she took it". */
 const YES = new Set(["yes", "yeah", "yep"]);
-/** What was given or taken that is no dose: "took a walk", "took her to church", "gave her dinner", "ate lunch". In doubt it is one. */
+/**
+ * What was given, taken, eaten or refused that is no dose: "took a walk", "took her to church", "gave her dinner",
+ * "refused lunch", "didn't eat lunch". In doubt it is one.
+ */
 const TELLS_OF_ELSE = new RegExp(
-  [
-    "(?:took|taken|gave|given|had|ate|made)(?: (?:her|him|them|us|mom|dad|an?|the|his|some|short|long|little|quick|nice|hot|warm))*",
-    "(?:walk|nap|bath|shower|break|ride|drive|trip|rest|seat|stroll|picture|photo|dog|car|bus|trash|hug|massage|haircut|water|tea|juice|snack|breakfast|lunch|dinner|supper)",
-  ].join(" ") + "\\b|\\btook (?:her|him|them|us|mom|dad) (?:to|out|home|back|outside|shopping|for)\\b",
+  `^(?:${[
+    [
+      "(?:(?:never )?(?:took|taken|gave|given|had|ate|made|got|refused|skipped|missed|declined)",
+      "|(?:didn't|did not|wouldn't|would not) (?:eat|want|have|touch|finish|take))",
+      "(?: (?:her|him|them|us|mom|dad|an?|the|his|some|any|no|short|long|little|quick|nice|hot|warm))*",
+      " (?:walk|nap|bath|shower|break|ride|drive|trip|rest|seat|stroll|picture|photo|dog|car|bus|trash|hug",
+      "|massage|haircut|church|appointment|class|therapy|water|tea|juice|snack|breakfast|lunch|dinner|supper)",
+    ].join(""),
+    "took (?:her|him|them|us|mom|dad) (?:to|out|home|back|outside|shopping|for)",
+    "went (?:to|for|out|home|outside|shopping)",
+  ].join("|")})(?= |$)`,
 );
+/** How many words from word `k` tell of something else than a dose, 0 where none do. */
+const elseAt = (words: readonly string[], k: number) =>
+  TELLS_OF_ELSE.exec(words.slice(k).join(" "))?.[0].split(" ").length ?? 0;
 /** Words that point back at a dose said before: "then she threw it up", "two of them". */
 const POINTS_AT_IT =
   /^(?:it|its|it's|that|that's|this|these|those|them|one|ones|both|another|again|more|half|doses?|meds?|medicines?|swallow\w*|chew\w*|gag\w*|chok\w*)$/;
 /** … and those that go on about it from a sentence's start: "With food", "For her headache". */
 const GOES_ON = /^(?:with|without|for|to|by|from|because|since|after|before|around|about|in|on|at|as|so)$/;
+/** Words that open another clause: "… so she took two". */
+const OPENS_MORE = /^(?:so|then|because|since|after|before)$/;
+const opensMore = (w: string) => BREAKS.includes(w) || OPENS_MORE.test(w);
+/** Words for the person cared for, as a family or a helper says them. */
+export const THEIR_PEOPLE: readonly string[] = (
+  "mom mum mommy mama dad daddy papa mother father wife husband gran granny grandma grandpa nana " +
+  "client patient resident"
+).split(" ");
+/** Who a sentence of its own opens with. */
+const OPENS_ITS_OWN = new Set(["she", "he", "they", "i", "we", "her", "his", ...THEIR_PEOPLE]);
+/** "she didn't", "couldn't": of something done, where "isn't" and "wasn't" are of how someone is. */
+const NOT_DONE = /^(?:(?:did|do|does|would|wo|could|ca)n't|cannot)$/;
+/** What is not done with a dose: "didn't want to", "wouldn't take". */
+const DONE_WITH_A_DOSE = /^(?:take|want|get|give|have|keep|need|finish|try)$/;
 /**
- * Whether the sentence after a dose confirmed tells of something else ("BP 130/80", "She slept well", "Gave Tylenol"):
- * nothing in it points back at the dose, and a time or a number in it is an entry's own, not of a medicine said before.
+ * Whether a sentence with a symptom or a vital says how a dose went or how much too: "She was nauseous and refused",
+ * "BP was high so she took two". Not "and refused lunch", "took her BP", "had two headaches", "BP taken at 9".
+ */
+const goesOnAboutDose = (words: readonly string[], isEntry: (k: number) => boolean) =>
+  words.some((w, k) => {
+    if (elseAt(words, k)) return false;
+    /** Whether what follows word `n`, past "her" or "a", is the symptom, the vital or something else. */
+    const isOfEntry = (n: number) => {
+      let at = n + 1;
+      while (/^(?:her|his|my|the|an?|any|no|usual|daily|morning|evening|nightly)$/.test(words[at] ?? ""))
+        at++;
+      return at < words.length && isEntry(at);
+    };
+    const next = words[k + 1];
+    if (
+      NOT_DONE.test(w) ||
+      (w === "not" && /^(?:did|does|do|would|could|can|will)$/.test(words[k - 1] ?? ""))
+    )
+      return (
+        (!next || opensMore(next) || DONE_WITH_A_DOSE.test(next)) &&
+        // "the pain didn't get better"
+        !/^(?:better|worse)$/.test(words[k + 2] ?? "") &&
+        !isOfEntry(k + 1)
+      );
+    const number = next === undefined ? null : numberAt(words, k + 1);
+    if (number && /^(?:had|got|needed|used)$/.test(w)) {
+      const past = k + 1 + number.length;
+      return past >= words.length || UNITS.has(words[past]!) || opensMore(words[past]!);
+    }
+    // "two tablets", whatever stands before it.
+    const count = numberAt(words, k);
+    if (count && UNITS.has(words[k + count.length] ?? "")) return true;
+    const status = statusAt(words, k) || (/^(?:declined|withheld|rejected|omitted)$/.test(w) ? 1 : 0);
+    // "refused to eat", "refused to get up"; not "refused to take".
+    if (words[k + status] === "to" && !/^(?:take|have|swallow)$/.test(words[k + status + 1] ?? ""))
+      return false;
+    // "held her head": a dose said so is named, or "it".
+    if (!status || isOfEntry(k + status - 1) || (w === "held" && /^(?:her|his|my)$/.test(next ?? "")))
+      return false;
+    // "BP taken at 9": the vital's own.
+    let from = k;
+    while (from > 0 && !opensMore(words[from - 1]!)) from--;
+    return !(
+      /^(?:taken|given)$/.test(w) &&
+      !number &&
+      words.slice(from, k).some((_, n) => isEntry(from + n))
+    );
+  });
+
+/**
+ * Whether the sentence after a dose confirmed tells of something else ("BP 130/80", "She slept well", "Gave Tylenol",
+ * "She ate lunch at 12"): nothing in it points back at the dose, and a time or a number in it is an entry's or the
+ * other thing's own, not of a medicine said before.
  */
 const standsAlone = (
   words: readonly string[],
@@ -1048,28 +1126,34 @@ const standsAlone = (
 ) => {
   if (!words.length) return true;
   if (GOES_ON.test(words[0]!) || words.some((w) => POINTS_AT_IT.test(w) || CAME_BACK.test(w))) return false;
-  if (words.some((w) => w.length >= 3 && isMedication(w) && said.includes(w))) return false;
-  const hasEntry = words.some(
-    (w, k) =>
-      (w.length >= 3 && (isMedication(w) || isSymptom(w))) || NAMES_VITAL.has(w) || pressureAt(words, k) > 0,
-  );
-  if (hasEntry) return true;
-  const isElse = TELLS_OF_ELSE.test(words.join(" "));
+  const isMedicine = (w: string) => w.length >= 3 && isMedication(w);
+  if (words.some((w) => isMedicine(w) && said.includes(w))) return false;
+  if (words.some(isMedicine)) return true;
+  const isEntry = (k: number) =>
+    (words[k]!.length >= 3 && isSymptom(words[k]!)) || NAMES_VITAL.has(words[k]!) || pressureAt(words, k) > 0;
+  if (words.some((_, k) => isEntry(k))) return !goesOnAboutDose(words, isEntry);
   // With no entry, only a whole sentence of its own or thanks: "Twice", "Crushed in applesauce" and "She refused" go on
   // about the dose.
   if (/^thank(?:s|\b)/.test(words[0]!)) return true;
-  return (
-    words.length >= 3 &&
-    (isElse || /^(?:she|he|they|i|we|her|his)$/.test(words[0]!)) &&
-    !words.some(
-      (w, k) =>
-        (statusAt(words, k) > 0 && !(isElse && GIVEN.has(w))) ||
+  const start = words.findIndex((_, k) => elseAt(words, k) > 0);
+  if (words.length < 3 || (start < 0 && !OPENS_ITS_OWN.has(words[0]!))) return false;
+  // What tells of something else, and the time in its own clause: "ate lunch at 12", not "then took at 1".
+  const ofElse = new Set<number>();
+  if (start >= 0) {
+    const times = timesIn(words);
+    const end = start + elseAt(words, start);
+    for (let k = start; k < words.length && (k < end || !opensMore(words[k]!)); k++)
+      if (k < end || times.has(k)) ofElse.add(k);
+  }
+  return !words.some(
+    (w, k) =>
+      !ofElse.has(k) &&
+      (statusAt(words, k) > 0 ||
         isNegation(w) ||
-        (SAYS_WHEN.test(w) && !(isElse && MEALS_AND_RESTS.includes(w))) ||
+        (SAYS_WHEN.test(w) && !(start >= 0 && MEALS_AND_RESTS.includes(w))) ||
         numberAt(words, k) !== null ||
         UNITS.has(w) ||
-        /\d/.test(w),
-    )
+        /\d/.test(w)),
   );
 };
 
@@ -1098,7 +1182,7 @@ const confirmedAlready = (
     (w) =>
       w === name ||
       isGiven(w) ||
-      (already && /^(?:i|we|her|his)$/.test(w)) ||
+      (already && /^(?:i|we|her|his|my|our)$/.test(w)) ||
       (FILLERS.has(w) && w !== "no" && w !== "should") ||
       CONFIRMS.has(w) ||
       YES.has(w) ||

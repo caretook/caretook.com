@@ -76,7 +76,7 @@ const BY_LETTERS =
 const BY_TWO_LETTERS = /^(?:DM|RA|OA|MS|MI|PE|HF)$/u;
 /** A word that says how or which of an illness or a part, and is no first name: "Rheumatoid", "Severe", "Distal". */
 const HOW_IT_IS =
-  /^(?!(?:eric|dominic|cedric|frederic|omar|oscar|edgar|lamar|cesar|jamal|kamal|faisal|bilal|crystal|chantal|randal|neal|ahmed|mohamm?ed|muhammed|hamed|syed|waleed|jared|fred|alfred|wilfred|mary|rosemary|gary|cary|hilary|zachary|clive|olive|junior)$).*(?:al|ic|oid|ive|ed|ior|ous|ary|ar)$|^(?:severe|mild|moderate|acute|open|stage|type|grade|trigger|frozen|tennis|inner|outer|middle|nail|boxer|flank|sole|palm|arch|stress|joint|disc|nose|scalp|gum|side|both|great|big|little|ring|index)$/iu;
+  /^(?!(?:al|cal|hal|sal|val|pascal|percival|ed|ned|jed|ted|khaled|majed|rashed|abed|nic|ric|vic|akbar|anwar|jafar|sagar|kumar|pilar|skylar|hillary|eric|dominic|cedric|frederic|omar|oscar|edgar|lamar|cesar|jamal|kamal|faisal|bilal|crystal|chantal|randal|neal|ahmed|mohamm?ed|muhammed|hamed|syed|waleed|jared|fred|alfred|wilfred|mary|rosemary|gary|cary|hilary|zachary|clive|olive|junior)$).*(?:al|ic|oid|ive|ed|ior|ous|ary|ar)$|^(?:severe|mild|moderate|acute|open|stage|type|grade|trigger|frozen|tennis|inner|outer|middle|nail|boxer|flank|sole|palm|arch|stress|joint|disc|nose|scalp|gum|side|both|great|big|little|ring|index)$/iu;
 
 /**
  * A line without the provider printed after it, and that provider's first name where it is printed. `unsure`: letters

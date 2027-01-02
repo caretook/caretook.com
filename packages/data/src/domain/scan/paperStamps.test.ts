@@ -45,6 +45,9 @@ test.each([
   ["Hypertension Lena Hand, MD", "Hypertension"],
   ["Hypertension Eric Hand, MD", "Hypertension"],
   ["Hypertension Mary Head, MD", "Hypertension"],
+  ["Hypertension Ted Hand, MD", "Hypertension"],
+  ["Hypertension Skylar Hand, MD", "Hypertension"],
+  ["Hypertension Anwar Foot, MD", "Hypertension"],
   // An illness's letters behind what tells them from a name's.
   ["Type 2 DM Lena Okafor, MD", "Type 2 DM"],
   ["HTN DM Okafor, MD", "HTN DM"],
