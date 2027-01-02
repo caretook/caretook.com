@@ -8,6 +8,7 @@ import { FRONT, PLAIN } from "@caretook/data/scan-nutrition";
 import { beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { found } from "../../../../test/found";
 import { scanClock } from "../../../../test/scanClock";
 import { capture, onPhone } from "../../../../test/standInCapture";
 import { scanCue } from "../../../../test/turnLabel";
@@ -219,12 +220,16 @@ test("records a food as Jot scans it: its panel's photo, its front, its check, a
   side = { lines: FRONT.map(({ text, box }) => ({ text, height: box!.height * 200 })) };
   await expect.poll(scanCue).toBe("enough");
   await button("Done").click();
-  const ask = (key: string) => page.elementLocator(document.querySelector(`[data-scan-ask="${key}"]`)!);
   const asked = () => document.querySelector<HTMLElement>("[data-scan-ask]")?.dataset.scanAsk;
   await expect.poll(asked).toBe("name");
-  if (!document.querySelector('[data-scan-ask="name"] input'))
-    await userEvent.click(document.querySelector('[data-scan-ask="name"] [data-scan-other]')!);
-  await ask("name").getByRole("textbox").fill("Made-up crunch");
+  // Its guesses come with the list of foods, a moment after the check opens.
+  await userEvent.click(
+    await found(() => document.querySelector('[data-scan-ask="name"] [data-scan-other]')),
+  );
+  await userEvent.fill(
+    await found(() => document.querySelector('[data-scan-ask="name"] input')),
+    "Made-up crunch",
+  );
   await userEvent.keyboard("{Enter}");
   await expect.poll(asked).toBe("had");
   await userEvent.click(document.querySelector('[data-scan-ask="had"] [data-scan-answer="1"]')!);
