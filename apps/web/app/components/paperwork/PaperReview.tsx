@@ -939,6 +939,9 @@ export function PaperReview({
     // What is being read may add rows nobody has seen yet.
     if (reading) return { failed: t("paper.stillReading") };
     if (further) return { failed: t("paper.pages.still") };
+    // The rows are those of the files before, and may say what only a file taken out since said.
+    if (againFailed && readFrom.current.some(({ id }) => !files.current.some((one) => one.id === id)))
+      return { failed: t("paper.notReadAgain") };
     if (unfinishedDay(aboutRef.current) || noDay.current) return { failed: t("review.pickDay") };
     // A stay or a visit with its day taken out would write nothing.
     const [dayless, ...more] = rows.flatMap(({ values }, row) => {

@@ -1280,6 +1280,30 @@ describe("a paper's check", () => {
     expect(document.querySelector("[data-paper-again]")).toBeNull();
   });
 
+  test("a file taken out whose re-read fails saves none of its rows: Save waits for a reading, or for the file back", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const device = await open();
+    await pick("pdf", [pdf([0])]);
+    await yes("Lisinopril");
+    await pick("pdf", [pdf([1, 2])], await found(review));
+    await tick("Ceftriaxone", GIVEN);
+    const stored = async () => [await medications(device), await doses(device), await papers(device)];
+    const before = await stored();
+    further.readsFail = true;
+    onTestFinished(() => void (further.readsFail = false));
+    const chips = () => [...document.querySelectorAll<HTMLElement>("[data-paper-files] li button")];
+    await userEvent.click(page.elementLocator(await found(() => chips().at(-1))));
+    await found(() => document.querySelector<HTMLElement>("[data-paper-again]"));
+    await userEvent.click(page.elementLocator(await saveButton()));
+    await found(() => review()?.querySelector('[role="alert"]:not(:empty)'));
+    expect(await stored()).toEqual(before);
+    further.readsFail = false;
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-paper-again]"))),
+    );
+    await waitUntil(() => !document.querySelector(`[data-scan-group="${GIVEN}"]`), "the file's rows gone");
+  });
+
   test("what is typed in a question's Other box outlives a page added in the check", async () => {
     const group = ["1 in the morning", "1 at night"].map((directions) =>
       fx.medication({ name: "Acetaminophen", strength: "325 mg", directions }),
