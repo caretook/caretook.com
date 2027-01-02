@@ -189,7 +189,7 @@ const roleOf = (user: object) => {
 /** Whether sign-in asks for a second factor: the two-factor plugin's field. */
 const twoFactorOf = (user: object) => (user as { twoFactorEnabled?: unknown }).twoFactorEnabled === true;
 
-/** Close the local database: cleared, or (`keep`) as it is. A failure (`failed`) never stops what comes after. */
+/** Close the local database: cleared, or (`keep`) as it is. A failure (`failed`, or `unloaded`) never stops what comes after. */
 const closeLocal = (...how: Parameters<typeof closeSync>) =>
   closeSync(...how).catch((e: unknown) => {
     console.error("Couldn't close local data", e);
@@ -216,7 +216,8 @@ const awaitFileWipe = async (files: Promise<boolean>) => {
  * and (`filesWaiting`) their files waiting to upload; `push` says whose reminders on a phone outlast it.
  * `signedInSince`, asked once the copy is closed, says who else signed in meanwhile: what's theirs stays.
  * Returns once the device's files are wiped too, or after `FILE_WIPE_WAIT_MS`: whether the copy was someone else's by
- * then (`taken`, left alone), and whether nothing is left to wipe (`done`).
+ * then (`taken`, left alone), whether nothing is left to wipe (`done`), and whether the copy is there still only
+ * because the code that wipes it couldn't be loaded (`unloaded`).
  */
 const wipe = async (
   spare: string | null,
@@ -234,7 +235,8 @@ const wipe = async (
   const gone = await awaitFileWipe(
     forgetUserData({ ...(of && { keepPending: { of } }), ...(push && { push }) }),
   );
-  return { taken: wiped === false, done: wiped !== "failed" && gone };
+  const unloaded = wiped === "unloaded";
+  return { taken: wiped === false, done: wiped !== "failed" && !unloaded && gone, unloaded };
 };
 
 /**
@@ -255,22 +257,26 @@ const takenSince = ({ sessionId, userId, owner }: OwedSignOut) => {
 
 /**
  * The wipe of a sign-out cut short (the app quit) or failed (B-5599), done again in the device's turn, which needs no
- * server. Resolves whether nothing is owed here any more; until then nobody may be signed in.
+ * server. `done` when nothing is owed here any more; until then nobody may be signed in. `unloaded` when its code
+ * can't be had, which a connection or a reload mends, and a wipe that `failed` may not be mended by.
  */
-export const finishOwedWipe = async (): Promise<boolean> => {
-  if (!owedSignOut()?.wipe) return true;
+export const finishOwedWipe = async (): Promise<"done" | "failed" | "unloaded"> => {
+  if (!owedSignOut()?.wipe) return "done";
   return inTurn(async () => {
     // Another tab, the one signing out itself, may have done it meanwhile.
     const owed = owedSignOut();
-    if (!owed?.wipe) return true;
+    if (!owed?.wipe) return "done";
     if (takenSince(owed)) {
       if (owed.userId) forgetOnly(owed.userId);
-    } else if (!(await wipeDevice(signedInSince(owed.userId)))) return false;
+    } else {
+      const { done, unloaded } = await wipe(null, signedInSince(owed.userId));
+      if (!done) return unloaded ? "unloaded" : "failed";
+    }
     // Unless another tab, past its wait for the turn, settled it meanwhile.
     const left = owedSignOut();
     if (left?.wipe && left.sessionId === owed.sessionId && left.userId === owed.userId)
       writeOwed(left.told ? null : { ...left, wipe: false });
-    return true;
+    return "done";
   });
 };
 
@@ -409,7 +415,7 @@ const getSession = async () => {
 const resolveUser = async (): Promise<Resolved> => {
   if (signOutPending()) {
     // Before the code below, which offline may not load. Not done, nothing opens.
-    if (!(await finishOwedWipe())) return "signedOut";
+    if ((await finishOwedWipe()) !== "done") return "signedOut";
     // Loaded only when owed. Finishing needs the server, so code that can't be
     // fetched (or comes too late, or fails into staleChunk.ts's reload) is the
     // same as a server that can't be reached: still owed, and signed out.

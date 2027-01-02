@@ -68,7 +68,7 @@ describe("a sign-out owed on a phone whose keychain refuses the token", () => {
 
 describe("a sign-out owed by a phone whose wipe keeps failing", () => {
   beforeEach(() => {
-    vi.doMock("./session", () => ({ finishOwedWipe: () => Promise.resolve(false) }));
+    vi.doMock("./session", () => ({ finishOwedWipe: () => Promise.resolve("failed") }));
     items.set(PENDING, JSON.stringify({ at: 1, session: "s-old", user: "u1", wipe: true }));
     keychain.get.mockResolvedValue({ value: "signed.token" });
     auth.getSession.mockResolvedValue({
