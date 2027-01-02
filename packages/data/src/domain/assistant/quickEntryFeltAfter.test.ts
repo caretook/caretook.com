@@ -33,6 +33,10 @@ describe("a symptom after what a note tells", () => {
     ["Mom walked to Target and she was dizzy after", "Mom walked to Target", "Dizziness"],
     ["Mom sat in Central Park and she was dizzy after", "Mom sat in Central Park", "Dizziness"],
     ["Mom flew to Boston and she was tired after", "Mom flew to Boston", "Fatigue"],
+    ["Mom walked to Ann Arbor and she was tired after", "Mom walked to Ann Arbor", "Fatigue"],
+    // Any of the parser's own symptom words that say how somebody was.
+    ["Mom walked to the park and was coughing after", "Mom walked to the park", "Cough"],
+    ["She walked to the mailbox and was constipated after", "She walked to the mailbox", "Constipation"],
   ])("%s", (line, note, symptom) => {
     expect(read(line)).toEqual([note, { symptom, severity: null }]);
   });
@@ -67,6 +71,11 @@ describe("a symptom after what a note tells", () => {
     "Mom visited her sister and she was tired after",
     "Mom talked to Ann and she was tired after",
     "Mom waved at Ann and she was tired after",
+    "Mom snapped back at Tess and she was tearful",
+    "Mom confided in Tess and she was tearful",
+    "Mom walked to Ann and she was tired after",
+    "She walked to the clinic and was hurt after",
+    "She walked to the clinic and was exhausting after",
     "Mom walked to the park with Ann and she was dizzy",
     "Mom went to Ann's and she was dizzy after",
     "She saw her friend Ann. Ann walked in and was tired",

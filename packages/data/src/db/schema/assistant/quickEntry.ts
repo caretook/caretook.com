@@ -8656,9 +8656,28 @@ const ABOUT_THEM =
 /** Words that say a thing didn't happen, may, is somebody's word, or was of another time or person. */
 const NOT_PLAINLY =
   /(?<![\p{L}\p{N}])(?:no|not|never|none|nor|without|\p{L}+n['’]?t|if|unless|whether|can|could|may|might|will|would|should|when(?:ever)?|always|usually|often|sometimes|says?|said|tells?|told|thinks?|thought|asked|reports?|reported|denie[sd]|worr\p{L}+|afraid|last\s+(?:week|month|year|time)|ago|used\s+to|i|i['’]\p{L}+|im|ive|me|my|we|we['’]\p{L}+|us|our)(?![\p{L}\p{N}])/iu;
+/**
+ * The symptom stems that don't say how somebody was after something: nouns ("pain", "fever"), an injury ("got hurt"),
+ * the cold ("chilly") and crying ("sob").
+ */
+const NOT_HOW_ONE_WAS = new Set<string>([
+  ...["pain", "ache", "headache", "migraine", "rash", "insomnia", "fever", "tremor", "heartburn", "reflux"],
+  ...["low mood", "diarrh", "threw up", "burning", "hurt", "chill", "sob"],
+] satisfies (typeof SYMPTOM_STEMS)[number][]);
+/** The other stems as words for how somebody was: "dizz" as "dizzy", "fatigu" as "fatigued", "itch" as "itching". */
+const HOW_ONE_WAS = SYMPTOM_STEMS.filter((stem) => !NOT_HOW_ONE_WAS.has(stem))
+  .map((stem) => (stem === "lightheaded" ? "light[- ]?headed" : stem.replaceAll(" ", "\\s+")))
+  .join("|");
 /** How the person was after what a line tells: "… and was dizzy after", "…, then she felt a bit nauseous". */
-const WAS_AFTER =
-  /(?:\s*,\s*(?:(?:and|but)\s+)?(?:then\s+)?|\s+(?:and|but)\s+(?:then\s+)?|\s+then\s+)((?:she|he)\s+)?(?:was|felt|got|looked|seemed)\s+(?:(?:a\s+(?:bit|little)|very|really|so|pretty|quite|super|extremely|slightly|kind\s+of|kinda)\s+)?(dizzy|light[- ]?headed|faint|nauseous|nauseated|tired|fatigued|exhausted|weak|confused|disoriented|anxious|agitated|restless|itchy|swollen|shaky|achy|sore|feverish|sweaty|tearful|drowsy|sleepy|lethargic|groggy|unwell|sick|stiff|breathless|short\s+of\s+breath)(?:\s+(?:right\s+)?after(?:wards?)?)?\s*[.!]*$/iu;
+const WAS_AFTER = new RegExp(
+  "(?:\\s*,\\s*(?:(?:and|but)\\s+)?(?:then\\s+)?|\\s+(?:and|but)\\s+(?:then\\s+)?|\\s+then\\s+)((?:she|he)\\s+)?" +
+    "(?:was|felt|got|looked|seemed)\\s+" +
+    "(?:(?:a\\s+(?:bit|little)|very|really|so|pretty|quite|super|extremely|slightly|kind\\s+of|kinda)\\s+)?" +
+    // "was confusing", "was exhausting": how the thing was.
+    `((?!(?:confus|exhaust|depress|agitat)ing)(?:${HOW_ONE_WAS})(?:y|e?d|ous|ated|ing)?)` +
+    "(?:\\s+(?:right\\s+)?after(?:wards?)?)?\\s*[.!]*$",
+  "iu",
+);
 
 /** Somebody else a line names, whom "she" or "he" after it may mean: a relative, a helper, a name within a sentence. */
 const SOMEBODY_ELSE =
@@ -8666,14 +8685,26 @@ const SOMEBODY_ELSE =
 const NAMED_WITHIN = /\p{Ll}[,;]?\s+\p{Lu}\p{Ll}/u;
 /**
  * A place by its name, where somebody went or was: "walked to Target", "sat in Central Park"; not "talked to Ann",
- * "waved at Ann", "went to Ann's".
+ * "waved at Ann", "confided in Ann", "went to Ann's".
  */
 const AT_A_PLACE = new RegExp(
   "(?<=(?<![\\p{L}\\p{N}])(?:" +
     "(?:walk\\p{L}*|went|go|drove|ran|rode|flew|travell?ed|hiked|jogged|strolled|got|been|trip)\\s+(?:back\\s+|over\\s+|down\\s+|up\\s+)?(?:to|into|around|through)" +
-    "|in|(?<!(?:look|wav|yell|smil|shout|laugh|star|glanc|mad|angry|upset)\\p{L}*\\s+)at" +
+    "|(?<!(?:confid|believ|trust|faith|interest|disappoint|delight)\\p{L}*\\s+)in|(?<!(?:" +
+    "look|wav|yell|smil|shout|laugh|star|glanc|scream|snap|swear|swore|curs|growl|hiss|bark|lash|point|nod|grin|frown" +
+    "|scowl|mad|angry|upset|furious|annoyed)\\p{L}*\\s+(?:back\\s+|out\\s+)?)at" +
     ")\\s+(?:the\\s+)?)\\p{Lu}[\\p{L}\\p{N}&-]*(?:\\s+\\p{Lu}[\\p{L}\\p{N}&-]*)*(?!['’]s?)(?![\\p{L}\\p{N}])",
   "gu",
+);
+/** First names many have that are no town's or shop's: "walked to Ann" went to a person. */
+const FIRST_NAMES = new Set(
+  (
+    "ann anna anne annie mary maria marie linda susan sue barbara betty helen ruth carol nancy karen lisa sarah sara " +
+    "emily emma laura julie julia kate katie kathy cathy amy jane joan alice ellen megan rachel maggie debbie diane " +
+    "donna sharon judy sophie ana john james jim bob robert bill william mike michael dave david tom thomas steve " +
+    "mark paul peter joe george dan daniel matt matthew chris kevin brian eric jeff greg tim andrew ben sam harry " +
+    "charlie luke adam nick tony frank fred jose juan carlos luis"
+  ).split(" "),
 );
 /** Whether a name stands within a line, that of somebody else: not the one it opens with, nor a place's. */
 const namesSomebody = (rest: string, context: QuickEntryContext) => {
@@ -8688,7 +8719,10 @@ const namesSomebody = (rest: string, context: QuickEntryContext) => {
     rest
       .replace(ABOUT_THEM, (opening) => opening.toLowerCase())
       .replace(AT_A_PLACE, (place) =>
-        place.split(/\s+/).some((word) => people.has(word.toLowerCase())) ? place : "there",
+        FIRST_NAMES.has(place.toLowerCase()) ||
+        place.split(/\s+/).some((word) => people.has(word.toLowerCase()))
+          ? place
+          : "there",
       ),
   );
 };
