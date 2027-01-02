@@ -2,12 +2,13 @@ import type { DeviceRoute } from "../../../../test/device";
 
 import { useEffect, useLayoutEffect } from "react";
 import { useRevalidator } from "react-router";
-import { describe, expect, onTestFinished, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { apiCalls, refusal } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
 import { ERRORS } from "@caretook/data/errors";
 import { authMessages } from "~/lib/auth/authMessages";
+import { SIGN_IN_ANSWER_MS } from "~/lib/auth/signInLimit";
 import { sessionEpoch } from "~/lib/auth/sessionEpoch";
 import { CLOSED_CODE } from "./joinPage";
 import * as join from "./route";
@@ -242,6 +243,38 @@ describe("/join/:code", () => {
       { email: "rose.example@example.com", password: "a long fictional passphrase" },
     ]);
     expect(calls.of("/api/auth/send-verification-email")).toEqual([]);
+  });
+
+  test("a server that never answers the verified account's sign-in: on to the sign-in page, the request called off", async () => {
+    const device = await open(
+      {
+        ...usable,
+        "accessCode.signUp": () => ({ email: "rose.example@example.com", verified: true }),
+      },
+      undefined,
+      [{ path: "/sign-in", module: { default: () => <h1>Sign in</h1> } }],
+    );
+    const answering = window.fetch.bind(window);
+    onTestFinished(() => void (window.fetch = answering));
+    let signal: AbortSignal | null | undefined;
+    window.fetch = (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (!url.endsWith("/api/auth/sign-in/email")) return answering(input, init);
+      signal = init?.signal;
+      return new Promise(() => {});
+    };
+    const wait = window.setTimeout.bind(window);
+    const timers = vi
+      .spyOn(window, "setTimeout")
+      .mockImplementation(((run: () => void, ms?: number, ...rest: []) =>
+        wait(run, ms === SIGN_IN_ANSWER_MS ? 50 : ms, ...rest)) as typeof window.setTimeout);
+    onTestFinished(() => timers.mockRestore());
+    await fillAccount();
+    await userEvent.fill(field("Their name"), "Rose Example");
+    await userEvent.click(legalBox());
+    await userEvent.click(page.getByRole("button", { name: "Create care group" }));
+    await expect.poll(device.location).toBe("/sign-in");
+    expect(signal?.aborted).toBe(true);
   });
 
   test("a verified account whose sign-in is refused goes to the sign-in page", async () => {
