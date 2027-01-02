@@ -332,6 +332,8 @@ function runOf(all: readonly Placed[], head: Placed | undefined): ReturnType<typ
   return isRunning(run.text) ? run : null;
 }
 
+/** The headings over a panel's first fact, which stand before its name where the text is read as one. */
+const OVER_FACTS = /^.*(?:\bamount\s+per\s+serving|\bdaily\s+values?)\b/i;
 /** Where the facts of running text end: what is under them may go on in their last line. */
 const RUN_ENDS = new RegExp(String.raw`${ENDS.source}|\bingredients?\s*:`, "i");
 /**
@@ -374,7 +376,10 @@ function runningIn(run: ReturnType<typeof joinedRun>): NutritionRead {
       const end = start + piece[0].length;
       if (name) add(name, { amount: null, doubt: true, rivals: amountsMeant(digits, name) }, start, end);
     }
-    const label = (own?.[0] ?? "").replace(PERCENT, " ").replace(/\bdv\b/gi, " ");
+    const label = (own?.[0] ?? "")
+      .replace(OVER_FACTS, " ")
+      .replace(PERCENT, " ")
+      .replace(/\bdv\b/gi, " ");
     const isLess = /less\s+than|</i.test(label);
     // "(Incl. 2g Added Sugars": its name is after its amount, but for an amount with a name of its own.
     const after = /^\W*(?:incl\p{L}*)?\W*$/iu.test(label)

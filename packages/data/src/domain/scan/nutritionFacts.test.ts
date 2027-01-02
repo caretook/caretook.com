@@ -249,6 +249,32 @@ describe("a Nutrition Facts panel", () => {
     ).toEqual(SAYS);
   });
 
+  it.each(["% Daily Value*", "Amount per serving"])(
+    "reads the first fact under %s where percents stand in brackets",
+    (over) => {
+      const rows = [
+        "Nutrition Facts",
+        "Calories 230",
+        over,
+        "Total Fat 8g (10% DV)",
+        "Sodium 160mg (7% DV)",
+        "Total Carbohydrate 37g (13% DV)",
+        "Protein 3g (6% DV)",
+      ];
+      const lines = rows.map((text, i) => ({
+        text,
+        box: { x: 0.1, y: 0.1 + 0.03 * i, width: 0.4, height: 0.02 },
+      }));
+      expect(amounts(lines)).toEqual({
+        calories: 230,
+        totalFat: 8,
+        sodium: 160,
+        totalCarbohydrate: 37,
+        protein: 3,
+      });
+    },
+  );
+
   it("doubts what running text says twice with two amounts, and one with its unit misread", () => {
     const lines = [
       "Calories 5, Sodium 190mg, Total Fat 89, Protein 1g,",
