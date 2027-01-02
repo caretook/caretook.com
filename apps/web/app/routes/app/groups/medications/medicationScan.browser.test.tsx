@@ -1093,6 +1093,20 @@ describe("Scan label", () => {
     await expect.poll(() => value("name")?.textContent).toBe("Aspirin");
   });
 
+  test("a simple box turned slowly to a front with no name has its whole time in view", async () => {
+    const { show } = await simplePanel(DRUG);
+    const words = "made up words of a sentence that is no name of a box";
+    show(words);
+    await clock.passes(2_000);
+    show();
+    await clock.passes(10_000);
+    show(words);
+    await clock.passes(1_000);
+    expect(scanCue()).toBe("front");
+    await clock.passes(4_000);
+    await expect.poll(scanCue).toBe("enough");
+  });
+
   test("Retake photo on the check puts the new photo's rows in, and keeps what was typed", async () => {
     const { shoot, whole, turnToFront } = await longPanel();
     await shoot(...whole);
