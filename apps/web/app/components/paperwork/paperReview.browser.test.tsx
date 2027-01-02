@@ -917,6 +917,23 @@ describe("a paper's check", () => {
     expect((await row("Ketorolac")).textContent).toContain("Dec 12, 2026");
   });
 
+  test("a time that may be either day's keeps the row open until each has its own", async () => {
+    await open("owner", [], "2026-12-14T18:00:00.000Z");
+    await pick("pdf", [noDay()]);
+    await fix("Ketorolac");
+    const box = getByCss('[data-scan-open] [data-scan-box="times"]');
+    const done = getByCss("[data-scan-open] [data-scan-done]");
+    await userEvent.fill(box, "21:15 Dec 14, 2026 22:15");
+    await userEvent.click(done);
+    await expect.element(box).toHaveFocus();
+    expect((box.element() as HTMLTextAreaElement).value).toBe("21:15 Dec 14, 2026 22:15");
+    expect(document.querySelector('[data-scan-row-field="times"] [data-scan-under]')).not.toBeNull();
+    await userEvent.fill(box, "21:15 Dec 14, 2026, 22:15 Dec 13, 2026");
+    await userEvent.click(done);
+    await expect.poll(() => ticked("Ketorolac")).toBe(true);
+    expect((await row("Ketorolac")).textContent).toContain("Dec 13, 2026");
+  });
+
   test("a time that loses its day gets the Day box once its box is left, and is told where to add it until then", async () => {
     await open("owner", [], "2026-12-14T18:00:00.000Z");
     await pick("pdf", [noDay()]);

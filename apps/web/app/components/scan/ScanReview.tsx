@@ -150,6 +150,8 @@ export type ReviewField<Key extends string> = {
   over?: (box: OverBox) => ReactNode;
   /** The values that bring `over`: as the row opens, or as the box is left. Come, it stays until the row closes. */
   overWhen?: (value: string) => boolean;
+  /** Typed words the row can't keep as they stand: it stays open over them, and `words.under` says why. */
+  waits?: (typed: string) => boolean;
   /** Its box has its line under it (`words.under`) while it is empty too. */
   emptyUnder?: true;
   /** With a value, it stands under one folded line with the others like it ("Also read: …"). One record's only. */
@@ -1799,8 +1801,10 @@ export function ScanReview<Key extends string>({
   /** The rows with an open row's boxes kept: each value that changed, as an edit. */
   const withBoxes = (now: readonly ReviewRow<Key>[], held: Open<Key>) => {
     const row = now.find((one) => one.id === held.id);
-    return fields.reduce<readonly ReviewRow<Key>[]>((next, { key }) => {
+    return fields.reduce<readonly ReviewRow<Key>[]>((next, { key, waits }) => {
       const late = held.late?.[key];
+      // Left with them still there, the value it had before stands.
+      if (waits?.(held.draft[key] ?? "")) return next;
       const box = held.draft[key] ?? (late && row?.values[key]);
       const typed = (box !== undefined && late?.(box)) || box;
       return typed === undefined || !row || typed.trim() === (row.values[key] ?? "")
@@ -2178,7 +2182,10 @@ export function ScanReview<Key extends string>({
     if (hasUnfinishedPart(at)) return { day: at };
     const values = { ...latest.current.find(({ id }) => id === held.id)?.values, ...held.draft };
     // Emptied, a box has nothing left to wait for.
-    const stuck = fields.find(({ key }) => values[key]?.trim() && held.late?.[key]?.(values[key]) === null);
+    const stuck = fields.find(
+      ({ key, waits }) =>
+        values[key]?.trim() && (held.late?.[key]?.(values[key]) === null || waits?.(held.draft[key] ?? "")),
+    );
     const box = stuck && at.querySelector<HTMLElement>(`[data-scan-box="${stuck.key}"]`);
     return box ? { box } : null;
   };

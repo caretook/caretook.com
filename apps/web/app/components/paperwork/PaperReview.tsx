@@ -75,7 +75,7 @@ import {
 import { type FindClock, findHere, findKey, stayPeriods } from "~/lib/paperwork/paperFinds";
 import { paperGroup } from "~/lib/paperwork/paperFinds.sync";
 import { paperQuestions } from "~/lib/paperwork/paperQuestions";
-import { keptTimes, lacksDay, readTimes } from "~/lib/paperwork/doseDay";
+import { isUnsureDay, keptTimes, lacksDay, readTimes } from "~/lib/paperwork/doseDay";
 import { everyOf, routeOf } from "~/lib/paperwork/givenWords";
 import { directionsKey, NEW_ONE } from "~/lib/paperwork/paperRows";
 import { logsNew, planPaper } from "~/lib/paperwork/paperPlan";
@@ -1180,6 +1180,7 @@ export function PaperReview({
       typed: (value) => value.split(/\s+/).map(momentTyped).join(", "),
       over: (box) => <DoseDay {...box} />,
       overWhen: (value) => lacksDay(value, isDayFirst()),
+      waits: isUnsureDay,
       shows: (values) => !!values.times,
     },
   ];
@@ -1398,6 +1399,8 @@ export function PaperReview({
               : null;
           // A moment short of its day or its time: what is missing, under its box.
           if (key === "first" || key === "last" || key === "times") {
+            if (key === "times" && isUnsureDay(typed.times!))
+              return t("paper.eitherDay", { example: momentTyped(`${today}T21:15`) });
             if (values[key]!.split(/\s+/).every(isWholeMoment)) return null;
             // The box takes no day without its time, so it is empty: the day read is said under it.
             if (key !== "times" && /^\d{4}-\d{2}-\d{2}$/.test(values[key]!))
