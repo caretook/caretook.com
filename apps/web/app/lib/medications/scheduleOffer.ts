@@ -5,6 +5,7 @@
 // React), so the sheet that offers it can close. Pure apart from the clock; web:unit tests it.
 
 import type { MedicationContentInput } from "@caretook/data/schema";
+import type { LocalMedication } from "./medications.sync";
 
 import { onForget } from "~/lib/auth/onForget";
 
@@ -34,6 +35,15 @@ export const unscheduled = (
   added.flatMap(({ id, content }) =>
     content && (content.status ?? "current") === "current" && content.schedule.type === "unknown" ? [id] : [],
   );
+
+/**
+ * A medication's schedule in its own row of a list (`RowSchedule`): `sets`, whether this member may set it there;
+ * `unset`, whether it is still to set. The row's button and strip say that, so its summary line leaves it out.
+ */
+export function rowSchedule(medication: Pick<LocalMedication, "status" | "schedule">, canWrite: boolean) {
+  const sets = canWrite && medication.status === "current";
+  return { sets, unset: sets && medication.schedule.type === "unknown" };
+}
 
 /** Whether an offer stands for this group. */
 export const hasScheduleOffer = (groupId: string, now = Date.now()) =>

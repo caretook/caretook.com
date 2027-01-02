@@ -23,6 +23,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
+import { rowSchedule } from "~/lib/medications/scheduleOffer";
 import { getSync } from "~/lib/sync";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { ROW_CHIPS } from "~/lib/tags/tagPicker";
@@ -144,10 +145,8 @@ export function EntryMedications({
             {medications.map((m) => {
               const stopped = stoppedText(m, undefined, words);
               const title = medicationTitle(m);
-              const schedules = canWrite && m.status === "current";
-              // The button says it, then the strip: the words would say it twice.
-              const unset = schedules && m.schedule.type === "unknown";
-              const summary = medicationSummaryLine(m, passes, words, { schedule: !unset });
+              const schedule = rowSchedule(m, canWrite);
+              const summary = medicationSummaryLine(m, passes, words, { schedule: !schedule.unset });
               return (
                 <MedicationCard
                   key={m.id}
@@ -155,7 +154,8 @@ export function EntryMedications({
                   groupId={group.id}
                   stopped={!!stopped}
                   open={group.easyRole ? null : undefined}
-                  trailing={
+                  // On the name's line, not at the row's end: beside an open strip it would read as the strip's own.
+                  actions={
                     canWrite && (
                       <IconButton
                         label={t("entryMedications.remove", { name: title })}
@@ -172,7 +172,7 @@ export function EntryMedications({
                       {keepUnits(summary)}
                     </p>
                   )}
-                  {schedules && (
+                  {schedule.sets && (
                     <RowSchedule
                       medication={m}
                       passes={passes}

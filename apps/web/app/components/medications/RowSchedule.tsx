@@ -11,7 +11,7 @@ import { ScheduleStrip } from "./ScheduleStrip";
 
 /**
  * A medication's schedule, set in its own row of a list (the Medications
- * list, a paper's page), over the card's stretched link: with none yet a
+ * list, setup's, a paper's page), over the card's stretched link: with none yet a
  * quiet "Set schedule", and once `open` the `ScheduleStrip`, which stays once
  * a schedule is set. For who may write, on a current one: the caller sees to it.
  */

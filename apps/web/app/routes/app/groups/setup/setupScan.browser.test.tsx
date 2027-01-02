@@ -179,6 +179,9 @@ test("a bottle added from its check is first under Added, with its schedule to s
   expect(names()[0]).toContain("Lisinopril");
   await add("Samplozole");
   expect(document.querySelector("[data-setup-added] [data-schedule-strip]")).toBeNull();
+  // Skipped, it can still be set from its row.
+  await userEvent.click(await found(() => document.querySelector("[data-setup-added] [data-set-schedule]")));
+  await found(() => document.querySelector("[data-setup-added] [data-schedule-strip]"));
 });
 
 test("a scanned schedule the times of day can't say is shown as its words, then as what the person makes of it", async () => {

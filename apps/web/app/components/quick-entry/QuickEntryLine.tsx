@@ -326,7 +326,8 @@ export function QuickEntryLine({
           </div>
         )}
         {line.added?.medicationIds && (
-          <div className="px-3 pt-1 pb-3">
+          // Not an empty box while none of them has a row: not read yet, or all stopped or gone since.
+          <div className="hidden px-3 pt-1 pb-3 has-[li]:block">
             <List label={line.added.label}>
               {line.added.medicationIds.map((medicationId) => (
                 <MedicationScheduleStrip

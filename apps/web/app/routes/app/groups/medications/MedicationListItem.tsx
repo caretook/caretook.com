@@ -11,6 +11,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { medicationSheetStateAt } from "~/lib/medications/medicationSheets";
+import { rowSchedule } from "~/lib/medications/scheduleOffer";
 import type { DueDoses } from "@caretook/data/schema";
 import { medicationSummaryLine, medicationTitle, stoppedText } from "@caretook/data/schema";
 
@@ -55,10 +56,8 @@ export function MedicationListItem({
   const words = useWords();
   const stopped = stoppedText(medication, undefined, words);
   const { search } = useLocation();
-  const schedules = canWrite && medication.status === "current";
-  // The button says it, then the strip: the words would say it twice.
-  const unset = schedules && medication.schedule.type === "unknown";
-  const summary = medicationSummaryLine(medication, passes, words, { schedule: !unset });
+  const schedule = rowSchedule(medication, canWrite);
+  const summary = medicationSummaryLine(medication, passes, words, { schedule: !schedule.unset });
   const log = useMedicationLog({ medication, passes, canWrite, due, dueReady, search });
 
   return (
@@ -76,7 +75,7 @@ export function MedicationListItem({
           {keepUnits(summary)}
         </p>
       )}
-      {schedules && (
+      {schedule.sets && (
         <RowSchedule
           medication={medication}
           passes={passes}

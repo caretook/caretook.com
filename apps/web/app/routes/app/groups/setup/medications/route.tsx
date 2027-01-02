@@ -4,7 +4,7 @@ import type { MedicationRow } from "~/lib/medications/medications.sync";
 
 import { setup } from "@caretook/data/i18n";
 import { useCallback, useMemo, useState } from "react";
-import { MedicationCard, MedicationForm, ScheduleStrip, useScheduleOffer } from "~/components/medications";
+import { MedicationCard, MedicationForm, RowSchedule, useScheduleOffer } from "~/components/medications";
 import { Card } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
@@ -23,7 +23,8 @@ import { AddedList } from "../AddedList";
 // form on the page (only its first screen,
 // with the providers and conditions), posting here, written on the device as the list's add sheet writes it
 // (offline too), then a fresh form; above it, what's added, live, as the
-// list shows each one, past five folded (`AddedList`), those just scanned first, each with its schedule to set.
+// list shows each one, past five folded (`AddedList`), those just scanned first, each current one
+// with its schedule to set in its row (`RowSchedule`).
 
 export async function clientLoader({ context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -64,9 +65,12 @@ export default function SetupMedications({ loaderData }: Route.ComponentProps) {
   const [formKey, setFormKey] = useState(0);
   // Those just added from a check: first, each with its schedule's strip, until the next add.
   const [offered, setOffered] = useState<readonly string[]>([]);
+  // Those whose "Set schedule" was pressed: open where they stand.
+  const [opened, setOpened] = useState<readonly string[]>([]);
   const added = useCallback(() => {
     setFormKey((k) => k + 1);
     setOffered([]);
+    setOpened([]);
   }, []);
   const ids = medications.map((m) => m.id);
   useScheduleOffer(groupId, ids, setOffered);
@@ -79,10 +83,13 @@ export default function SetupMedications({ loaderData }: Route.ComponentProps) {
       <AddedList label={t("added.medications")} items={items}>
         {(m) => (
           <MedicationCard key={m.id} medication={m} groupId={groupId} stopped={m.status !== "current"}>
-            {offered.includes(m.id) && m.status === "current" && (
-              <div className="relative z-10 my-2 empty:hidden">
-                <ScheduleStrip medication={m} passes={passes} />
-              </div>
+            {m.status === "current" && (
+              <RowSchedule
+                medication={m}
+                passes={passes}
+                open={offered.includes(m.id) || opened.includes(m.id)}
+                onOpen={(id) => setOpened((all) => [...all, id])}
+              />
             )}
           </MedicationCard>
         )}
