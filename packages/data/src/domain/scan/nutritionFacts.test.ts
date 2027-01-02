@@ -249,6 +249,22 @@ describe("a Nutrition Facts panel", () => {
     ).toEqual(SAYS);
   });
 
+  it.each([
+    ["(Incl. 3g,", "Added Sugars, 6% DV), Protein 1g."],
+    ["(Incl. 3g, Added", "Sugars, 6% DV), Protein 1g."],
+  ])("reads them so where the line ends at it: %s", (before, after) => {
+    const rows = [
+      "Calories 5, Total Fat 2g (3% DV), Sodium 190mg (8% DV)",
+      `Total Carb. 6g (2% DV), Total Sugars 4g ${before}`,
+      after,
+    ];
+    const lines = rows.map((text, i) => ({
+      text,
+      box: { x: 0.1, y: 0.2 + 0.024 * i, width: text.length * 0.008, height: 0.02 },
+    }));
+    expect(amounts([heading, ...lines])).toEqual(SAYS);
+  });
+
   it.each(["% Daily Value*", "Amount per serving"])(
     "reads the first fact under %s where percents stand in brackets",
     (over) => {

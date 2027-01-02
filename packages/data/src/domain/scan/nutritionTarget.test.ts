@@ -145,6 +145,16 @@ describe("a food's package before the moving camera", () => {
       doubt: true,
       rivals: [draft.nutrients.potassium!.amount],
     });
+    // A row whose amount was never read is asked too.
+    const unread = turned([misread("Potassium 235mg 6%", "Potassium 6%"), 2]).draft;
+    const seen = {
+      ...unread,
+      nutrients: { ...unread.nutrients, potassium: { amount: null, row: "Potassium 6%" } },
+    };
+    expect(target.join!(seen, photo(without("Potassium"))).nutrients.potassium).toMatchObject({
+      amount: null,
+      doubt: true,
+    });
     const none = {
       text: "Not a significant source of potassium.",
       box: { x: 0.1, y: 0.7, width: 0.5, height: 0.02 },

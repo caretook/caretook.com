@@ -135,7 +135,8 @@ function withEarlier(photo: ScannedNutrition, live: ScannedNutrition): ScannedNu
     [...names].flatMap((name) => {
       const own = photo.nutrients[name];
       if (!own && photo.insignificant?.includes(name)) return [];
-      const one = withRead(own, live.nutrients[name]);
+      const before = live.nutrients[name];
+      const one = withRead(own, before) ?? (before && { ...before, doubt: true });
       return one ? [[name, one]] : [];
     }),
   );
