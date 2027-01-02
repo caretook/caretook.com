@@ -10,12 +10,12 @@ Jot's own microphone in the phone apps: speak a line, the phone's dictation writ
 - **A take:** `listen({ language, names, onPreview, onEnded })` gives a `Take`: `stop` answers `{ text, floor }`, `cancel` drops it. `onEnded`: the phone ended it, at 60 s or (iPhone) as a call took the microphone with the words, or `left` (in the background) with none. It stays awake.
 - **Records, then hears:** the sound is buffers in memory, from the first one. While speaking they feed a preview (the progressive short preset); after Stop the microphone stays on 0.6 s (`tail`), then the whole take is heard once by `longDictation` with the names as `contextualStrings`, and dropped. The answer is never the preview's. Hearing has 20 s.
 - **No sound is kept or sent:** no file, recorder, network or log in the Swift (`scripts/scan-check/dictationScope.test.mjs` holds it to that); the wrapper logs nothing heard. [data-copies](../../ops/data-copies.md) has the promise.
-- **Permissions:** it asks for the microphone only (`NSMicrophoneUsageDescription`, English and Spanish). `NSSpeechRecognitionUsageDescription` is in the plist unasked: the older recognizer's permission, whose alert says speech goes to Apple, isn't needed by the newer classes by Apple's pages. **Unproven on a phone:** a fresh install's first take is the proof; if it fails there, ask for speech before a take.
+- **Permissions:** the microphone only (`NSMicrophoneUsageDescription`, English and Spanish). `NSSpeechRecognitionUsageDescription` is in the plist unasked: the older recognizer's permission, whose alert says speech goes to Apple, isn't needed by the newer classes by Apple's pages. **Unproven on a phone:** a fresh install's first take is the proof; if it fails there, ask for speech before a take.
 - **Failures are kinds:** `denied` (the box offers the phone's Settings, `openPhoneSettings`), `unready` (Apple's speech files aren't on the phone: the box says to try again in a minute), `failed`, `unsupported`.
 - **A start has an end:** the phone waits 15 s (`readyPatience`) for Apple's speech files, then answers `unready` and leaves the fetch running for the next tap (unproven on a phone: that a second tap joins it). The page gives a start up through `listen`'s `signal` (the box closed, the scan opened): it answers at once and the phone is told, so no microphone opens for a take nobody holds.
 - **`floor`:** the level a tenth of the microphone's buffers were under, dBFS, on the raw input, the tail and any wait before speaking included.
 - **Checked:** the hearing in a simulator; the microphone only on a phone.
-- **Spanish, measured** (1 Jan 2027, iOS 26.3 simulator, made-up lines, two Mac voices, es-US, hints): 34 of 46 medicine names right, near a Mac voice's English (16 of 21). es-ES did worse (20 of 40 to 30). No person's voice yet. Apple's files took 34 to 62 s: the first take is `unready`.
+- **Spanish, measured** (1 Jan 2027, iOS 26.3 simulator, made-up lines, two Mac voices, es-US, hints): 34 of 46 medicine names right, near a Mac voice's English (16 of 21). es-ES did worse (20 of 40 to 30). No person's voice yet. Apple's files: 34 to 62 s; the first take is `unready`, a later tap works.
 
 ## Android's listener (`DictationPlugin.kt`)
 
@@ -54,7 +54,7 @@ Steps 1 to 4, 6 below: right with a clip; 5 untried (B-4980).
   - `half`: a whole number with a half after it ("172 and a half", "172 1/2"), where the line with .5 written in gives a reading it doesn't give as heard: "Did you say 172.5?", no Keep (the reader would drop the half). Never a dose's half; typed lines aren't asked.
   - `cutOff`: the line ends on a word that can't end it (at, of, the, in, on, point…).
 - **Loud** (`lib/assistant/heardLoud.ts`): a floor above `LOUD_FLOOR_DB` (-30, a first guess: quiet rooms measured -45 to -43, a TV or tap -43 to -31 at no cost in names) adds "check the words".
-- **Set at the phone try, each a judgment**: `LOUD_FLOOR_DB`, the tail, the flag.
+- **Set at the phone try**: `LOUD_FLOOR_DB`, the tail, the flag.
 
 ## What the phone try must show
 
@@ -71,4 +71,4 @@ A fail: the dot on with no Stop, or another take's words. Also read off:
 
 - **Permission:** if a fresh install's first take fails as "couldn't listen", the listener must ask for speech too (B-3756).
 - **9 in 10** medicine names right in a quiet room, the goal (Android's own list: B-4980); then `LOUD_FLOOR_DB` and the tail.
-- **Watch, no rule yet:** the cut-off mark (11 of 672 right made-up lines ended on "in"/"on"); a wrong medicine first among the six when a heard number isn't a strength; unmeasured: English outside the US, Spanish but es-US and es-ES, a headset or car microphone; first words lost (Android).
+- **Watch, no rule yet:** the cut-off mark (11 of 672 right made-up lines ended on "in"/"on"); a wrong medicine first among the six when a heard number isn't a strength; unmeasured: English outside the US, Spanish but es-US (iPhone: and es-ES), a headset or car microphone; first words lost (Android).
