@@ -36,6 +36,9 @@
     "check": {
       "additions": "docs/agents/check.md"
     },
+    "helpers": {
+      "additions": "docs/agents/helpers.md"
+    },
     "hotfix": {
       "additions": "docs/agents/hotfix.md"
     },
