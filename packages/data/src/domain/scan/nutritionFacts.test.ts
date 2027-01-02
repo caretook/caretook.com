@@ -8,6 +8,8 @@ import {
   PLAIN,
   PLAIN_SAYS,
   POWDER,
+  RUNNING,
+  RUNNING_SAYS,
   TWO_COLUMNS,
 } from "./nutritionPanels.fixture";
 import type { ScanLine } from "./scanText";
@@ -105,6 +107,41 @@ describe("a Nutrition Facts panel", () => {
     ];
     expect(nutritionIn(small).insignificant).toEqual(["transFat", "dietaryFiber", "vitaminD", "iron"]);
     expect(nutritionIn(PLAIN).insignificant).toBeUndefined();
+  });
+
+  it("reads a small bottle's, one text whose facts go on from line to line, a line read in pieces or not", () => {
+    expect(amounts(RUNNING)).toEqual(RUNNING_SAYS);
+    const said = nutritionIn(RUNNING);
+    expect(said).toMatchObject({ serving: { text: "1 tsp (5mL)" }, servingsPerContainer: 47 });
+    expect(Object.values(said.nutrients).filter(({ doubt }) => doubt)).toEqual([]);
+    expect(said.nutrients.totalCarbohydrate!.row).toBe([RUNNING[3]!.text, RUNNING[4]!.text].join("\n"));
+    const halves = RUNNING.flatMap(({ text, box }) => {
+      const cut = text.indexOf(" ", text.length / 2);
+      const width = box!.width / 2;
+      return [
+        { text: text.slice(0, cut), box: { ...box!, width } },
+        { text: text.slice(cut), box: { ...box!, x: box!.x + width, y: box!.y + 0.004, width } },
+      ];
+    });
+    expect(amounts(halves)).toEqual(RUNNING_SAYS);
+  });
+
+  it("pairs no name with an amount over a line of running text that wasn't read", () => {
+    const { nutrients } = nutritionIn(RUNNING.filter((_, i) => i !== 3));
+    expect(nutrients.totalCarbohydrate).toBeUndefined();
+    expect(nutrients).toMatchObject({ transFat: { amount: 0 }, dietaryFiber: { amount: 0 } });
+  });
+
+  it("doubts what running text says twice with two amounts, and one with its unit misread", () => {
+    const lines = [
+      "Calories 5, Sodium 190mg, Total Fat 89, Protein 1g,",
+      "Calories 9, Sodium 380mg, Iron 0mg,",
+    ];
+    expect(nutritionIn(lines.map((text) => ({ text }))).nutrients).toMatchObject({
+      sodium: { amount: 190, doubt: true },
+      totalFat: { amount: null, doubt: true },
+      protein: { amount: 1 },
+    });
   });
 
   it("is known by its heading, a letter or two misread or not, and never under a supplement's", () => {

@@ -221,6 +221,124 @@ function insignificantIn(rows: readonly Placed[]): Nutrient[] {
     .flatMap((name) => nutrientOf(name) ?? []);
 }
 
+/** One fact of running text, its comma after it: "Sodium 190mg (8% DV),". */
+const RUNS_ON = /\d\s*m?c?g\s*(?:\(?\s*[<>]?\s*\d+\s*%\s*(?:dv)?\s*\)?)?\s*[,;]/i;
+/** So many rows of them, and at least half of those with an amount, are running text. */
+const RUNNING = 2;
+/** Those rows as one, as wide as the text is; null where the panel has a row for each fact. */
+function runningText(rows: readonly Placed[]): Placed | null {
+  const on = rows.filter(({ text }) => RUNS_ON.test(text));
+  if (on.length < RUNNING || 2 * on.length < rows.filter(({ text }) => amountIn(text)).length) return null;
+  const x = Math.min(...on.map(({ box }) => box.x));
+  const width = Math.max(...on.map(({ box }) => box.x + box.width)) - x;
+  return { ...on[0]!, box: { ...on[0]!.box, x, width } };
+}
+
+/** A row's pieces side by side, then the next row's: pieces this near in height are one row. */
+const SAME_ROW = 0.6;
+/** Rows further apart than this have one between them that wasn't read: no fact goes on over it. */
+const NEXT_ROW = 2.5;
+/** Running text as one, with the printed line each of its places is on. */
+function joinedRun(lines: readonly (Placed & { printed: string })[]): {
+  text: string;
+  rowAt: (from: number, to: number) => string;
+} {
+  const rows: (Placed & { printed: string })[][] = [];
+  for (const line of [...lines].sort((a, b) => middle(a) - middle(b))) {
+    const row = rows.at(-1);
+    const isSame =
+      row && middle(line) - middle(row[0]!) < SAME_ROW * Math.min(line.box.height, row[0]!.box.height);
+    if (isSame) row.push(line);
+    else rows.push([line]);
+  }
+  let text = "";
+  const places: { from: number; printed: string }[] = [];
+  rows.forEach((row, i) => {
+    const above = rows[i - 1]?.[0];
+    if (above && middle(row[0]!) - middle(above) > NEXT_ROW * Math.max(above.box.height, row[0]!.box.height))
+      text += " ; ";
+    for (const line of row.sort((a, b) => a.box.x - b.box.x)) {
+      // A word parted at the line's end is one: "Sod-", "ium".
+      text = /\p{L}-$/u.test(text) && /^\p{Ll}/u.test(line.text) ? text.slice(0, -1) : `${text} `;
+      places.push({ from: text.length, printed: line.printed });
+      text += line.text;
+    }
+  });
+  return {
+    text,
+    rowAt: (from, to) =>
+      places
+        .filter((one, i) => one.from < to && (places[i + 1]?.from ?? Infinity) > from)
+        .map(({ printed }) => printed)
+        .join("\n"),
+  };
+}
+
+/** Where the facts of running text end: what is under them may go on in their last line. */
+const RUN_ENDS = new RegExp(String.raw`${ENDS.source}|\bingredients?\s*:`, "i");
+/**
+ * A small panel's facts, which it prints as one text over several lines: "Calories 0, Total Fat 0g (0% DV), Sodium
+ * 190mg (8% DV), Total" and "Carb. 1g (0% DV)". Each is the words before its amount, back to the last comma or bracket.
+ */
+function runningIn(lines: readonly (Placed & { printed: string })[]): NutritionRead {
+  const run = joinedRun(lines);
+  const end = run.text.search(RUN_ENDS);
+  const text = end < 0 ? run.text : run.text.slice(0, end);
+
+  const nutrients: NutritionRead["nutrients"] = {};
+  const add = (name: Nutrient, amount: number | null, sure: boolean, from: number, to: number) => {
+    const had = nutrients[name];
+    if (had && had.amount !== null) {
+      // Printed twice with two amounts: which is one serving's can't be told.
+      if (amount !== null && amount !== had.amount) nutrients[name] = { ...had, doubt: true };
+      return;
+    }
+    if (had && amount === null) return;
+    nutrients[name] = { amount, row: run.rowAt(from, to), ...(!sure && { doubt: true as const }) };
+  };
+  let at = 0;
+  for (let found = amountIn(text); found; found = amountIn(text.slice(at))) {
+    const [since, from, to] = [at, at + found.at, at + found.end];
+    const pieces = [...text.slice(since, from).matchAll(/(?:(?<=\d),(?=\d{3})|[^,;:()•|])+/g)];
+    at = to;
+    const own = pieces.pop();
+    // "Total Fat 89," among them: its row is there, its unit misread.
+    for (const piece of pieces) {
+      const bare = /^(\D*\p{L}\D*?)\s*\d+\s*$/u.exec(piece[0].replace(PERCENT, " "))?.[1];
+      const name = bare === undefined ? null : nutrientOf(bare);
+      const start = since + piece.index;
+      if (name) add(name, null, false, start, start + piece[0].length);
+    }
+    const label = (own?.[0] ?? "").replace(PERCENT, " ").replace(/\bdv\b/gi, " ");
+    const isLess = /less\s+than|</i.test(label);
+    const after = /^\s*(added\s+sugars)\b/i.exec(text.slice(to));
+    const name = after ? "addedSugars" : nutrientOf(label.replace(/less\s+than/i, "").replace(/^.*\d/, ""));
+    if (!name) continue;
+    const [number, unit] = found.text?.split(" ") ?? [];
+    const amount = number === undefined ? null : numberOf(number);
+    const sure = amount !== null && !isLess && unit === NUTRIENT_UNITS[name];
+    const start = from - (own?.[0].trimStart().length ?? 0);
+    add(name, amount, sure, start, to + (after?.[0].length ?? 0));
+  }
+
+  const calories =
+    /\bcalories(?:\s+per\s+serving)?\s*[:.]?\s*(\d[\d,]*\d|\d)(?!\s*\p{L}{1,3}\b|[\d.])/iu.exec(text);
+  const size =
+    /\bserv(?:ing|\.)?\s*size\s*:?\s*(.*?)(?=[\s,.;]*(?:amount|servings|about\s+\d+\s+serv|calories|;|$))/iu.exec(
+      text,
+    );
+  const serving = size && servingIn([{ text: `Serving size ${size[1]!.replace(/^about\s+(?=\d)/i, "")}` }]);
+  const count =
+    servingsIn([{ text }]) ?? Number(/\bservings\s*:?\s*(?:about\s+)?(\d+(?:\.\d+)?)/i.exec(text)?.[1] ?? 0);
+  const rowOf = (found: RegExpExecArray) => run.rowAt(found.index, found.index + found[0].length);
+  return {
+    ...(serving && { serving: { text: serving, row: rowOf(size) } }),
+    ...(count > 0 && { servingsPerContainer: count }),
+    ...(calories && { calories: { amount: numberOf(calories[1]!), row: rowOf(calories) } }),
+    nutrients,
+  };
+}
+
 /** What a Nutrition Facts panel says, from a photo's lines. The same rows with no heading read give the same. */
 export function nutritionIn(lines: readonly ScanLine[]): NutritionRead {
   const heading = headingOf(lines);
@@ -249,6 +367,16 @@ export function nutritionIn(lines: readonly ScanLine[]): NutritionRead {
     ...(serving && { serving: { text: serving, ...(servingRow && { row: servingRow }) } }),
     ...(servingsPerContainer && { servingsPerContainer }),
   };
+
+  const block = runningText(all);
+  if (block) {
+    const own = all.filter((line) => !isBesidePanel(line, block) && (line === head || middle(line) > top));
+    // Its first facts may stand in the heading's own line.
+    const facts = (line: Placed) =>
+      line === head ? line.text.replace(/^.*?nutrition\s*facts?\W*/i, "") : line.text;
+    const run = runningIn(own.map((line) => ({ ...line, text: mended(facts(line)), printed: line.text })));
+    return { ...(insignificant.length > 0 && { insignificant }), ...run };
+  }
 
   const nutrients: NutritionRead["nutrients"] = {};
   const doubled = new Set<Nutrient>();
