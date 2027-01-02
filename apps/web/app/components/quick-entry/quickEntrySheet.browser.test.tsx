@@ -92,7 +92,7 @@ describe("the quick entry sheet", () => {
     await expect.element(box()).toHaveAttribute("placeholder", QUICK_ENTRY_PLACEHOLDER);
 
     await type("bp 120/80, t: call the pharmacy", ["vital", "todo"]);
-    await userEvent.click(sheet().getByRole("button", { name: "Save all 2", exact: true }));
+    await userEvent.click(sheet().getByRole("button", { name: "Save both", exact: true }));
     await waitUntil(() => !sheetOpen(), "the sheet to close");
     const shown = undoToast(savedText(2, 1));
     await expect.element(shown).toBeVisible();

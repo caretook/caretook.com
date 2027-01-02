@@ -98,6 +98,23 @@ describe("an instance", () => {
     expect(text.t("onlyEnglish", { ns: "auth" })).toBe("English only");
   });
 
+  it.each([
+    ["en", ["See it in timeline", "See both in timeline", "See all 3 in timeline"]],
+    ["es", ["Verlo en la cronología", "Ver los dos en la cronología", "Ver los 3 en la cronología"]],
+  ] as const)("says both for two things, and a number only past that: %s", (language, wanted) => {
+    const text = serverText(language, { throwOnMissing: true });
+    const say = (count: number) => text.t("results.seeTimeline", { ns: "search", count });
+    expect([1, 2, 3].map(say)).toEqual(wanted);
+  });
+
+  it("counts two like any other number where a text has no words for both", () => {
+    const text = serverText("en", { throwOnMissing: true });
+    expect(text.t("labs.count", { ns: "scan", count: 2 })).toBe("2 results");
+    // With a plain word beside its counted forms too.
+    expect(text.t("paper.files", { ns: "scan", count: 2 })).toBe("2 files");
+    expect(text.t("paper.files", { ns: "scan" })).toBe("Files");
+  });
+
   it("throws on a missing key where asked to, and shows the key otherwise", () => {
     expect(() =>
       // @ts-expect-error -- not a key: the catalogs' types refuse it

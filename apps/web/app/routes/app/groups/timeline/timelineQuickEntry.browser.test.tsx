@@ -716,10 +716,10 @@ describe("the card's reading is a button that saves (B-676)", () => {
   test("clicking a card's reading saves the whole line as Enter does, and its name says what it adds; a blocked card's button is disabled; Remove, Edit and the chips sit outside it and still work", async () => {
     const device = await open();
     await type("bp 130/85, gave metformin", ["vital", "dose"]);
-    const dose = page.getByRole("button", { name: "Add all 2, with Dose: Metformin 500 mg", exact: true });
+    const dose = page.getByRole("button", { name: "Add both, with Dose: Metformin 500 mg", exact: true });
     await expect.element(dose).toBeEnabled();
     await expect
-      .element(page.getByRole("button", { name: "Add all 2, with Vital: BP 130/85 mmHg", exact: true }))
+      .element(page.getByRole("button", { name: "Add both, with Vital: BP 130/85 mmHg", exact: true }))
       .toBeVisible();
 
     await userEvent.click(dose);

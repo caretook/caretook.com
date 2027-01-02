@@ -1,4 +1,4 @@
-import { Play } from "lucide-react";
+import { Play, Volume2, VolumeX } from "lucide-react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "~/components/ui/plain";
@@ -22,19 +22,24 @@ const notPlayed = (error: unknown) => {
  * circle drawn on it: phones lay their own play button over the middle, on that circle. From the first play
  * the browser's own controls take over. The still alone until the film is uploaded.
  *
+ * It starts muted. Our sound button comes under it with the first play, clear of the controls along its
+ * bottom and the captions along its top, and follows the browser's own volume control.
+ *
  * The film has music and no speech, so its captions say only that; what it shows is told in words
- * under it, for people who can't see it.
+ * under it, for people who can't see it. Those words are out of sight (never out of the accessibility
+ * tree) until the keyboard reaches them, and stay in sight while they are open.
  */
 export function JotFilm({ content, film = HOME_FILM }: { content: JotFilmContent; film?: typeof HOME_FILM }) {
   const language = useSiteLanguage();
   const video = useRef<HTMLVideoElement>(null);
   const [asked, setAsked] = useState(false);
+  const [silent, setSilent] = useState(true);
   if (!film)
     return (
       <img src={still} alt={content.stillAlt} width={1080} height={1350} loading="lazy" className={FRAME} />
     );
   return (
-    <>
+    <div className="relative">
       <div className="relative">
         <video
           ref={video}
@@ -45,6 +50,7 @@ export function JotFilm({ content, film = HOME_FILM }: { content: JotFilmContent
           preload="none"
           playsInline
           controls={asked}
+          onVolumeChange={({ currentTarget: { muted, volume } }) => setSilent(muted || volume === 0)}
           className={`block aspect-4/5 bg-(--wash) ${FRAME}`}
         >
           <source src={film[720]} type="video/mp4" media="(max-width: 640px)" />
@@ -69,6 +75,7 @@ export function JotFilm({ content, film = HOME_FILM }: { content: JotFilmContent
               onClick={() => {
                 // Now, not at the next render: only a player with controls takes the focus.
                 flushSync(() => setAsked(true));
+                if (video.current) video.current.muted = true;
                 void video.current?.play().catch(notPlayed);
                 // The button goes with its press: the player takes the keyboard's place.
                 video.current?.focus();
@@ -79,7 +86,25 @@ export function JotFilm({ content, film = HOME_FILM }: { content: JotFilmContent
           </div>
         )}
       </div>
-      <details className="mt-4">
+      {/* Its room is there from the start, so Play moves nothing below. */}
+      <div className="mt-2 flex min-h-12 justify-center">
+        {asked ? (
+          <Button
+            variant="ghost"
+            icon={silent ? VolumeX : Volume2}
+            onClick={() => {
+              const player = video.current;
+              if (!player) return;
+              // Its slider at nothing is silent too, muted or not.
+              if (silent && player.volume === 0) player.volume = 1;
+              player.muted = !silent;
+            }}
+          >
+            {silent ? content.sound.on : content.sound.off}
+          </Button>
+        ) : null}
+      </div>
+      <details className="sr-only open:not-sr-only open:mt-2 focus-within:not-sr-only focus-within:mt-2">
         <summary className="min-h-12 cursor-pointer py-3 text-base font-semibold text-primary-ink hover:underline">
           {content.story.heading}
         </summary>
@@ -89,6 +114,6 @@ export function JotFilm({ content, film = HOME_FILM }: { content: JotFilmContent
           ))}
         </div>
       </details>
-    </>
+    </div>
   );
 }

@@ -141,6 +141,8 @@ export default {
         "Irá a la página de inicio de sesión la próxima vez que tenga conexión, y dejará de recibir actualizaciones en un máximo de 15 minutos.",
       signOutOthersMessage_one:
         "El otro dispositivo irá a la página de inicio de sesión la próxima vez que tenga conexión. La sesión sigue iniciada en este dispositivo.",
+      signOutOthersMessage_two:
+        "Los otros dos dispositivos irán a la página de inicio de sesión la próxima vez que tengan conexión. La sesión sigue iniciada en este dispositivo.",
       signOutOthersMessage_many:
         "Los otros {{count}} dispositivos irán a la página de inicio de sesión la próxima vez que tengan conexión. La sesión sigue iniciada en este dispositivo.",
       signOutOthersMessage_other:

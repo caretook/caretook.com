@@ -28,6 +28,7 @@ export default {
       clear: "Borrar",
       go: "Ir",
       saveAll_one: "Guardar los {{count}}",
+      saveAll_two: "Guardar los dos",
       saveAll_many: "Guardar los {{count}}",
       saveAll_other: "Guardar los {{count}}",
     },
@@ -99,6 +100,7 @@ export default {
     card: {
       add: "Agregar {{label}}: {{title}}",
       addAll_one: "Agregar los {{count}}, con {{label}}: {{title}}",
+      addAll_two: "Agregar los dos, con {{label}}: {{title}}",
       addAll_many: "Agregar los {{count}}, con {{label}}: {{title}}",
       addAll_other: "Agregar los {{count}}, con {{label}}: {{title}}",
       otherWays: 'Otras formas de guardar "{{text}}"',

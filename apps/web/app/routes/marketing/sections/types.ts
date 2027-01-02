@@ -202,6 +202,8 @@ export type JotFilmContent = {
   label: string;
   play: string;
   captions: string;
+  /** The sound button, by what its press does. */
+  sound: { on: string; off: string };
   story: { heading: string; body: string[] };
 };
 

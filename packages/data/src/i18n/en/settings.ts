@@ -130,6 +130,8 @@ export const settings = defineNamespace("settings", {
       "It goes to sign-in the next time it's online, and stops getting updates within 15 minutes.",
     signOutOthersMessage_one:
       "The other device goes to sign-in the next time they're online. This device stays signed in.",
+    signOutOthersMessage_two:
+      "Both other devices go to sign-in the next time they're online. This device stays signed in.",
     signOutOthersMessage_other:
       "All {{count}} other devices go to sign-in the next time they're online. This device stays signed in.",
     signingOut: "Signing out…",
