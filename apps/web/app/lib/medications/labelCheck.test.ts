@@ -515,6 +515,13 @@ describe("a panel photographed again from its check", () => {
       ["Zinc", "11 mg"],
       ["Carnitine", "250 mg"],
     ]);
+    const grape = box({ Grape: "20 mg", Zinc: "11 mg" });
+    const longer = retakenLabel(grape, box({ "Grape seed": "40 mg", Zinc: "11 mg" }), typed, []);
+    expect(checkLines(longer.scanned, longer.row.values).map(({ name, amount }) => [name, amount])).toEqual([
+      ["Grape seed", "40 mg"],
+      ["Zinc", "11 mg"],
+      ["Grape", "250 mg"],
+    ]);
     const two = box({ "Carnitime X": "40 mg", "Carnitino X": "50 mg" }, [], ["Carnitime X", "Carnitino X"]);
     const root = box({ "Carnitine X": "20 mg", Zinc: "11 mg" });
     const either = retakenLabel(root, two, typed, []);

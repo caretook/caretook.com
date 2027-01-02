@@ -524,18 +524,17 @@ export function retakenLabel(
   if (!seen.length) return { scanned: was, row };
   const keyOf = (i: number, of: readonly unknown[]): CheckField =>
     of.length > 1 ? `amount-${i}` : "strength";
-  // Each new row's old one, paired as a photo is with the live scan. What was answered of one ingredient is never
-  // another's.
+  // Each new row's old one, paired as a photo is with the live scan, but for two listed names of which one starts with
+  // the other ("Grape", "Grape seed"): what was answered of one ingredient is never another's.
   const sameAs = (name: string) => old.findIndex((one) => one.name.toLowerCase() === name.toLowerCase());
-  const pairs = pairedLines(
-    old,
-    seen,
-    ({ name }) => !!was.lineReads?.[name]?.unlisted || !!photo.lineReads?.[name]?.unlisted,
-  );
+  const isUnlisted = ({ name }: { name: string }) =>
+    !!was.lineReads?.[name]?.unlisted || !!photo.lineReads?.[name]?.unlisted;
+  const pairs = pairedLines(old, seen, isUnlisted);
   const olds = new Map(
     seen.map((line) => {
       const one = pairs.get(line);
-      return [line.name, one ? old.indexOf(one) : -1];
+      const isIts = one && (isUnlisted(one) || isUnlisted(line));
+      return [line.name, isIts ? old.indexOf(one) : sameAs(line.name)];
     }),
   );
   const before = (name: string) => olds.get(name) ?? sameAs(name);
